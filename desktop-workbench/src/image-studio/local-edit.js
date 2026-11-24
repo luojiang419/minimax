@@ -5,12 +5,26 @@ const LIMIT = 8;
 const REFERENCE_LIMITS = {'minimax-image':14, 'qwen-image-2.1':1, zimage:0};
 const COLORS = ['#48ceb5','#ffb658','#83a8ff','#ee86a3','#b5d761','#a896fb','#f38962','#69cede'];
 const SELECTION_MOTION = {duration:280, easing:'cubic-bezier(.22, 1, .36, 1)'};
+const FOCUS_MOTION = {...SELECTION_MOTION, duration:580};
+const EDITOR_GAP = 13;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const byIndex = (list, index) => list[index] ?? list.at(-1);
 const isBox = tool => tool === 'rect' || tool === 'ellipse';
 const RESIZE_EDGES = {
   nw:'左上角', n:'上边', ne:'右上角', e:'右边', se:'右下角', s:'下边', sw:'左下角', w:'左边',
 };
+
+function focusProgress(progress) {
+  // 先从时间反解贝塞尔曲线的 x，再计算同一点的 y。
+  let low = 0, high = 1;
+  for (let i = 0; i < 16; i++) {
+    const t = (low + high) / 2, rest = 1 - t;
+    const x = 3 * rest * rest * t * .22 + 3 * rest * t * t * .36 + t ** 3;
+    if (x < progress) low = t;
+    else high = t;
+  }
+  return 1 - (1 - (low + high) / 2) ** 3;
+}
 
 function resizeBounds(bounds, edge, dx, dy, width, height) {
   const minWidth = Math.min(4, bounds.right - bounds.left);
@@ -135,6 +149,8 @@ export class LocalImageEditor {
     this.towardResult = false;
     this.width = this.height = 0;
     this.view = {scale:1, x:0, y:0};
+    this.viewFrame = 0;
+    this.focusedRegion = null;
     this.tool = 'rect';
     this.sidebar = new LocalEditSidebar(this, {fetchVersions,composite,cancelJob});
     this.resizeOutline = document.createElement('div');
@@ -168,7 +184,7 @@ export class LocalImageEditor {
     $('Model').onchange = () => {this.render(); this.status(this.referenceIssue() || this.hint());};
     $('AddReference').onclick = () => $('Reference').click();
     $('Reference').onchange = () => this.addReferences();
-    $('Fit').onclick = () => this.fit();
+    $('Fit').onclick = () => this.fit(true);
     $('Native').onclick = () => this.zoom(1);
     $('ZoomIn').onclick = () => this.zoom(this.view.scale * 1.25);
     $('ZoomOut').onclick = () => this.zoom(this.view.scale / 1.25);
@@ -204,17 +220,25 @@ export class LocalImageEditor {
     });
     this.stage.addEventListener('pointercancel', event => this.endGesture(event, false));
     this.stage.addEventListener('lostpointercapture', event => this.endGesture(event, false));
-    new ResizeObserver(() => {
+    const resizeObserver = new ResizeObserver(entries => {
       if (!this.dialog.open || !this.width) return;
+      if (this.focusedRegion) {
+        this.focusRegion();
+        return;
+      }
+      if (!entries.some(entry => entry.target === this.stage)) return;
       if (this.fitting) this.fit();
       else this.position();
       this.positionEditor(true);
-    }).observe(this.stage);
+    });
+    resizeObserver.observe(this.stage);
+    resizeObserver.observe(this.details);
   }
 
   open(image, newDraft = false) {
     if (!image) return;
     if (newDraft || this.source?.id !== image.id || this.source?.url !== image.url) {
+      this.clearRegionFocus();
       this.session = Symbol();
       this.source = image;
       this.result = null;
@@ -245,6 +269,7 @@ export class LocalImageEditor {
 
   close() {
     if (!this.dialog.open || this.saving) return;
+    this.clearRegionFocus();
     this.gesture = null;
     this.dialog.close();
     this.onOpen(false);
@@ -343,7 +368,13 @@ export class LocalImageEditor {
       this.status('此图层已隐藏，可在图层面板重新显示');
     }
     this.editorOpen = true;
-    this.animateSelection(() => this.render(true));
+    const focus = !this.currentResult() && region.enabled !== false && Boolean(this.bounds.get(region.ops));
+    if (focus) {
+      this.focusedRegion = region;
+      this.stage.classList.add('is-region-focused');
+    }
+    this.animateSelection(() => this.render(!focus), focus);
+    if (focus) this.focusRegion();
   }
 
   deleteRegion(region) {
@@ -359,22 +390,28 @@ export class LocalImageEditor {
   }
 
   foldEditor() {
+    this.clearRegionFocus();
     this.editorOpen = false;
     this.positionEditor();
     const index = this.regions.indexOf(this.active);
     $('Regions').children[index]?.querySelector('button')?.focus({preventScroll:true});
   }
 
-  animateSelection(update) {
-    if (this.reducedMotion.matches || !this.dialog.open) {
-      update();
-      return;
-    }
-    const previous = this.details.hidden ? null : this.details.getBoundingClientRect();
+  motionReduced() {
+    return this.reducedMotion.matches || globalThis.WorkbenchMotion?.reduced();
+  }
+
+  animateSelection(update, focus = false) {
+    const previous = focus || this.details.hidden ? null : this.details.getBoundingClientRect();
     this.canvas.getAnimations().forEach(animation => animation.cancel());
     this.fade.getAnimations().forEach(animation => animation.cancel());
     this.details.getAnimations().forEach(animation => animation.cancel());
     this.connector.getAnimations().forEach(animation => animation.cancel());
+    this.fade.hidden = true;
+    if (this.motionReduced() || !this.dialog.open) {
+      update();
+      return;
+    }
     const fading = !this.canvas.hidden && this.width > 0;
     if (fading) {
       const context = this.fade.getContext('2d');
@@ -383,23 +420,26 @@ export class LocalImageEditor {
       this.fade.hidden = false;
     }
     update();
+    const motion = focus ? FOCUS_MOTION : SELECTION_MOTION;
     if (fading) {
-      const animation = this.fade.animate([{opacity:1},{opacity:0}], SELECTION_MOTION);
+      const animation = this.fade.animate([{opacity:1},{opacity:0}], motion);
       animation.onfinish = () => {this.fade.hidden = true;};
-      this.canvas.animate([{opacity:.20},{opacity:1}], SELECTION_MOTION);
+      this.canvas.animate([{opacity:.20},{opacity:1}], motion);
     } else if (!this.canvas.hidden) {
-      this.canvas.animate([{opacity:.35},{opacity:1}], SELECTION_MOTION);
+      this.canvas.animate([{opacity:.35},{opacity:1}], motion);
     }
     if (this.details.hidden) return;
-    const current = this.details.getBoundingClientRect();
-    const x = previous ? previous.left - current.left : 0;
-    const y = previous ? previous.top - current.top : -7;
-    this.details.animate(
-      [{transform:`translate(${x}px,${y}px)`,opacity:previous?1:0},{transform:'translate(0,0)',opacity:1}],
-      SELECTION_MOTION,
-    );
+    if (!focus) {
+      const current = this.details.getBoundingClientRect();
+      const x = previous ? previous.left - current.left : 0;
+      const y = previous ? previous.top - current.top : -7;
+      this.details.animate(
+        [{transform:`translate(${x}px,${y}px)`,opacity:previous?1:0},{transform:'translate(0,0)',opacity:1}],
+        motion,
+      );
+    }
     if (!this.connector.hasAttribute('hidden')) {
-      this.connector.animate([{opacity:0},{opacity:1}], SELECTION_MOTION);
+      this.connector.animate([{opacity:0},{opacity:1}], motion);
     }
   }
 
@@ -494,6 +534,8 @@ export class LocalImageEditor {
 
   render(reveal = false) {
     this.drawOverlay();
+    if (this.focusedRegion && (this.focusedRegion !== this.active || this.active.enabled === false
+      || !this.bounds.get(this.active.ops) || this.currentResult())) this.clearRegionFocus();
     this.renderRegions();
     if (this.active) {
       const region = this.active;
@@ -519,17 +561,72 @@ export class LocalImageEditor {
       }));
     }
     this.controls();
-    this.positionEditor(reveal);
+    this.positionEditor(reveal && !this.focusedRegion);
     this.sidebar.render();
   }
 
-  fit() {
+  fit(animate = false) {
     if (!this.width) return;
+    const wasFocused = Boolean(this.focusedRegion);
+    this.clearRegionFocus();
     this.fitting = true;
     const width = Math.max(1, this.stage.clientWidth - 28);
     const height = Math.max(1, this.stage.clientHeight - 28);
-    this.view = {scale:Math.min(1, width / this.width, height / this.height), x:0, y:0};
-    this.position();
+    const target = {scale:Math.min(1, width / this.width, height / this.height), x:0, y:0};
+    this.applyView(target, animate && wasFocused);
+  }
+
+  clearRegionFocus() {
+    cancelAnimationFrame(this.viewFrame);
+    this.viewFrame = 0;
+    this.focusedRegion = null;
+    this.stage.classList.remove('is-region-focused');
+  }
+
+  focusRegion() {
+    const bounds = this.bounds.get(this.focusedRegion.ops);
+    const {clientWidth:width, clientHeight:height} = this.stage;
+    const reserve = this.details.offsetHeight + EDITOR_GAP;
+    const regionWidth = bounds.right - bounds.left, regionHeight = bounds.bottom - bounds.top;
+    // 与重构视界一样，水平居中，纵向一起容纳选区和下方的编辑框。
+    const paddingX = Math.min(32, width * .08);
+    const paddingY = Math.min(32, height * .06);
+    const scale = Math.min(8, (width - 2 * paddingX) / regionWidth,
+      Math.max(1, height - 2 * paddingY - reserve) / regionHeight) * .92;
+    this.fitting = false;
+    this.applyView({scale,
+      x: (this.width - bounds.left - bounds.right) * scale / 2,
+      y: (this.height - bounds.top - bounds.bottom) * scale / 2 - reserve / 2,
+    }, true);
+  }
+
+  applyView(target, animate) {
+    cancelAnimationFrame(this.viewFrame);
+    this.viewFrame = 0;
+    const from = this.view;
+    if (!animate || this.motionReduced() || Object.keys(target).every(key => Math.abs(target[key] - from[key]) < .001)) {
+      this.view = target;
+      this.position();
+      return;
+    }
+    const start = performance.now();
+    const tick = now => {
+      const progress = (now - start) / FOCUS_MOTION.duration;
+      if (progress >= 1 || this.motionReduced()) {
+        this.viewFrame = 0;
+        this.view = target;
+      } else {
+        const t = focusProgress(Math.max(0, progress));
+        this.view = {
+          scale:from.scale + (target.scale - from.scale) * t,
+          x:from.x + (target.x - from.x) * t,
+          y:from.y + (target.y - from.y) * t,
+        };
+        this.viewFrame = requestAnimationFrame(tick);
+      }
+      this.position();
+    };
+    this.viewFrame = requestAnimationFrame(tick);
   }
 
   position() {
@@ -551,7 +648,7 @@ export class LocalImageEditor {
     if (this.details.hidden) return;
     const {scale,x,y} = this.view;
     const {clientWidth:width,clientHeight:height} = this.stage;
-    const margin = 10, gap = 13;
+    const margin = 10, gap = EDITOR_GAP;
     const panelWidth = this.details.offsetWidth;
     const panelHeight = this.details.offsetHeight;
     const mid = width/2 + x + ((bounds.left + bounds.right)/2 - this.width/2)*scale;
@@ -589,6 +686,7 @@ export class LocalImageEditor {
 
   zoom(scale, event) {
     if (!this.width || this.gesture) return;
+    this.clearRegionFocus();
     scale = clamp(scale, .02, 8);
     const box = this.stage.getBoundingClientRect();
     const x = event ? event.clientX - box.left - box.width / 2 : 0;
@@ -745,6 +843,7 @@ export class LocalImageEditor {
     if (handle && event.button === 0 && !this.locked()) {
       const before = this.bounds.get(this.active?.ops);
       if (!before) return;
+      this.clearRegionFocus();
       const resize = {edge:handle.dataset.edge, before, target:before, start:this.point(event),operations:this.active.ops};
       this.gesture = {id:event.pointerId, resize};
       this.stage.setPointerCapture(event.pointerId);
@@ -759,7 +858,11 @@ export class LocalImageEditor {
       return;
     }
     const pan = this.tool === 'pan' || event.button === 1 || event.ctrlKey;
-    if (pan) this.gesture = {id:event.pointerId, x:event.clientX - this.view.x, y:event.clientY - this.view.y};
+    if (pan) {
+      this.clearRegionFocus();
+      this.fitting = false;
+      this.gesture = {id:event.pointerId, x:event.clientX - this.view.x, y:event.clientY - this.view.y};
+    }
     else {
       if (this.locked() || !this.art.contains(event.target)) return;
       if (this.tool === 'select') {
@@ -767,6 +870,7 @@ export class LocalImageEditor {
         if (selected) this.select(selected);
         return;
       }
+      this.clearRegionFocus();
       if (!this.active) this.addRegion(false);
       if (this.tool === 'erase' && !this.active.ops.length) return;
       $('ShowMask').checked = true;
@@ -848,7 +952,7 @@ export class LocalImageEditor {
     if (!event.ctrlKey && !event.metaKey && !event.altKey) {
       const shortcut = this.tools.find(button => button.getAttribute('aria-keyshortcuts') === event.key.toUpperCase());
       if (shortcut && !shortcut.disabled) {event.preventDefault(); shortcut.click();}
-      else if (event.key.toLowerCase() === 'f') {event.preventDefault(); this.fit();}
+      else if (event.key.toLowerCase() === 'f') {event.preventDefault(); this.fit(true);}
     }
   }
 

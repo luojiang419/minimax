@@ -274,6 +274,7 @@
   touch-action: pan-y;
 }
 .local-edit-details.is-drawing { visibility: hidden; pointer-events: none; }
+.local-edit-stage.is-region-focused .local-edit-details { max-height: 55%; }
 .local-edit-footer { border-top: 1px solid var(--line); padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 .local-edit-footer p { color: var(--muted); overflow-wrap: anywhere; max-height: 5em; overflow-y: auto; }
 .local-edit-footer p[data-error="true"] { color: var(--danger); }

@@ -20,6 +20,17 @@ def gesture(page, locator, first, last):
     page.mouse.up()
 
 
+def expect_centered_region(frame):
+    frame.wait_for_function('''() => {
+      const stage = document.querySelector('#localEditStage').getBoundingClientRect();
+      const region = document.querySelector('.local-edit-resize-outline').getBoundingClientRect();
+      const editor = document.querySelector('#localEditDetails').getBoundingClientRect();
+      return Math.abs(region.left + region.width/2 - stage.left - stage.width/2) < 2
+        && Math.abs((region.top + editor.bottom)/2 - stage.top - stage.height/2) < 2
+        && editor.top - region.bottom > 8 && editor.bottom < stage.bottom;
+    }''')
+
+
 def test_local_editor_models_regions_and_workbench_fullscreen(studio):
     page, base, data, errors = studio
     identifier = 'a' * 32
@@ -123,6 +134,10 @@ def test_local_editor_web_mobile_controls_and_draft(studio):
     frame.locator('#localEditBack').click()
     frame.locator('#localEdit').click()
     expect(frame.locator('#localEditPrompt')).to_have_value('保留这份草稿')
+    initial_scale = int(frame.locator('#localEditScale').inner_text().strip('%'))
+    frame.get_by_role('button', name='1 保留这份草稿').click()
+    expect_centered_region(frame)
+    assert int(frame.locator('#localEditScale').inner_text().strip('%')) > initial_scale
     assert not errors, errors
 
 
@@ -135,7 +150,7 @@ def test_selection_highlights_and_anchors_editor_with_bezier_motion(studio):
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (keyframes, options) {
         if (['localEditDetails','localEditFade','localEditMask'].includes(this.id)) {
-          window.selectionAnimations.push({id:this.id, easing:options.easing});
+          window.selectionAnimations.push({id:this.id, easing:options.easing, duration:options.duration});
         }
         return animate.call(this, keyframes, options);
       };
@@ -182,13 +197,35 @@ def test_selection_highlights_and_anchors_editor_with_bezier_motion(studio):
     expect(editor).not_to_be_visible()
     frame.locator('#localEditFit').click()
     box = art.bounding_box()
+    fit_scale = int(frame.locator('#localEditScale').inner_text().strip('%'))
     page.mouse.click(box['x'] + box['width']*.25, box['y'] + box['height']*.24)
     expect(frame.locator('#localEditPrompt')).to_have_value('左上区域保持原造型')
+    expect_centered_region(frame)
+    assert int(frame.locator('#localEditScale').inner_text().strip('%')) > fit_scale
+    assert frame.evaluate('''window.selectionAnimations.some(a => a.id === 'localEditFade'
+      && a.duration === 580 && a.easing === 'cubic-bezier(.22, 1, .36, 1)')''')
+
+    # 快速切换选区后再手动缩放，之前的动画不能继续覆盖手动视图。
+    manual_scale = frame.evaluate('''() => {
+      const regions = document.querySelector('#localEditRegions');
+      regions.children[1].querySelector('button').click();
+      regions.children[0].querySelector('button').click();
+      document.querySelector('#localEditZoomOut').click();
+      return document.querySelector('#localEditScale').textContent;
+    }''')
+    expect(frame.locator('.local-edit-stage')).not_to_have_class(re.compile('is-region-focused'))
+    frame.locator('#localEditFade').evaluate('element=>Promise.all(element.getAnimations().map(a=>a.finished))')
+    expect(frame.locator('#localEditScale')).to_have_text(manual_scale)
+
     before = frame.evaluate('window.selectionAnimations.length')
     page.emulate_media(reduced_motion='reduce')
     frame.locator('#localEditRegions button').nth(1).click()
     expect(frame.locator('#localEditPrompt')).to_have_value('右下区域独立修改')
+    expect_centered_region(frame)
     assert frame.evaluate('window.selectionAnimations.length') == before
+    page.emulate_media(reduced_motion='no-preference')
+    frame.locator('#localEditFit').click()
+    expect(frame.locator('#localEditScale')).to_have_text(f'{fit_scale}%')
     assert not errors, errors
 
 

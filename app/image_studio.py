@@ -32,6 +32,7 @@ from websockets.exceptions import ConnectionClosed, WebSocketException
 from .comfy_client import ComfyError
 from .config import OUTPUT_DIR, ROOT_DIR, WEB_DIR
 from .gpu_scheduler import image_gpu_slot, mark_image_models, release_video_models
+from .image_local_edit import LocalEditRequest, generate_regions, prepare_regions
 from .image_processing import apply_mask, pack_references, validate_mask
 from .image_prompt_optimizer import available as image_optimizer_available
 from .image_prompt_optimizer import optimize_image_prompt
@@ -308,7 +309,7 @@ class ImageStudio:
         return [
             {**item, "media_type": "image", "filename": f"{item['id']}.png",
              "output": item["url"], "resolution": f"{item['width']}x{item['height']}",
-             "mode": "图片创作", "has_metadata": True}
+             "mode": "局部编辑" if item.get("local_edit") else "图片创作", "has_metadata": True}
             for item in images
             if len(item["id"]) == 32 and all(char in "0123456789abcdef" for char in item["id"])
             and (self.directory / f"{item['id']}.png").is_file()
@@ -401,7 +402,25 @@ class ImageStudio:
             else "环境依赖由魔塔补齐；外部权重请在外部模型管理中检查。当前缺少：" + "、".join(missing),
         }
 
-    def create(self, request: ImageRequest, principal: QwenPrincipal | None = None):
+    def create_local_edit(self, request: LocalEditRequest, principal: QwenPrincipal):
+        with self._control:
+            source = self.get("images", request.source_image_id)
+            assert_visible(source, principal)
+            original = self.image_path(request.source_image_id).read_bytes()
+        try:
+            with Image.open(io.BytesIO(original)) as image:
+                width, height = image.size
+        except OSError as error:
+            raise HTTPException(422, "原图无法读取，请重新选择图片") from error
+        regions = prepare_regions(request.regions, (width, height), request.model)
+        prompt = "\n".join(f"{index}. {region.prompt}" for index, region in enumerate(request.regions, 1))
+        return self.create(
+            ImageRequest(prompt=prompt, size=f"{width}x{height}", model=request.model),
+            principal,
+            local_edit=(source, original, regions),
+        )
+
+    def create(self, request: ImageRequest, principal: QwenPrincipal | None = None, *, local_edit=None):
         from .workflow_center import Center
         from .image_model_api import resolve_workflow, sampling_settings
         values = request.image or request.extra_body.get("image") or []
@@ -413,7 +432,8 @@ class ImageStudio:
         ):
             raise HTTPException(422, "支持最多 20 张 data URL 参考图")
         try:
-            workflow = resolve_workflow(request, ROOT_DIR, len(values))
+            reference_count = 1 + max(len(region[2]) for region in local_edit[2]) if local_edit else len(values)
+            workflow = resolve_workflow(request, ROOT_DIR, reference_count)
         except (ValueError, OSError) as error:
             raise HTTPException(422, str(error)) from error
         try:
@@ -423,6 +443,8 @@ class ImageStudio:
         from .minimax_image_workflow import REFERENCE_MAX_SHORT_EDGE
         max_short_edge = REFERENCE_MAX_SHORT_EDGE if family == 'minimax-image' else None
         references = [decode_reference(value, max_short_edge=max_short_edge) for value in values]
+        if local_edit:
+            references = [local_edit[1]]
         try:
             Center(ROOT_DIR).check_family({'qwen21':'Qwen2.1', 'krea2':'Krea2', 'zimage':'ZImage', 'moss':'MOSS','minimax-image':'MiniMaxImage'}[family])
         except ValueError as error:
@@ -434,7 +456,7 @@ class ImageStudio:
         from .workflow_wildcards import expand
         raw_prompt = prompt
         try:
-            prompt, wildcard_plan = expand(prompt, request.seed, ROOT_DIR)
+            prompt, wildcard_plan = (prompt, None) if local_edit else expand(prompt, request.seed, ROOT_DIR)
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
         width, height = parse_size(request.size)
@@ -467,6 +489,8 @@ class ImageStudio:
         if request.seed is not None and request.seed + request.n > 2**63:
             raise HTTPException(422, "seed 与批量数量组合超出 64 位种子范围")
         if external_settings.get('recipe'):
+            if local_edit:
+                raise HTTPException(422, '所选多阶段工作流暂不支持局部编辑')
             from .workflow_recipes import specification
             spec = specification(external_settings['recipe'])
             if not spec['min_references'] <= len(references) <= spec['max_references']:
@@ -534,6 +558,18 @@ class ImageStudio:
             "key_id": principal.id if principal and principal.role == 'api' else None,
             "key_name": principal.name if principal and principal.role == 'api' else None,
         }
+        if local_edit:
+            source, _, regions = local_edit
+            for index, (_, alpha, assets) in enumerate(regions):
+                (reference_dir / f"local-mask-{index}.png").write_bytes(alpha)
+                for ref_index, reference in enumerate(assets):
+                    (reference_dir / f"local-reference-{index}-{ref_index}.png").write_bytes(reference)
+            job.update(
+                generation_mode="局部编辑",
+                local_edit={"source_image_id": source["id"], "regions": [region[0] for region in regions]},
+                local_edit_current=0,
+                transparent=bool(source.get("transparent")),
+            )
         with self._control:
             self.save("jobs", job)
             self._futures[job_id] = self.executor.submit(self.run, copy.deepcopy(job), references, external_settings)
@@ -602,7 +638,8 @@ class ImageStudio:
                 self.comfy.prepare_runtime(emit)
             if prepare and family == 'qwen21' and not (external_settings.get('path') or external_settings.get('components')):
                 prepare(emit)
-            if job.get("transparent"):
+            local_edit = job.get("local_edit")
+            if job.get("transparent") and not local_edit:
                 from .image_background import prepare_model
                 prepare_model(emit)
             job.update(phase="queued", message="等待共用 GPU 队列")
@@ -649,9 +686,9 @@ class ImageStudio:
                         raise ValueError('MOSS 当前支持最多 4M 像素，请降低画布尺寸')
                     else:
                         sample_w, sample_h = width, height
-                prepared, packed = pack_references(references, 15 if mask else 16)
+                prepared, packed = pack_references([] if local_edit else references, 15 if mask else 16)
                 aligned = False
-                if not mask and family == 'qwen21':
+                if not mask and not local_edit and family == 'qwen21':
                     prepared, aligned = prepare_native_references(prepared, sample_w, sample_h)
                 prompt = job.get('optimized_prompt') or job["prompt"]
                 if packed:
@@ -673,11 +710,26 @@ class ImageStudio:
                 for index in range(job["total"]):
                     self.check_canceled(job)
                     image_started_at = time.time()
-                    graph = image_graph(
-                        family, prompt, sample_w, sample_h, job["steps"], seed + index, names,
-                        native_references=not bool(mask), settings=external_settings
-                    )
-                    raw = self.execute(graph, job)
+                    if local_edit:
+                        def generate_region(region_index, description, size, inputs):
+                            self.check_canceled(job)
+                            job.update(local_edit_current=region_index + 1, phase="preparing",
+                                       message=f"正在准备修改点 {region_index + 1}", sample_step=None, sample_total=None)
+                            self.save("jobs", job)
+                            graph = image_graph(family, description, *size, job["steps"], seed + region_index,
+                                                [self.upload(raw) for raw in inputs], native_references=False,
+                                                settings=external_settings)
+                            return self.execute(graph, job)
+
+                        raw, prompt = generate_regions(references[0], self.directory / "references" / job["id"],
+                                                       local_edit["regions"], family, generate_region)
+                        job["generation_prompt"] = prompt
+                    else:
+                        graph = image_graph(
+                            family, prompt, sample_w, sample_h, job["steps"], seed + index, names,
+                            native_references=not bool(mask), settings=external_settings
+                        )
+                        raw = self.execute(graph, job)
                     self.check_canceled(job)
                     if mask:
                         raw = apply_mask(references[0], raw, mask, width, height)
@@ -686,7 +738,7 @@ class ImageStudio:
                         image = source.copy()
                     if image.size != (width, height):
                         image = image.resize((width, height), Image.Resampling.LANCZOS)
-                    if job.get("transparent"):
+                    if job.get("transparent") and not local_edit:
                         from .image_background import make_transparent
                         job.update(phase='saving', message='正在生成透明背景并保存 PNG')
                         self.save('jobs', job)
@@ -727,6 +779,8 @@ class ImageStudio:
                         "key_id": job.get('key_id'),
                         "key_name": job.get('key_name'),
                     }
+                    if local_edit:
+                        item.update(local_edit=local_edit, masked=True, sampling_size=None, native_resolution=False)
                     with self._control:
                         self.check_canceled(job)
                         image.save(self.directory / f"{image_id}.png")
@@ -737,7 +791,7 @@ class ImageStudio:
                 job.update(
                     status="completed",
                     phase="completed",
-                    message="图片已完成，可用作视频首帧",
+                    message="局部修改已完成并保存到作品管理" if local_edit else "图片已完成，可用作视频首帧",
                     finished_at=time.time(),
                 )
                 self.save("jobs", job)
@@ -1022,6 +1076,10 @@ def install_routes(app, jobs):
     @router.post("/api/image-studio/jobs", status_code=202)
     def create(request: ImageRequest, principal: QwenPrincipal = Depends(browser_session.principal)):
         return studio.create(request, principal)
+
+    @router.post("/api/image-studio/local-edits", status_code=202)
+    def create_local_edit(request: LocalEditRequest, principal: QwenPrincipal = Depends(browser_session.principal)):
+        return studio.create_local_edit(request, principal)
 
     @router.get("/api/image-studio/jobs")
     def list_jobs(principal: QwenPrincipal = Depends(browser_session.principal)):

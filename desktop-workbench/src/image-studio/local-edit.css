@@ -1,0 +1,112 @@
+.local-edit {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: var(--app-height, 100dvh);
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--text);
+  background: var(--panel);
+  overflow: hidden;
+  --edit-accent: #147a69;
+}
+.local-edit[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.local-edit-head, .local-edit-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 18px;
+}
+.local-edit-head { border-bottom: 1px solid var(--line); }
+.local-edit-head h2 { font-size: 17px; margin-bottom: 2px; }
+#localEditSize { color: var(--muted); }
+.local-edit-actions, .local-edit-tools, .local-edit-view, .local-edit-model {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+}
+.local-edit-model { white-space: nowrap; color: var(--muted); }
+.local-edit-model select { width: auto; }
+.local-edit-layout { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(245px, 25vw, 340px); }
+.local-edit-workspace { min-height: 0; min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.local-edit-tools, .local-edit-view { padding: 7px 11px; flex-wrap: wrap; }
+.local-edit-tools label, .local-edit-view label { display: flex; align-items: center; gap: 5px; margin: 0; }
+.local-edit-tools input[type="range"] { width: 92px; height: 24px; padding: 0; accent-color: var(--green); }
+.local-edit-tools output { min-width: 39px; }
+.local-edit-view input { width: 14px; height: 14px; accent-color: var(--green); }
+.local-edit-view { justify-content: center; }
+.local-edit-view output { min-width: 45px; text-align: center; }
+.local-edit-stage {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--canvas);
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 18px 18px;
+  touch-action: none;
+  user-select: none;
+}
+.local-edit-stage[data-tool="pan"] { cursor: grab; }
+.local-edit-stage[data-tool="pan"]:active { cursor: grabbing; }
+.local-edit-art { position: absolute; top: 50%; left: 50%; transform-origin: top left; cursor: crosshair; }
+.local-edit-stage[data-tool="pan"] .local-edit-art { cursor: inherit; }
+.local-edit-art img, .local-edit-art canvas, #localEditLabels { position: absolute; inset: 0; width: 100%; height: 100%; }
+.local-edit-art img {
+  background: conic-gradient(var(--raised) 25%, var(--field) 0 50%, var(--raised) 0 75%, var(--field) 0) 0 0 / 16px 16px;
+}
+#localEditLabels { pointer-events: none; }
+#localEditLabels button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  min-width: 23px;
+  min-height: 23px;
+  padding: 0 5px;
+  border: 1px solid #fff;
+  border-radius: 99px;
+  background: #246e65;
+  color: white;
+  font-weight: 600;
+}
+#localEditLabels button[aria-pressed="true"] { background: #138b75; outline: 1px solid #fff; }
+.local-edit-inspector { min-height: 0; padding: 14px; overflow: auto; border-left: 1px solid var(--line); }
+.local-edit-inspector-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.local-edit-inspector-head h3 { font-size: 13px; white-space: nowrap; }
+#localEditCount { font-weight: normal; color: var(--muted); margin-left: 3px; }
+.local-edit-regions { display: grid; gap: 6px; margin: 10px 0; }
+.local-edit-regions button { display: flex; align-items: center; gap: 8px; padding: 6px 8px; text-align: left; min-width: 0; }
+.local-edit-regions button span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.local-edit-region-number { color: var(--green); min-width: 16px; text-align: center; }
+.local-edit button[aria-pressed="true"] { border-color: var(--green); background: color-mix(in srgb, var(--green) 12%, var(--field)); }
+.local-edit-details { border-top: 1px solid var(--line); padding-top: 10px; }
+.local-edit-details textarea { height: 86px; min-height: 58px; }
+.local-edit-region-options { display: flex; align-items: end; justify-content: space-between; gap: 8px; padding: 10px 0; }
+.local-edit-region-options label { margin: 0; }
+.local-edit-region-options select { margin-top: 4px; }
+.local-edit-references { display: flex; flex-wrap: wrap; gap: 6px; }
+.local-edit-reference { position: relative; width: 60px; height: 49px; border: 1px solid var(--line); border-radius: 5px; }
+.local-edit-reference img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.local-edit-reference span, .local-edit-reference button { position: absolute; background: #171717dd; color: white; }
+.local-edit-reference span { inset: auto auto 0 0; padding: 1px 4px; }
+.local-edit-reference button { top: 0; right: 0; padding: 0; min-height: 19px; width: 19px; }
+.local-edit-delete { margin-top: 10px; color: var(--danger); }
+.local-edit-footer { border-top: 1px solid var(--line); padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+.local-edit-footer p { color: var(--muted); overflow-wrap: anywhere; max-height: 5em; overflow-y: auto; }
+.local-edit-footer p[data-error="true"] { color: var(--danger); }
+#localEditRun { min-width: 118px; min-height: 37px; margin-left: auto; flex-shrink: 0; color: white; background: var(--edit-accent); border-color: transparent; }
+#localEditRun:hover:not(:disabled) { background: #128772; }
+@media (max-width: 690px) {
+  .local-edit-head, .local-edit-footer { padding-inline: 8px; gap: 6px; }
+  .local-edit-head h2 { font-size: 14px; white-space: nowrap; }
+  .local-edit-head button, .local-edit-tools button, .local-edit-view button { padding: 0 6px; }
+  .local-edit-actions { flex-wrap: wrap; justify-content: flex-end; }
+  .local-edit-layout { grid-template-columns: 100%; grid-template-rows: minmax(145px, 1fr) minmax(100px, .58fr); }
+  .local-edit-inspector { border-left: 0; border-top: 1px solid var(--line); padding: 8px; }
+  .local-edit-regions { display: flex; overflow-x: auto; }
+  .local-edit-regions button { min-width: max-content; max-width: 190px; }
+  .local-edit-tools, .local-edit-view { padding: 4px; gap: 4px; }
+}

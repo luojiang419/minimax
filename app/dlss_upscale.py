@@ -11,7 +11,7 @@ from fractions import Fraction
 from pathlib import Path
 
 from .clone_depth_runtime import FLAGS
-from .dlss5_runtime import check_host, find_media_tools, runtime_directory
+from .dlss5_runtime import check_host, find_media_tools, load_manifest, runtime_directory
 from .dlss5_vendor.paths import RuntimeLayout
 from .dlss5_vendor.settings import UPSCALING_MODES, DlssOptions, resolve_output_size
 from .process_lock import InterProcessLock
@@ -48,9 +48,10 @@ def inspect_dlss(root: Path) -> dict:
             raise RuntimeError("RTX 30 系列需要上游验证过的 RenoDX 和 DLSS NR 运行时配对")
         if complete and all(find_media_tools(root)):
             return {"installed": True, "can_prepare": True, "message": f"DLSS 5 运行时已安装 · {gpu['name']}"}
+        megabytes = round(load_manifest(root)["archive"]["size"] / 1_000_000)
         return {"installed": False, "can_prepare": True,
-                "message": f"首次超分时自动下载并校验 DLSS 5 运行时（约 467 MB） · {gpu['name']}"}
-    except (RuntimeError, ImportError) as error:
+                "message": f"首次超分时从魔塔下载并校验 DLSS 5 运行时（约 {megabytes} MB） · {gpu['name']}"}
+    except (RuntimeError, ImportError, ValueError, OSError) as error:
         return {"installed": False, "can_prepare": False, "message": str(error)}
 
 

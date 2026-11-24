@@ -1,4 +1,4 @@
-"""校验 DLSS 5 上游下载，并发布可复核的魔塔依赖清单。"""
+"""按不可覆盖的版本目录发布并匿名校验 DLSS 5 依赖。"""
 
 from __future__ import annotations
 
@@ -6,68 +6,82 @@ import argparse
 import hashlib
 import json
 import subprocess
-import urllib.error
-import urllib.request
+import sys
 from pathlib import Path
 
-from app.dlss5_runtime import MANIFEST, load_manifest
-
+import requests
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from app.dlss5_runtime import MANIFEST, load_manifest
+from scripts.build_dlss5_dependencies import fingerprint
+from scripts.verify_workflow_resources import verify_asset_range
 
 
-def verify_archive(spec: dict) -> str:
-    for url in spec["urls"]:
-        request = urllib.request.Request(url, headers={"Range": "bytes=0-3", "Cache-Control": "no-cache"})
-        with urllib.request.urlopen(request, timeout=45) as response:
-            if response.status == 206:
-                expected_range = f"bytes 0-3/{spec['size']}"
-                size_matches = response.headers.get("Content-Range") == expected_range
-            else:
-                size_matches = response.status == 200 and response.headers.get("Content-Length") == str(spec["size"])
-            if not size_matches or response.read(4) != b"PK\x03\x04":
-                raise ValueError(f"DLSS 5 上游发布包大小或格式不符：{url}")
-    return spec["urls"][0]
+def public_files(client: requests.Session, repo: str) -> dict:
+    response = client.get(f"https://modelscope.cn/api/v1/models/{repo}/repo/files",
+                          params={"Revision": "master", "Recursive": "True"}, timeout=(15, 45))
+    response.raise_for_status()
+    result = response.json()
+    if not result.get("Success"):
+        raise ValueError("魔塔 DLSS 5 依赖目录读取失败")
+    return {item["Path"]: item for item in result["Data"]["Files"] or []}
 
 
-def public_bytes(url: str) -> bytes | None:
-    request = urllib.request.Request(url, headers={"Cache-Control": "no-cache"})
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            return response.read()
-    except urllib.error.HTTPError as error:
-        if error.code != 404:
-            raise
-        return None
+def upload(repo: str, local: Path, remote: str) -> None:
+    subprocess.run(["modelscope", "upload", repo, str(local), remote, "--repo-type", "model",
+                    "--commit-message", f"release: publish {local.name}",
+                    "--endpoint", "https://modelscope.cn"], check=True)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", required=True)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--bundle-dir", type=Path)
     parser.add_argument("--publish", action="store_true")
     args = parser.parse_args()
     path = ROOT / MANIFEST
     manifest = load_manifest(ROOT)
-    source = verify_archive(manifest["archive"])
-    relative = f"dlss5-deps/{manifest['version']}/manifest.json"
-    public_url = f"https://modelscope.cn/models/{args.repo}/resolve/master/{relative}"
-    local = path.read_bytes()
-    remote = public_bytes(public_url)
-    if remote is not None and local != remote:
-        raise ValueError("该版本的魔塔 DLSS 5 清单已有不同内容，请使用新版本路径")
-    if remote is None and args.publish:
-        subprocess.run(["modelscope", "upload", args.repo, str(path), relative, "--repo-type", "model",
-                        "--commit-message", "release: publish DLSS 5 dependency manifest",
-                        "--endpoint", "https://modelscope.cn"], check=True)
-        if public_bytes(public_url) != local:
+    directory = f"dlss5-deps/{manifest['version']}/"
+    base = f"https://modelscope.cn/models/{args.repo}/resolve/master/"
+    bundle_dir = args.bundle_dir or ROOT / "release" / directory
+    assets = [manifest["archive"], *manifest["source_assets"].values()]
+    data = path.read_bytes()
+    manifest_sha256 = hashlib.sha256(data).hexdigest()
+    manifest_url = base + directory + "manifest.json"
+    with requests.Session() as client:
+        client.trust_env = False
+        files = public_files(client, args.repo)
+        check = files.get(directory + "manifest.json")
+        if check is not None and check.get("Sha256") != manifest_sha256:
+            raise ValueError("魔塔 DLSS 5 清单版本已存在，不能覆盖")
+        for spec in assets:
+            filename = spec["filename"]
+            remote = directory + filename
+            if spec["urls"] != [base + remote]:
+                raise ValueError(f"DLSS 5 清单来源与发布目录不匹配：{filename}")
+            if remote not in files and args.publish:
+                local = bundle_dir / filename
+                if fingerprint(local) != {key: spec[key] for key in ("size", "sha256")}:
+                    raise ValueError(f"DLSS 5 本地待上传依赖校验失败：{filename}")
+                upload(args.repo, local, remote)
+                files = public_files(client, args.repo)
+            entry = files.get(remote)
+            if not entry or entry.get("Size") != spec["size"] or entry.get("Sha256") != spec["sha256"]:
+                raise ValueError(f"魔塔 DLSS 5 依赖缺失或大小/SHA-256 不匹配：{filename}")
+            verify_asset_range({**spec, "url": base + remote, "id": remote})
+        if check is None and args.publish:
+            upload(args.repo, path, directory + "manifest.json")
+        response = client.get(manifest_url, timeout=(15, 45), headers={"Cache-Control": "no-cache"})
+        response.raise_for_status()
+        if response.content != data:
             raise ValueError("魔塔 DLSS 5 清单未通过匿名回下载校验")
-        remote = local
-    evidence = {"version": manifest["version"], "manifest_url": public_url,
-                "manifest_sha256": hashlib.sha256(local).hexdigest(), "public_manifest_verified": remote == local,
-                "archive_source": source, "archive": manifest["archive"], "distribution": manifest["distribution"]}
+    evidence = {"version": manifest["version"], "manifest_url": manifest_url,
+                "manifest_sha256": manifest_sha256, "public_manifest_verified": True, "assets": assets}
     args.output.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"DLSS 5 上游下载可用 · 魔塔清单{'已匿名核验' if remote == local else '待发布'}")
+    print(f"DLSS 5 魔塔依赖已匿名核验：{len(assets)} 个文件及完整清单")
 
 
 if __name__ == "__main__":

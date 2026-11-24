@@ -20,10 +20,10 @@ def fake_bundle(tmp_path):
             data = name.encode()
             release.writestr(runtime._archive_member(name), data)
             files[name] = dict(size=len(data), sha256=hashlib.sha256(data).hexdigest())
-    manifest = {"schema": 1, "version": runtime.RUNTIME.name, "distribution": "upstream", "files": files,
+    manifest = {"schema": 1, "version": runtime.RUNTIME.name, "distribution": "modelscope", "files": files,
                 "archive": {"filename": archive.name, "size": archive.stat().st_size,
                             "sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
-                            "urls": ["https://github.com/release/upstream.zip"]}}
+                            "urls": ["https://modelscope.cn/models/test/repo/resolve/master/upstream.zip"]}}
     path = tmp_path / runtime.MANIFEST
     path.parent.mkdir()
     path.write_text(json.dumps(manifest), encoding="utf-8")

@@ -19,6 +19,8 @@ from .process_lock import InterProcessLock
 MANIFEST = Path("scripts/dlss5-runtime.json")
 RUNTIME = Path("runtime/dlss5-v3.0")
 MEDIA_FILES = ("ffmpeg.exe", "ffprobe.exe")
+LICENSE_FILES = ("Merserk-MIT.txt", "ReShade-BSD-3-Clause.txt", "Upstream-BINARIES.md",
+                 "FFmpeg-GPL.txt", "FFmpeg-build-readme.txt", "THIRD_PARTY_NOTICES.md")
 
 
 def load_manifest(root: Path) -> dict:
@@ -28,6 +30,7 @@ def load_manifest(root: Path) -> dict:
     if (manifest["schema"] != 1 or manifest["version"] != RUNTIME.name
             or set(files) != set(REQUIRED_RUNTIME_FILES + MEDIA_FILES)
             or not re.fullmatch(r"[\w.-]+\.zip", archive["filename"])
+            or manifest["distribution"] != "modelscope"
             or not archive["urls"]):
         raise ValueError("DLSS 5 运行时清单不完整")
     for spec in [archive, *files.values()]:
@@ -36,7 +39,7 @@ def load_manifest(root: Path) -> dict:
             raise ValueError("DLSS 5 运行时清单大小或 SHA-256 无效")
     for url in archive["urls"]:
         address = urlsplit(url)
-        if address.scheme != "https" or address.netloc not in {"github.com", "modelscope.cn"}:
+        if address.scheme != "https" or address.netloc != "modelscope.cn":
             raise ValueError("DLSS 5 运行时下载来源无效")
     return manifest
 
@@ -96,10 +99,12 @@ def install_runtime(root: Path, archive: Path | None = None, *, emit=lambda *_: 
             emit(0, "首次使用 DLSS 5，正在补齐并校验原生运行时")
             archive = download_verified(
                 bundle["urls"], target / bundle["filename"], bundle,
-                lambda progress, message: emit(min(93, progress), message.replace("魔搭下载 ", "DLSS 5 下载 ")),
+                lambda progress, message: emit(min(93, progress), message.replace("魔搭下载 ", "魔塔下载 DLSS 5 · ")),
                 canceled,
             )
-        elif not matches(archive, bundle, canceled, verify_hash=True):
+        elif not (matches(archive, bundle, canceled, verify_hash=True)
+                  or manifest.get("upstream_archive")
+                  and matches(archive, manifest["upstream_archive"], canceled, verify_hash=True)):
             raise ValueError("DLSS 5 上游发布包大小或 SHA-256 校验失败")
         emit(94, "正在解包并校验 DLSS 5 组件")
         with tempfile.TemporaryDirectory(prefix=".extract-", dir=target) as staging:
@@ -114,9 +119,13 @@ def install_runtime(root: Path, archive: Path | None = None, *, emit=lambda *_: 
                         shutil.copyfileobj(source, destination, length=1024 * 1024)
                     if not matches(directory / name, specs[name], canceled, verify_hash=True):
                         raise ValueError(f"DLSS 5 组件 SHA-256 校验失败：{name}")
+                notices = [name for name in LICENSE_FILES if f"licenses/{name}" in release.namelist()]
+                for name in notices:
+                    with release.open(f"licenses/{name}") as source, (directory / name).open("wb") as destination:
+                        shutil.copyfileobj(source, destination, length=1024 * 1024)
             # 等待现有渲染释放本地文件。已通过校验的组件可在下一次重试时复用。
             with InterProcessLock(target / ".minimax-render.lock", 3600, lambda: check_canceled(canceled)):
-                for name in missing:
+                for name in missing + notices:
                     (directory / name).replace(target / name)
         if downloaded:
             archive.unlink(missing_ok=True)

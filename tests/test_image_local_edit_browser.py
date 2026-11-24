@@ -108,4 +108,77 @@ def test_local_editor_web_mobile_controls_and_draft(studio):
     frame.locator('#localEditBack').click()
     frame.locator('#localEdit').click()
     expect(frame.locator('#localEditPrompt')).to_have_value('保留这份草稿')
+    gesture(page, frame.locator('#localEditArt'), (.22,.22), (.53,.46))
+    editor = frame.locator('#localEditDetails')
+    expect(editor).to_have_class('local-edit-details is-anchored')
+    editor.evaluate('element=>Promise.all(element.getAnimations().map(a=>a.finished))')
+    panel = editor.bounding_box()
+    assert 0 <= panel['x'] <= panel['x'] + panel['width'] <= 390
+    assert panel['y'] + panel['height'] < button['y']
+    assert not errors, errors
+
+
+def test_selection_highlights_and_anchors_editor_with_bezier_motion(studio):
+    page, frame, _, errors = open_page(studio)
+    frame.locator('#localEdit').click()
+    expect(frame.locator('#localEditImage')).to_be_visible()
+    frame.evaluate('''() => {
+      window.selectionAnimations = [];
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (keyframes, options) {
+        if (['localEditDetails','localEditFade','localEditMask'].includes(this.id)) {
+          window.selectionAnimations.push({id:this.id, easing:options.easing});
+        }
+        return animate.call(this, keyframes, options);
+      };
+    }''')
+    art = frame.locator('#localEditArt')
+    editor = frame.locator('#localEditDetails')
+    gesture(page, art, (.13,.16), (.39,.35))
+    frame.locator('#localEditPrompt').fill('左上区域保持原造型')
+    expect(editor).to_have_class('local-edit-details is-anchored')
+    editor.evaluate('element=>Promise.all(element.getAnimations().map(a=>a.finished))')
+    assert editor.evaluate('el=>el.parentElement.id') == 'localEditStage'
+    box = art.bounding_box()
+    assert 6 < editor.bounding_box()['y'] - (box['y'] + box['height']*.35) < 22
+    alpha = frame.locator('#localEditMask').evaluate('''canvas => {
+      const ctx = canvas.getContext('2d');
+      return [[.24,.27],[.90,.10]].map(([x,y]) =>
+        ctx.getImageData(Math.floor(canvas.width*x), Math.floor(canvas.height*y), 1, 1).data[3]);
+    }''')
+    assert alpha[0] < 45 and alpha[1] > 100
+    frame.locator('#localEditZoomOut').click()
+    box = art.bounding_box()
+    assert 6 < editor.bounding_box()['y'] - (box['y'] + box['height']*.35) < 22
+    stage = frame.locator('#localEditStage').bounding_box()
+    page.mouse.move(stage['x']+20, stage['y']+30)
+    page.mouse.down(button='middle')
+    page.mouse.move(stage['x']+46, stage['y']+47, steps=4)
+    page.mouse.up(button='middle')
+    box = art.bounding_box()
+    assert 6 < editor.bounding_box()['y'] - (box['y'] + box['height']*.35) < 22
+    frame.locator('#localEditFit').click()
+
+    frame.locator('#localEditAdd').click()
+    gesture(page, art, (.59,.69), (.83,.89))
+    frame.locator('#localEditPrompt').fill('右下区域独立修改')
+    editor.evaluate('element=>Promise.all(element.getAnimations().map(a=>a.finished))')
+    box = art.bounding_box()
+    assert 6 < editor.bounding_box()['y'] - (box['y'] + box['height']*.89) < 22
+    assert editor.bounding_box()['y'] + editor.bounding_box()['height'] <= 820
+    expect(frame.locator('#localEditConnector')).to_be_visible()
+    assert frame.locator('#localEditConnector path').get_attribute('d').find(' C ') > 0
+    assert frame.evaluate('window.selectionAnimations.some(a=>a.id==="localEditFade" && a.easing.startsWith("cubic-bezier"))')
+
+    frame.locator('#localEditFold').click()
+    expect(editor).not_to_be_visible()
+    frame.locator('#localEditFit').click()
+    box = art.bounding_box()
+    page.mouse.click(box['x'] + box['width']*.25, box['y'] + box['height']*.24)
+    expect(frame.locator('#localEditPrompt')).to_have_value('左上区域保持原造型')
+    before = frame.evaluate('window.selectionAnimations.length')
+    page.emulate_media(reduced_motion='reduce')
+    frame.locator('#localEditRegions button').nth(1).click()
+    expect(frame.locator('#localEditPrompt')).to_have_value('右下区域独立修改')
+    assert frame.evaluate('window.selectionAnimations.length') == before
     assert not errors, errors

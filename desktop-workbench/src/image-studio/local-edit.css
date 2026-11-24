@@ -47,14 +47,15 @@
   background-color: var(--canvas);
   background-image: radial-gradient(var(--line) 1px, transparent 1px);
   background-size: 18px 18px;
-  touch-action: none;
   user-select: none;
 }
+.local-edit-pan-surface { position: absolute; inset: 0; touch-action: none; }
 .local-edit-stage[data-tool="pan"] { cursor: grab; }
 .local-edit-stage[data-tool="pan"]:active { cursor: grabbing; }
-.local-edit-art { position: absolute; top: 50%; left: 50%; transform-origin: top left; cursor: crosshair; }
+.local-edit-art { position: absolute; top: 50%; left: 50%; transform-origin: top left; cursor: crosshair; touch-action: none; }
 .local-edit-stage[data-tool="pan"] .local-edit-art { cursor: inherit; }
 .local-edit-art img, .local-edit-art canvas, #localEditLabels { position: absolute; inset: 0; width: 100%; height: 100%; }
+.local-edit-art canvas { pointer-events: none; }
 .local-edit-art img {
   background: conic-gradient(var(--raised) 25%, var(--field) 0 50%, var(--raised) 0 75%, var(--field) 0) 0 0 / 16px 16px;
 }
@@ -68,11 +69,17 @@
   padding: 0 5px;
   border: 1px solid #fff;
   border-radius: 99px;
-  background: #246e65;
+  background: color-mix(in srgb, var(--local-selection, #48ceb5) 40%, #142328);
   color: white;
   font-weight: 600;
 }
-#localEditLabels button[aria-pressed="true"] { background: #138b75; outline: 1px solid #fff; }
+#localEditLabels button[aria-pressed="true"] {
+  background: var(--local-selection, #48ceb5);
+  color: #142328;
+  outline: 1px solid #fff;
+}
+#localEditConnector { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+#localEditConnector path { fill: none; stroke: var(--local-selection, #48ceb5); stroke-width: 1.5; opacity: .85; }
 .local-edit-inspector { min-height: 0; padding: 14px; overflow: auto; border-left: 1px solid var(--line); }
 .local-edit-inspector-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .local-edit-inspector-head h3 { font-size: 13px; white-space: nowrap; }
@@ -83,17 +90,38 @@
 .local-edit-region-number { color: var(--green); min-width: 16px; text-align: center; }
 .local-edit button[aria-pressed="true"] { border-color: var(--green); background: color-mix(in srgb, var(--green) 12%, var(--field)); }
 .local-edit-details { border-top: 1px solid var(--line); padding-top: 10px; }
-.local-edit-details textarea { height: 86px; min-height: 58px; }
-.local-edit-region-options { display: flex; align-items: end; justify-content: space-between; gap: 8px; padding: 10px 0; }
+.local-edit-details-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
+.local-edit-details-head label { margin: 0; font-size: 12px; font-weight: 600; }
+.local-edit-details-head button { min-height: 25px; padding: 0 8px; color: var(--muted); }
+.local-edit-details textarea { height: 70px; min-height: 52px; resize: none; }
+.local-edit-region-options { display: flex; align-items: end; justify-content: space-between; gap: 8px; padding: 8px 0 4px; }
 .local-edit-region-options label { margin: 0; }
 .local-edit-region-options select { margin-top: 4px; }
-.local-edit-references { display: flex; flex-wrap: wrap; gap: 6px; }
+.local-edit-references { display: flex; overflow-x: auto; gap: 6px; scrollbar-width: thin; }
+.local-edit-references:not(:empty) { margin-top: 4px; padding-bottom: 2px; }
 .local-edit-reference { position: relative; width: 60px; height: 49px; border: 1px solid var(--line); border-radius: 5px; }
+.local-edit-reference { flex: 0 0 auto; }
 .local-edit-reference img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 .local-edit-reference span, .local-edit-reference button { position: absolute; background: #171717dd; color: white; }
 .local-edit-reference span { inset: auto auto 0 0; padding: 1px 4px; }
 .local-edit-reference button { top: 0; right: 0; padding: 0; min-height: 19px; width: 19px; }
-.local-edit-delete { margin-top: 10px; color: var(--danger); }
+.local-edit-delete { margin-top: 5px; min-height: 26px; color: var(--danger); }
+.local-edit-details.is-anchored {
+  position: absolute;
+  z-index: 2;
+  width: min(338px, calc(100% - 20px));
+  max-height: calc(100% - 20px);
+  padding: 10px;
+  overflow: auto;
+  border: 1px solid color-mix(in srgb, var(--local-selection) 42%, var(--line));
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 10px 32px var(--shadow);
+  user-select: auto;
+  cursor: default;
+  touch-action: pan-y;
+}
+.local-edit-details.is-drawing { visibility: hidden; pointer-events: none; }
 .local-edit-footer { border-top: 1px solid var(--line); padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 .local-edit-footer p { color: var(--muted); overflow-wrap: anywhere; max-height: 5em; overflow-y: auto; }
 .local-edit-footer p[data-error="true"] { color: var(--danger); }

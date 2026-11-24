@@ -20,6 +20,7 @@ export function bindUpscaleSettings(root, invoke) {
   let ready = false;
   let detectedPath = null;
   let savedDlssScale;
+  let dlssNeedsPreparation = false;
   const engineLabel = () => ({topaz:'Topaz',vosr2:'VOSR 2.0',moody_fps:'Moody 放大补帧',seedvr2:'SeedVR2',dlss:'NVIDIA DLSS 5'}[engine.value] || 'Real-ESRGAN');
   function showEngine() {
     parameterButton.hidden = engine.value !== 'topaz';
@@ -57,6 +58,7 @@ export function bindUpscaleSettings(root, invoke) {
     qs('.topaz-starlight').textContent = data.starlight.message;
     const dlssStatus = qs('.dlss-runtime-state');
     if (dlssStatus) dlssStatus.textContent = data.dlss?.message || 'DLSS 由服务主机管理';
+    dlssNeedsPreparation = Boolean(data.dlss?.can_prepare && !data.dlss.installed);
     status.textContent = ready ? 'Topaz 已就绪' : 'Topaz 未就绪';
     if (engine.value === 'vosr2') status.textContent = 'VOSR 2.0 · 使用时自动校验并补齐';
     if (engine.value === 'moody_fps') status.textContent = 'Moody 原工作流 · Lanczos 放大 → RIFE 4.9 补帧 → 音轨同步';
@@ -219,5 +221,9 @@ export function bindUpscaleSettings(root, invoke) {
       status.textContent = '已保存 · Topaz 默认超分参数';
     });
   });
-  return { load: () => loaded ? Promise.resolve() : action(async () => render(await invoke('get_upscale_settings', {path:null}), true)) };
+  return {
+    load: () => loaded && !dlssNeedsPreparation
+      ? Promise.resolve()
+      : action(async () => render(await invoke('get_upscale_settings', {path:null}), !loaded)),
+  };
 }

@@ -1,11 +1,27 @@
 # [CODEX_LONG_TASK_CONTINUE_V3] DLSS 视频超分适配与实测
 
-- 当前状态：Windows 工作台 0.4.185 已发布到魔塔，自动更新入口已生效。
-- 下一步：无发布待办。
-- TODO：无。
-- 最近验证：RTX 4070 Ti SUPER、驱动 580.97。新 H3 火车样片 608×352 放大到 1216×704，原片与成片均 73 帧、24 FPS、视频时长 3.041667 秒。逐帧时间戳一致，97 个 AAC 包的 SHA-256、时间戳与时长一致。两个文件完整解码通过。工作台接口超分 7.65 秒。
-- Git：发布分支 `release/workbench-0.4.185-dlss`，构建源码 `4654c48a`。开发分支 `feat/dlss-video-super-resolution`。
-- 阻塞：无发布阻塞。现有 Topaz 窄窗用例的基线问题见下文。
+- 当前状态：本机已切换到 DLSS 5 Neural Rendering，运行时已安装，Windows 桌面启动程序已替换。当前打开的桌面窗口重开后会载入新版界面。
+- 下一步：如需正式发布，按最新累计发布分支合并本次提交并完成标准发布验收。
+- 最近验证：RTX 4070 Ti SUPER、驱动 580.97，用工作台作品入口将现有 608×352 火车样片导出为 1216×704 和 1016×588，均通过 NGX Feature 18、时间戳、原音轨和完整解码验证。
+- Git：开发分支 `feat/dlss-video-super-resolution`，实现提交 `7293c17e`，仅本地提交。
+- 阻塞：本机接入和验证已完成。
+
+## DLSS 5 接入与验证
+
+工作台继续使用 `dlss` 引擎设置，作品、批量超分和克隆共用 `app/dlss_upscale.py`。接入 D3D12 工作进程、OpenCV DIS 光流和场景切换重置。FFmpeg 保留固定帧率 SDR 工作流和原音轨复制，沿用 1.25× 至 4× 的自定义输出倍率。上游模式按目标倍率匹配，必要时用 Lanczos 调整到精确导出尺寸。归档前必须核对本次 ReShade 日志中的 Feature 18 执行证据。新成片使用 `-dlss5-倍率x` 后缀，作品仍识别 `-dlss-倍率x` 的旧成片。客户端固定来源为 [Blueforcer 提交 796ed592](https://github.com/Blueforcer/ComfyUI-DLSS5-Enhancer/tree/796ed5927a202ba50b5c929cd08e16b365041162)。
+
+在工作台根目录运行 `runtime/python/python.exe -m scripts.install_dlss5_runtime` 可按发布包 SHA-256 校验后安装原生组件。本机已安装 v3.0 至 `runtime/dlss5-v3.0`。当前运行时先通过 DLSS 放大，再在输出分辨率执行签名版 Feature 18。RTX 30 系列另需上游验证过的运行时配对。来源见 [DLSS 5 Visual Enhancer v3.0](https://github.com/Merserk/dlss5-visual-enhancer/releases/tag/v3.0)。
+
+| 作品入口实测 | 成片尺寸 | 任务耗时 | 回执 |
+| --- | --- | --- | --- |
+| 2× | 1216×704 | 10.77 秒 | `e65b7fe5-1f08-43c5-bd45-132cdd6a08c1` |
+| 1.67× | 1016×588 | 10.49 秒 | `19b1a102-c088-4ad6-8119-6e0ffe447a1f` |
+
+两份成片均为 73 帧、24 FPS、3.041667 秒。逐帧时间戳一致，97 个 AAC 包的 SHA-256、PTS、DTS 和时长逐项一致。两个成片均完整解码。原片和旧 2× 成片的哈希一致性已复验，测试后恢复原超分设置。成片保存在 `outputs/web`，证据、抽帧对比和界面截图位于 `outputs/dlss5-validation324`。本次使用已有 H3 视频。
+
+59 项定向 Python 与浏览器回归、1 项 Rust 文件名回归通过。核对了 10 项 DLSS 5 安装器源码与许可载荷和 3 项 Web 资源哈希。桌面程序从已发布 0.4.187 源码 `f15d3e01` 叠加本次界面和文件名更改后构建，本机启动程序 SHA-256 为 `e945366c8ab80eeab07ba2cb4fdd058d1932f0f96c7df5f7eda3ce388bd8c5ee`，旧启动程序备份于 `.tmp/dlss5-workbench-original-0.4.186.exe`。公开发布状态仍为 0.4.187。
+
+已删除本次用于安装的临时上游 ZIP，共 466,919,995 字节，F 盘可用空间增加 466,923,520 字节。运行时和验证产物保留。
 
 ## 实现
 

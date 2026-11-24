@@ -11,22 +11,20 @@ from app.workflow_center import Center
 from app.workflow_prompt_resources import for_request, resource_content
 
 
-def test_signed_authorization_is_bound_to_device_and_checked_on_every_read(tmp_path, monkeypatch):
+def test_signed_authorization_is_checked_on_every_read(tmp_path, monkeypatch):
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
     key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
     monkeypatch.setattr(access, 'PUBLIC_MODULUS', key.public_key().public_numbers().n)
-    device = 'a' * 64
-    signature = key.sign(access.PURPOSE + device.encode(), padding.PKCS1v15(), hashes.SHA256())
-    assert access.verify(device, signature)
-    assert not access.verify('b' * 64, signature)
-    assert not access.verify(device, signature[:-1] + bytes([signature[-1] ^ 1]))
+    signature = key.sign(access.PURPOSE, padding.PKCS1v15(), hashes.SHA256())
+    assert access.verify(signature)
+    assert not access.verify(key.sign(b'other-purpose', padding.PKCS1v15(), hashes.SHA256()))
+    assert not access.verify(signature[:-1] + bytes([signature[-1] ^ 1]))
     if access.os.name != 'nt':
         assert not access.unlocked()
         return
     monkeypatch.setenv('LOCALAPPDATA', str(tmp_path))
-    monkeypatch.setattr(access, 'device_code', lambda: device)
     token = tmp_path / access.LICENSE_PATH
     assert not access.unlocked()
     token.parent.mkdir(parents=True)

@@ -5,13 +5,10 @@ import base64
 import hashlib
 import hmac
 import os
-import re
 from pathlib import Path, PureWindowsPath
 
-PURPOSE = b'MiniMax-H3/adult-video/v1\n'
-DEVICE_PURPOSE = 'MiniMax-H3/device/v1\n'
-LICENSE_PATH = Path('MiniMaxH3/access/adult-video-v1.sig')
-DEVICE_PATTERN = re.compile(r'[0-9a-f]{64}')
+PURPOSE = b'MiniMax-H3/adult-video/v2'
+LICENSE_PATH = Path('MiniMaxH3/access/adult-video-v2.sig')
 PUBLIC_EXPONENT = 65537
 PUBLIC_MODULUS = int(
     'ae7bbb5ee0156d4eaf1151051fa330815c7c23fe6f1bede68a1ad7495a3d6436d2'
@@ -30,29 +27,18 @@ PUBLIC_MODULUS = int(
 SIGNATURE_BYTES = 384
 WORKFLOW_IDS = frozenset({'mystic-fl-flow', 'mystic-ref-flow'})
 RESOURCE_IDS = frozenset({'mystic-fl', 'mystic-ref', 'workflow-mystic-fl', 'workflow-mystic-ref'})
-LOCKED_MESSAGE = '该视频工作流需要设备授权'
+LOCKED_MESSAGE = '该视频工作流需要先解锁'
 
 
-def device_code() -> str:
-    import winreg
-
-    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\Microsoft\Cryptography',
-                        0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
-        guid = winreg.QueryValueEx(key, 'MachineGuid')[0].strip().lower()
-    if not guid:
-        raise ValueError('Windows 设备标识为空')
-    return hashlib.sha256((DEVICE_PURPOSE + guid).encode('utf-8')).hexdigest()
-
-
-def verify(device: str, signature: bytes) -> bool:
-    if not DEVICE_PATTERN.fullmatch(device) or len(signature) != SIGNATURE_BYTES:
+def verify(signature: bytes) -> bool:
+    if len(signature) != SIGNATURE_BYTES:
         return False
     value = int.from_bytes(signature, 'big')
     if value >= PUBLIC_MODULUS:
         return False
     # RFC 8017 EMSA-PKCS1-v1_5：逐字节比对完整填充和 SHA-256 DigestInfo。
     digest_info = bytes.fromhex('3031300d060960864801650304020105000420')
-    digest_info += hashlib.sha256(PURPOSE + device.encode('ascii')).digest()
+    digest_info += hashlib.sha256(PURPOSE).digest()
     expected = b'\x00\x01' + b'\xff' * (SIGNATURE_BYTES - len(digest_info) - 3) + b'\x00' + digest_info
     actual = pow(value, PUBLIC_EXPONENT, PUBLIC_MODULUS).to_bytes(SIGNATURE_BYTES, 'big')
     return hmac.compare_digest(actual, expected)
@@ -65,7 +51,7 @@ def unlocked() -> bool:
     try:
         with (Path(folder) / LICENSE_PATH).open('rb') as stream:
             token = stream.read(SIGNATURE_BYTES * 4 // 3 + 1)
-        return verify(device_code(), base64.b64decode(token, validate=True))
+        return verify(base64.b64decode(token, validate=True))
     except (OSError, TypeError, ValueError):
         return False
 

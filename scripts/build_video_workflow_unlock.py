@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT))
 from app.adult_video_access import PUBLIC_EXPONENT, PUBLIC_MODULUS, PURPOSE, SIGNATURE_BYTES, verify
 
 SOURCE = ROOT / 'scripts/installer/workflow_access/Program.cs'
+ICON = SOURCE.with_name('unlock.ico')
 
 
 def sign(key_path: Path) -> bytes:
@@ -44,7 +45,8 @@ def build(output: Path, signature: bytes) -> None:
                          f'    internal const string Signature = "{encoded}";\n'
                          '}\n', encoding='ascii')
         args = [str(compiler), '/nologo', '/target:winexe', '/platform:anycpu', '/optimize+', '/codepage:65001',
-                '/reference:System.Windows.Forms.dll', '/out:' + str(exe), str(SOURCE), str(grant)]
+                '/reference:System.Windows.Forms.dll', '/win32icon:' + str(ICON),
+                '/out:' + str(exe), str(SOURCE), str(grant)]
         subprocess.run(args, check=True)
         output.parent.mkdir(parents=True, exist_ok=True)
         with output.open('xb') as stream:

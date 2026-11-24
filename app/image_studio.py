@@ -32,7 +32,7 @@ from websockets.exceptions import ConnectionClosed, WebSocketException
 from .comfy_client import ComfyError
 from .config import OUTPUT_DIR, ROOT_DIR, WEB_DIR
 from .gpu_scheduler import image_gpu_slot, mark_image_models, release_video_models
-from .image_local_edit import LocalEditRequest, generate_regions, prepare_regions
+from .image_local_edit import LocalCompositeRequest, LocalEditRequest, composite_layers, generate_regions, prepare_regions
 from .image_processing import apply_mask, pack_references, validate_mask
 from .image_prompt_optimizer import available as image_optimizer_available
 from .image_prompt_optimizer import optimize_image_prompt
@@ -420,6 +420,81 @@ class ImageStudio:
             local_edit=(source, original, regions),
         )
 
+    def local_edit_root(self, image, principal):
+        root = image["id"]
+        seen = set()
+        while root not in seen:
+            seen.add(root)
+            edit = image.get("local_edit") or {}
+            parent = edit.get("root_image_id") or edit.get("source_image_id")
+            if not parent or parent in seen:
+                return root
+            try:
+                original = self.get("images", parent)
+                assert_visible(original, principal)
+            except HTTPException:
+                return parent
+            if edit.get("root_image_id"):
+                return parent
+            root, image = parent, original
+        return root
+
+    def local_edit_versions(self, image_id, principal):
+        image = self.get("images", image_id)
+        assert_visible(image, principal)
+        root = self.local_edit_root(image, principal)
+        scope = "WHERE json_extract(data,'$.key_id')=:owner" if principal.role == "api" else ""
+        with closing(self.db()) as db:
+            rows = db.execute(f"""
+                WITH RECURSIVE visible AS (SELECT id,data FROM images {scope}),
+                lineage(id) AS (
+                    SELECT :root UNION
+                    SELECT visible.id FROM visible JOIN lineage
+                    ON json_extract(visible.data,'$.local_edit.source_image_id')=lineage.id
+                )
+                SELECT data FROM visible
+                WHERE id IN (SELECT id FROM lineage)
+                OR json_extract(data,'$.local_edit.root_image_id')=:root
+                ORDER BY json_extract(data,'$.created_at') DESC LIMIT 100
+            """, {"root": root, "owner": principal.id})
+            versions = [json.loads(row[0]) for row in rows]
+        return {"root_image_id": root, "versions": versions}
+
+    def local_edit_composite(self, image_id, request, principal):
+        with self._control:
+            image = self.get("images", image_id)
+            assert_visible(image, principal)
+            edit = image.get("local_edit") or {}
+            regions = edit.get("regions", [])
+            if not regions or any(not region.get("box") for region in regions):
+                raise HTTPException(422, "此历史版本没有保存独立图层")
+            directory = self.reference_path(image["job_id"], 0).parent
+            try:
+                raw = composite_layers(directory, regions, request.layers)
+            except OSError as error:
+                raise HTTPException(409, "图层文件已丢失，无法重新合成") from error
+            if not request.save:
+                return Response(raw, media_type="image/png", headers={"Cache-Control": "no-store"})
+            identifier = uuid.uuid4().hex
+            item = {**image, "id": identifier, "url": f"/api/image-studio/images/{identifier}/file",
+                    "filename": f"{identifier}.png", "created_at": time.time(),
+                    "favorite": False, "elapsed_seconds": 0,
+                    "key_id": principal.id if principal.role == "api" else image.get("key_id"),
+                    "local_edit": {**edit, "kind": "图层合成", "parent_version_id": image_id,
+                                   "layer_order": [layer.model_dump() for layer in request.layers]}}
+            path = self.directory / item["filename"]
+            temporary = path.with_suffix(".tmp")
+            try:
+                temporary.write_bytes(raw)
+                temporary.replace(path)
+                self.save("images", item)
+            except Exception:
+                path.unlink(missing_ok=True)
+                raise
+            finally:
+                temporary.unlink(missing_ok=True)
+            return item
+
     def create(self, request: ImageRequest, principal: QwenPrincipal | None = None, *, local_edit=None):
         from .workflow_center import Center
         from .image_model_api import resolve_workflow, sampling_settings
@@ -569,7 +644,9 @@ class ImageStudio:
                     (reference_dir / f"local-reference-{index}-{ref_index}.png").write_bytes(reference)
             job.update(
                 generation_mode="局部编辑",
-                local_edit={"source_image_id": source["id"], "regions": [region[0] for region in regions]},
+                local_edit={"source_image_id": source["id"],
+                            "root_image_id": self.local_edit_root(source, principal),
+                            "regions": [region[0] for region in regions]},
                 local_edit_current=0,
                 transparent=bool(source.get("transparent")),
             )
@@ -1113,6 +1190,15 @@ def install_routes(app, jobs):
         item = studio.get("images", image_id)
         assert_visible(item, principal)
         return item
+
+    @router.get("/api/image-studio/images/{image_id}/local-edit-versions")
+    def local_edit_versions(image_id: str, principal: QwenPrincipal = Depends(browser_session.principal)):
+        return studio.local_edit_versions(image_id, principal)
+
+    @router.post("/api/image-studio/images/{image_id}/local-edit-composite")
+    def local_edit_composite(image_id: str, request: LocalCompositeRequest,
+                             principal: QwenPrincipal = Depends(browser_session.principal)):
+        return studio.local_edit_composite(image_id, request, principal)
 
     @router.post('/api/image-studio/jobs/{job_id}/cancel')
     def cancel_job(job_id: str, principal: QwenPrincipal = Depends(browser_session.principal)):

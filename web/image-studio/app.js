@@ -8,7 +8,7 @@ import {fetchApiResource,requestGenerationService} from '../generation-service.j
 import {normalizeApiBase,submissionBase,rebaseServiceUrl,rebaseServiceMedia} from '../service-endpoint.js';
 import {prepareReferenceImage, IMAGE_STUDIO_REFERENCE_BYTES} from '../reference-image.js';
 import {ImageViewer} from './image-viewer.js?v=0.4.141';
-import {LocalImageEditor} from './local-edit.js?v=anchored-only';
+import {LocalImageEditor} from './local-edit.js?v=editor-panels';
 import {ImageConnection} from './browser-connection.js';
 import {bindImageSizeSelectors} from './size-selectors.js';
 import {enhanceReferenceInput, referenceEntries, remapReferences, normalizeUserReferences, validateReferences} from './references.js';
@@ -245,7 +245,29 @@ const viewer = new ImageViewer({images:()=>state.images, selected:()=>state.sele
   onOpen:()=>{state.progressVisible=false;$('progress').hidden=true;renderGallery();}});
 const localEditor = new LocalImageEditor({
   submit:submitLocalEdit,
+  cancelJob:taskAction,
   readReference:file=>dataUrl(file,3*1024*1024),
+  fetchVersions:async source=>{
+    if(new URL(source.url).origin!==API)throw new Error('图片所属服务已切换');
+    const data=await api(`/api/image-studio/images/${encodeURIComponent(source.id)}/local-edit-versions`);
+    return {...data,versions:(data.versions||[]).map(resolveImage)};
+  },
+  composite:async (image,layers,save,signal)=>{
+    const base=new URL(image.url).origin;
+    if(base!==API)throw new Error('图片所属服务已切换');
+    const response=await fetch(`${base}/api/image-studio/images/${encodeURIComponent(image.id)}/local-edit-composite`,{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({layers,save}),signal,
+    });
+    if(!response.ok){
+      if(response.status===401)imageConnection.required();
+      const detail=(await response.json().catch(()=>({}))).detail;
+      throw new Error(typeof detail==='string'?detail:`图层合成失败（${response.status}）`);
+    }
+    if(!save)return response.blob();
+    const saved=resolveImage(await response.json());
+    if(base===API)refresh().catch(()=>{});
+    return saved;
+  },
   onOpen:open=>{
     if(embedded)parent.postMessage({type:'image-studio-viewer-state',open},'*');
   },

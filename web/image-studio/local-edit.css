@@ -32,13 +32,43 @@
 }
 .local-edit-model { white-space: nowrap; color: var(--muted); }
 .local-edit-model select { width: auto; }
-.local-edit-layout { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(245px, 25vw, 340px); }
+.local-edit-layout {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 111px minmax(0, 1fr) clamp(282px, 28vw, 366px);
+  grid-template-areas: "tools canvas inspector";
+}
+.local-edit-layout.is-sidebar-collapsed { grid-template-columns: 111px minmax(0, 1fr) 66px; }
+.local-edit-toolbar {
+  grid-area: tools;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+}
+.local-edit-toolbar button {
+  display: grid;
+  grid-template-columns: 17px minmax(0, 1fr) auto;
+  align-items: center;
+  text-align: left;
+  gap: 3px;
+  padding: 0 5px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.local-edit-toolbar span { font-size: 15px; text-align: center; }
+.local-edit-toolbar kbd { color: var(--muted); font: inherit; }
+.local-edit-workspace { grid-area: canvas; }
 .local-edit-workspace { min-height: 0; min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
 .local-edit-tools, .local-edit-view { padding: 7px 11px; flex-wrap: wrap; }
 .local-edit-tools label, .local-edit-view label { display: flex; align-items: center; gap: 5px; margin: 0; }
 .local-edit-tools input[type="range"] { width: 92px; height: 24px; padding: 0; accent-color: var(--green); }
 .local-edit-tools output { min-width: 39px; }
-.local-edit-view input { width: 14px; height: 14px; accent-color: var(--green); }
+.local-edit-tools input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--green); }
 .local-edit-view { justify-content: center; }
 .local-edit-view output { min-width: 45px; text-align: center; }
 .local-edit-stage {
@@ -54,6 +84,8 @@
 .local-edit-stage[data-tool="pan"]:active { cursor: grabbing; }
 .local-edit-art { position: absolute; top: 50%; left: 50%; transform-origin: top left; cursor: crosshair; touch-action: none; }
 .local-edit-stage[data-tool="pan"] .local-edit-art { cursor: inherit; }
+.local-edit-stage[data-tool="select"] .local-edit-art { cursor: default; }
+.local-edit-stage[data-tool="zoom"] .local-edit-art { cursor: zoom-in; }
 .local-edit-art img, .local-edit-art canvas, #localEditLabels { position: absolute; inset: 0; width: 100%; height: 100%; }
 .local-edit-art canvas { pointer-events: none; }
 .local-edit-art img {
@@ -80,8 +112,42 @@
 }
 #localEditConnector { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 #localEditConnector path { fill: none; stroke: var(--local-selection, #48ceb5); stroke-width: 1.5; opacity: .85; }
-.local-edit-inspector { min-height: 0; padding: 14px; overflow: auto; border-left: 1px solid var(--line); }
-.local-edit-inspector-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.local-edit-inspector {
+  grid-area: inspector;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 66px;
+  border-left: 1px solid var(--line);
+}
+.is-sidebar-collapsed .local-edit-inspector { grid-template-columns: 66px; }
+.local-edit-inspector-body { min-height: 0; overflow: auto; padding: 10px; }
+.local-edit-panel-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  align-items: stretch;
+  padding: 7px 5px;
+  border-left: 1px solid var(--line);
+}
+.local-edit-panel-rail button {
+  display: grid;
+  justify-content: center;
+  gap: 3px;
+  min-height: 48px;
+  padding: 3px 0;
+  font-size: 10px;
+}
+.local-edit-panel-rail span { font-size: 17px; }
+.local-edit-inspector-head, .local-edit-pane-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.local-edit-inspector-head { padding-bottom: 9px; margin-bottom: 9px; border-bottom: 1px solid var(--line); }
+.local-edit-inspector-head > div { display: flex; gap: 4px; }
+.local-edit-inspector button { padding-inline: 6px; }
 .local-edit-inspector-head h3 { font-size: 13px; white-space: nowrap; }
 #localEditCount { font-weight: normal; color: var(--muted); margin-left: 3px; }
 .local-edit-regions { display: grid; gap: 6px; margin: 10px 0; }
@@ -90,6 +156,49 @@
 .local-edit-region-row button[data-remove-unmarked] { justify-content: center; width: 30px; color: var(--muted); }
 .local-edit-regions button span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .local-edit-region-number { color: var(--green); min-width: 16px; text-align: center; }
+.local-edit-layer-list, .local-edit-version-list { display: grid; gap: 6px; margin: 9px 0; }
+.local-edit-layer {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 4px;
+  align-items: center;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.local-edit-layer button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.local-edit-layer label {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  white-space: nowrap;
+}
+.local-edit-layer input { min-width: 0; height: 24px; padding: 0; accent-color: var(--green); }
+.local-edit-base-layer { margin: 8px 0; padding: 7px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; }
+#localEditVersionStatus { color: var(--muted); margin-top: 7px; }
+.local-edit-version-jobs:not(:empty) { display: grid; gap: 5px; margin-top: 7px; }
+.local-edit-version-jobs article { display: grid; gap: 5px; padding: 7px; border: 1px solid var(--line); border-radius: 6px; }
+.local-edit-version-jobs article button { justify-self: start; }
+.local-edit-version-list button {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  gap: 7px;
+  align-items: center;
+  min-width: 0;
+  padding: 4px;
+  text-align: left;
+}
+.local-edit-version-list img { width: 46px; height: 42px; object-fit: cover; border-radius: 4px; }
+.local-edit-version-list strong, .local-edit-version-list small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.local-edit-version-list small { margin: 4px 0 0; color: var(--muted); }
 .local-edit button[aria-pressed="true"] { border-color: var(--green); background: color-mix(in srgb, var(--green) 12%, var(--field)); }
 .local-edit-details-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
 .local-edit-details-head label { margin: 0; font-size: 12px; font-weight: 600; }
@@ -133,8 +242,25 @@
   .local-edit-head h2 { font-size: 14px; white-space: nowrap; }
   .local-edit-head button, .local-edit-tools button, .local-edit-view button { padding: 0 6px; }
   .local-edit-actions { flex-wrap: wrap; justify-content: flex-end; }
-  .local-edit-layout { grid-template-columns: 100%; grid-template-rows: minmax(145px, 1fr) minmax(100px, .58fr); }
-  .local-edit-inspector { border-left: 0; border-top: 1px solid var(--line); padding: 8px; }
+  .local-edit-layout, .local-edit-layout.is-sidebar-collapsed {
+    grid-template-columns: 44px minmax(0, 1fr);
+    grid-template-rows: minmax(145px, 1fr) minmax(100px, .55fr);
+    grid-template-areas: "tools canvas" "inspector inspector";
+  }
+  .local-edit-layout.is-sidebar-collapsed { grid-template-rows: minmax(145px, 1fr) auto; }
+  .local-edit-toolbar { padding: 4px; gap: 3px; }
+  .local-edit-toolbar button { display: flex; justify-content: center; font-size: 0; min-height: 28px; padding: 0; }
+  .local-edit-toolbar kbd { display: none; }
+  .local-edit-inspector, .is-sidebar-collapsed .local-edit-inspector {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .is-sidebar-collapsed .local-edit-inspector { grid-template-rows: auto; }
+  .local-edit-inspector-body { grid-row: 2; padding: 7px; }
+  .local-edit-panel-rail { grid-row: 1; flex-direction: row; padding: 4px 7px; border-left: 0; }
+  .local-edit-panel-rail button { display: flex; align-items: center; min-height: 28px; padding: 0 6px; }
   .local-edit-regions { display: flex; overflow-x: auto; }
   .local-edit-region-row { flex: 0 0 auto; }
   .local-edit-regions button { min-width: max-content; max-width: 190px; }

@@ -1,3 +1,5 @@
+import {LocalEditSidebar} from './local-edit-sidebar.js?v=editor-panels';
+
 const $ = id => document.getElementById('localEdit' + id);
 const LIMIT = 8;
 const REFERENCE_LIMITS = {'minimax-image':14, 'qwen-image-2.1':1, zimage:0};
@@ -5,6 +7,7 @@ const COLORS = ['#48ceb5','#ffb658','#83a8ff','#ee86a3','#b5d761','#a896fb','#f3
 const SELECTION_MOTION = {duration:280, easing:'cubic-bezier(.22, 1, .36, 1)'};
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const byIndex = (list, index) => list[index] ?? list.at(-1);
+const isBox = tool => tool === 'rect' || tool === 'ellipse';
 
 function draw(context, operations, scale = 1) {
   context.save();
@@ -16,8 +19,18 @@ function draw(context, operations, scale = 1) {
     const [start] = points;
     const end = points.at(-1);
     context.globalCompositeOperation = tool === 'erase' ? 'destination-out' : 'source-over';
-    if (tool === 'rect') {
-      context.fillRect(start.x, start.y, end.x - start.x, end.y - start.y);
+    if (isBox(tool) || tool === 'lasso') {
+      context.beginPath();
+      if (tool === 'rect') context.rect(start.x, start.y, end.x - start.x, end.y - start.y);
+      else if (tool === 'ellipse') {
+        context.ellipse((start.x + end.x)/2, (start.y + end.y)/2,
+          Math.abs(end.x - start.x)/2, Math.abs(end.y - start.y)/2, 0, 0, Math.PI*2);
+      } else {
+        context.moveTo(start.x, start.y);
+        for (const point of points.slice(1)) context.lineTo(point.x, point.y);
+        context.closePath();
+      }
+      context.fill();
       continue;
     }
     context.beginPath();
@@ -67,7 +80,7 @@ async function maskData(region, width, height) {
 }
 
 export class LocalImageEditor {
-  constructor({submit, onOpen, onResult, readReference}) {
+  constructor({submit, onOpen, onResult, readReference, fetchVersions, composite, cancelJob}) {
     Object.assign(this, {submit, onOpen, onResult, readReference});
     this.dialog = $('Dialog');
     this.stage = $('Stage');
@@ -93,20 +106,21 @@ export class LocalImageEditor {
     this.width = this.height = 0;
     this.view = {scale:1, x:0, y:0};
     this.tool = 'rect';
+    this.sidebar = new LocalEditSidebar(this, {fetchVersions,composite,cancelJob});
     $('Back').onclick = () => this.close();
     $('Run').onclick = () => this.run();
     $('Compare').onclick = () => {this.towardResult = !this.towardResult; this.showImage();};
-    $('Continue').onclick = () => this.open(this.result, true);
+    $('Continue').onclick = () => this.open(this.currentResult(), true);
     $('Add').onclick = () => {
       this.addRegion();
-      if (['erase','pan'].includes(this.tool)) this.changeTool('rect');
+      if (['erase','pan','select','zoom'].includes(this.tool)) this.changeTool('rect');
       this.status('在画布上框选或涂抹修改范围');
     };
     $('Delete').onclick = () => this.deleteRegion(this.active);
     $('Fold').onclick = () => this.foldEditor();
     $('Undo').onclick = () => this.restore(this.undo, this.redo);
     $('Redo').onclick = () => this.restore(this.redo, this.undo);
-    $('Prompt').oninput = () => {this.active.prompt = $('Prompt').value; this.renderRegions(); this.controls();};
+    $('Prompt').oninput = () => {this.active.prompt = $('Prompt').value; this.renderRegions(); this.controls(); this.sidebar.render();};
     $('Feather').onchange = () => {this.active.feather = Number($('Feather').value);};
     $('Model').onchange = () => {this.render(); this.status(this.referenceIssue() || this.hint());};
     $('AddReference').onclick = () => $('Reference').click();
@@ -117,6 +131,7 @@ export class LocalImageEditor {
     $('ZoomOut').onclick = () => this.zoom(this.view.scale / 1.25);
     $('Brush').oninput = () => {$('BrushSize').textContent = $('Brush').value + ' px';};
     $('ShowMask').onchange = () => {this.drawOverlay(); this.positionEditor();};
+    $('ShowNumbers').onchange = () => this.drawOverlay();
     this.tools.forEach(button => {button.onclick = () => this.changeTool(button.dataset.editTool);});
     this.dialog.addEventListener('cancel', event => {
       event.preventDefault();
@@ -131,7 +146,11 @@ export class LocalImageEditor {
     }, {passive:false});
     this.stage.addEventListener('pointerdown', event => this.beginGesture(event));
     this.stage.addEventListener('pointermove', event => this.moveGesture(event));
-    this.stage.addEventListener('pointerup', event => this.endGesture(event, true));
+    this.stage.addEventListener('pointerup', event => {
+      this.endGesture(event, true);
+      if (!this.sidebar.pinned && this.sidebar.pane && event.button === 0
+        && !event.target.closest('button, #localEditDetails')) this.sidebar.showPane(null);
+    });
     this.stage.addEventListener('pointercancel', event => this.endGesture(event, false));
     this.stage.addEventListener('lostpointercapture', event => this.endGesture(event, false));
     new ResizeObserver(() => {
@@ -148,6 +167,7 @@ export class LocalImageEditor {
       this.session = Symbol();
       this.source = image;
       this.result = null;
+      this.review = null;
       this.towardResult = false;
       this.jobId = '';
       this.busy = this.saving = this.uploading = false;
@@ -157,9 +177,11 @@ export class LocalImageEditor {
       this.redo = [];
       this.width = this.height = 0;
       this.gesture = null;
+      this.sidebar.reset();
       this.addRegion(false);
       this.changeTool('rect');
       $('ShowMask').checked = true;
+      $('ShowNumbers').checked = true;
       this.status(this.hint());
     }
     if (!this.dialog.open) {
@@ -177,12 +199,25 @@ export class LocalImageEditor {
     this.onOpen(false);
   }
 
+  currentResult() { return this.review || this.result; }
+
+  reviewVersion(item) {
+    if (this.busy || this.saving) return;
+    this.sidebar.clearPreview();
+    this.review = item;
+    this.towardResult = Boolean(this.currentResult());
+    this.showImage();
+    this.render();
+  }
+
   showImage() {
-    const item = this.towardResult ? this.result : this.source;
+    const result = this.currentResult();
+    const item = this.towardResult && result ? result : result ? this.sidebar.baseFor(result) : this.source;
+    const url = this.towardResult && this.sidebar.preview ? this.sidebar.preview : item.url;
     $('Compare').ariaPressed = String(!this.towardResult);
     $('Compare').textContent = this.towardResult ? '查看原图' : '查看结果';
-    $('Compare').hidden = $('Continue').hidden = !this.result;
-    if (this.image.getAttribute('src') !== item.url || !this.width) {
+    $('Compare').hidden = $('Continue').hidden = !result;
+    if (this.image.getAttribute('src') !== url || !this.width) {
       const session = this.session;
       this.image.hidden = true;
       this.image.onload = () => {
@@ -202,8 +237,8 @@ export class LocalImageEditor {
         this.render();
       };
       this.image.onerror = () => this.status('原图或结果加载失败，请返回工作台重试', true);
-      if (this.image.getAttribute('src') === item.url && this.image.complete && this.image.naturalWidth) this.image.onload();
-      else this.image.src = item.url;
+      if (this.image.getAttribute('src') === url && this.image.complete && this.image.naturalWidth) this.image.onload();
+      else this.image.src = url;
     } else if (this.fitting) this.fit();
     this.drawOverlay();
   }
@@ -245,7 +280,7 @@ export class LocalImageEditor {
   addRegion(record = true) {
     if (this.regions.length >= LIMIT) return;
     if (record) this.remember();
-    this.active = {prompt:'', feather:2, references:[], ops:[]};
+    this.active = {prompt:'', feather:2, references:[], ops:[], enabled:true, opacity:100};
     this.regions.push(this.active);
     this.editorOpen = true;
     this.render();
@@ -253,6 +288,9 @@ export class LocalImageEditor {
 
   select(region) {
     this.active = region;
+    if (region.enabled === false) {
+      this.status('此图层已隐藏，可在图层面板重新显示');
+    }
     this.editorOpen = true;
     this.animateSelection(() => this.render(true));
   }
@@ -316,7 +354,8 @@ export class LocalImageEditor {
 
   referenceIssue() {
     const limit = REFERENCE_LIMITS[$('Model').value];
-    const index = this.regions.findIndex(region => region.references.length > limit);
+    const index = this.regions.findIndex(region =>
+      region.enabled !== false && region.opacity > 0 && region.references.length > limit);
     return index < 0 ? '' : `当前模型每个修改点最多支持 ${limit} 张额外参考图，请调整修改点 ${index + 1} 的参考图，或切回 MiniMax Image。`;
   }
 
@@ -347,15 +386,18 @@ export class LocalImageEditor {
     }
   }
 
-  locked() { return this.busy || this.saving || this.uploading || Boolean(this.result); }
+  locked() { return this.busy || this.saving || this.uploading || Boolean(this.currentResult()); }
+
+  enabledRegions() { return this.regions.filter(region => region.enabled !== false && region.opacity > 0); }
 
   controls() {
     const locked = this.locked();
+    const visible = this.enabledRegions();
     $('Add').disabled = locked || this.regions.length >= LIMIT;
     $('Undo').disabled = locked || !this.undo.length;
     $('Redo').disabled = locked || !this.redo.length;
-    $('Run').disabled = !this.width || locked || !this.regions.length || Boolean(this.referenceIssue())
-      || this.regions.some(region => !region.ops.length || !region.prompt.trim()
+    $('Run').disabled = !this.width || locked || !visible.length || Boolean(this.referenceIssue())
+      || visible.some(region => !region.ops.length || !region.prompt.trim()
         || this.bounds.get(region.ops) === null);
     $('Back').disabled = Boolean(this.saving);
     $('Model').disabled = locked;
@@ -363,7 +405,7 @@ export class LocalImageEditor {
     const limit = REFERENCE_LIMITS[$('Model').value];
     $('AddReference').disabled = locked || !this.active || this.active.references.length >= limit;
     $('AddReference').textContent = limit ? `添加参考图 ${this.active?.references.length || 0}/${limit}` : '当前模型仅使用原图';
-    for (const button of this.tools) button.disabled = locked && button.dataset.editTool !== 'pan';
+    for (const button of this.tools) button.disabled = locked && !['pan','zoom','select'].includes(button.dataset.editTool);
     for (const button of $('References').querySelectorAll('button')) button.disabled = locked;
     for (const button of $('Regions').querySelectorAll('[data-remove-unmarked]')) button.disabled = locked;
   }
@@ -426,6 +468,7 @@ export class LocalImageEditor {
     }
     this.controls();
     this.positionEditor(reveal);
+    this.sidebar.render();
   }
 
   fit() {
@@ -450,7 +493,7 @@ export class LocalImageEditor {
 
   positionEditor(reveal = false) {
     const bounds = this.bounds.get(this.active?.ops);
-    this.details.hidden = !bounds || !this.editorOpen || Boolean(this.result);
+    this.details.hidden = !bounds || this.active.enabled === false || !this.editorOpen || Boolean(this.currentResult());
     this.details.classList.toggle('is-drawing', Boolean(this.gesture?.operation));
     this.connector.setAttribute('hidden', '');
     if (this.details.hidden) return;
@@ -505,8 +548,9 @@ export class LocalImageEditor {
 
   drawOverlay() {
     const layer = $('Labels');
-    const show = this.width && !this.result && $('ShowMask').checked;
-    this.canvas.hidden = layer.hidden = !show;
+    const show = this.width && !this.currentResult();
+    this.canvas.hidden = !show || !$('ShowMask').checked;
+    layer.hidden = !show || !$('ShowNumbers').checked;
     if (!show) {
       this.fade.hidden = true;
       return;
@@ -524,7 +568,8 @@ export class LocalImageEditor {
       scratch.clearRect(0, 0, width, height);
       draw(scratch, ops, this.previewRatio);
       if (!operation && !this.bounds.has(ops)) this.bounds.set(ops, maskBounds(scratch, width, height, this.previewRatio));
-      const drawing = operation && (operation.tool !== 'rect' || operation.points.length > 1);
+      if (region.enabled === false) continue;
+      const drawing = operation && (!isBox(operation.tool) || operation.points.length > 1);
       if (active && (drawing || this.bounds.get(region.ops))) {
         context.fillStyle = 'rgba(8, 12, 15, .49)';
         context.fillRect(0, 0, width, height);
@@ -546,7 +591,7 @@ export class LocalImageEditor {
     if (this.gesture?.operation) return;
     const markers = this.regions.flatMap((region, index) => {
       const bounds = this.bounds.get(region.ops);
-      if (!bounds) return [];
+      if (!bounds || region.enabled === false) return [];
       const button = document.createElement('button');
       button.type = 'button';
       button.ariaPressed = String(region === this.active);
@@ -582,6 +627,7 @@ export class LocalImageEditor {
     const {width,height} = this.scratch;
     const context = this.scratchContext;
     for (const region of [...this.regions].reverse()) {
+      if (region.enabled === false) continue;
       const bounds = this.bounds.get(region.ops);
       if (!bounds || x < bounds.left || x >= bounds.right || y < bounds.top || y >= bounds.bottom) continue;
       context.clearRect(0, 0, width, height);
@@ -599,10 +645,20 @@ export class LocalImageEditor {
 
   beginGesture(event) {
     if (!this.width || this.gesture || event.target.closest('button, #localEditDetails') || ![0,1].includes(event.button)) return;
+    if (this.tool === 'zoom' && event.button === 0 && !event.ctrlKey) {
+      event.preventDefault();
+      this.zoom(this.view.scale * (event.altKey ? .8 : 1.25), event);
+      return;
+    }
     const pan = this.tool === 'pan' || event.button === 1 || event.ctrlKey;
     if (pan) this.gesture = {id:event.pointerId, x:event.clientX - this.view.x, y:event.clientY - this.view.y};
     else {
       if (this.locked() || !this.art.contains(event.target)) return;
+      if (this.tool === 'select') {
+        const selected = this.regionAt(this.point(event));
+        if (selected) this.select(selected);
+        return;
+      }
       if (!this.active) this.addRegion(false);
       if (this.tool === 'erase' && !this.active.ops.length) return;
       $('ShowMask').checked = true;
@@ -624,7 +680,7 @@ export class LocalImageEditor {
       return;
     }
     const next = this.point(event);
-    if (operation.tool === 'rect') operation.points[1] = next;
+    if (isBox(operation.tool)) operation.points[1] = next;
     else {
       const last = operation.points.at(-1);
       if (Math.hypot(next.x-last.x, next.y-last.y) >= 1) operation.points.push(next);
@@ -640,13 +696,15 @@ export class LocalImageEditor {
     if (operation && commit) {
       const [first] = operation.points;
       const last = operation.points.at(-1);
-      if (operation.tool !== 'rect' || (Math.abs(first.x - last.x) >= 2 && Math.abs(first.y - last.y) >= 2)) {
+      const valid = isBox(operation.tool) ? Math.abs(first.x-last.x) >= 2 && Math.abs(first.y-last.y) >= 2
+        : operation.tool === 'lasso' ? operation.points.length >= 3 : true;
+      if (valid) {
         this.remember();
         this.active.ops = [...this.active.ops, operation];
         this.editorOpen = true;
         this.status(this.referenceIssue() || '填写当前修改点的要求，或继续添加修改点');
         this.animateSelection(() => this.render(true));
-        if (operation.tool === 'rect' && event.pointerType !== 'touch') $('Prompt').focus({preventScroll:true});
+        if ((isBox(operation.tool) || operation.tool === 'lasso') && event.pointerType !== 'touch') $('Prompt').focus({preventScroll:true});
         return;
       }
       const selected = this.regionAt(first);
@@ -662,6 +720,12 @@ export class LocalImageEditor {
       event.preventDefault();
       if (event.shiftKey) $('Redo').click();
       else $('Undo').click();
+      return;
+    }
+    if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+      const shortcut = this.tools.find(button => button.getAttribute('aria-keyshortcuts') === event.key.toUpperCase());
+      if (shortcut && !shortcut.disabled) {event.preventDefault(); shortcut.click();}
+      else if (event.key.toLowerCase() === 'f') {event.preventDefault(); this.fit();}
     }
   }
 
@@ -672,13 +736,13 @@ export class LocalImageEditor {
     this.status('正在保存选区和参考图…');
     try {
       const regions = [];
-      for (const [index, region] of this.regions.entries()) {
+      for (const region of this.enabledRegions()) {
         const mask = await maskData(region, this.width, this.height);
         if (!mask) {
           this.select(region);
-          throw Error(`修改点 ${index + 1} 的选区为空，请重新标定`);
+          throw Error(`修改点 ${this.regions.indexOf(region) + 1} 的选区为空，请重新标定`);
         }
-        regions.push({prompt:region.prompt.trim(), mask, feather:region.feather, references:region.references.map(ref => ref.url)});
+        regions.push({prompt:region.prompt.trim(), mask, feather:region.feather, opacity:region.opacity, references:region.references.map(ref => ref.url)});
       }
       const bytes = regions.reduce((total, region) =>
         total + region.mask.length + region.references.reduce((sum, ref) => sum + ref.length, 0), 0);
@@ -699,6 +763,7 @@ export class LocalImageEditor {
   }
 
   updateJobs(jobs) {
+    this.sidebar.updateJobs(jobs);
     if (!this.jobId || this.result) return;
     const job = jobs.find(row => row.id === this.jobId);
     if (!job) {
@@ -708,6 +773,7 @@ export class LocalImageEditor {
     if (job.status === 'completed' && job.images.length) {
       this.busy = false;
       this.result = job.images.at(-1);
+      this.sidebar.rememberVersion(this.result);
       this.towardResult = true;
       this.status('修改已完成，图片已保存到作品管理');
       if (this.dialog.open) {
@@ -723,5 +789,6 @@ export class LocalImageEditor {
     const total = job.local_edit?.regions?.length || this.regions.length;
     this.status((current && !failed ? `修改点 ${current}/${total} · ` : '') + (job.error || job.message || '等待生成'), failed);
     this.controls();
+    this.sidebar.render();
   }
 }

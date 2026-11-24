@@ -1,6 +1,7 @@
 """用真实工作台页面验证局部编辑交互和任务状态。"""
 import base64
 import io
+import re
 from pathlib import Path
 
 from PIL import Image
@@ -188,4 +189,79 @@ def test_selection_highlights_and_anchors_editor_with_bezier_motion(studio):
     frame.locator('#localEditRegions button').nth(1).click()
     expect(frame.locator('#localEditPrompt')).to_have_value('右下区域独立修改')
     assert frame.evaluate('window.selectionAnimations.length') == before
+    assert not errors, errors
+
+
+def test_tool_rail_and_independent_layer_version_panels(studio):
+    page, base, data, errors = studio
+    source, older = data['images'][:2]
+    older.update(local_edit={'source_image_id':'a','root_image_id':'a','regions':[
+        {'prompt':'灯光','box':[80,80,230,230],'opacity':100},
+        {'prompt':'色彩','box':[330,290,490,410],'opacity':100},
+    ]})
+    saved = {**image('c', 120), 'local_edit':{**older['local_edit'], 'kind':'图层合成',
+                                            'layer_order':[{'index':1,'opacity':30}]}}
+    composition_requests = []
+    blob = page.request.get(base + '/test-image/c.png').body()
+    page.route('**/local-edit-versions', lambda route: route.fulfill(json={'root_image_id':'a','versions':[older,source]}))
+
+    def compose(route):
+        body = route.request.post_data_json
+        composition_requests.append(body)
+        if body['save']:
+            route.fulfill(json=saved)
+        else:
+            route.fulfill(content_type='image/png', body=blob)
+
+    page.route('**/local-edit-composite', compose)
+    _, frame, _, _ = open_page(studio)
+    frame.locator('#localEdit').click()
+    expect(frame.locator('#localEditImage')).to_be_visible()
+    art = frame.locator('#localEditArt')
+    stage = frame.locator('#localEditStage')
+    assert frame.evaluate('''() => {
+      const [left, stage, right] = ['localEditToolbar','localEditStage','localEditSidebar']
+        .map(id => document.getElementById(id).getBoundingClientRect());
+      return left.right <= stage.left + 1 && stage.right <= right.left + 1;
+    }''')
+    frame.locator('#localEditBack').press('o')
+    expect(frame.locator('[data-edit-tool=ellipse]')).to_have_attribute('aria-pressed','true')
+    gesture(page, art, (.16,.16), (.40,.40))
+    frame.locator('#localEditPrompt').fill('椭圆范围的要求')
+    canvas = frame.locator('#localEditMask')
+    edge_and_center = canvas.evaluate('''canvas => {
+      const ctx = canvas.getContext('2d');
+      return [[.17,.17],[.28,.28]].map(([x,y]) =>
+        ctx.getImageData(Math.floor(canvas.width*x), Math.floor(canvas.height*y), 1, 1).data[3]);
+    }''')
+    assert edge_and_center[0] > edge_and_center[1]
+    frame.locator('#localEditTabLayers').click()
+    expect(frame.locator('#localEditPaneLayers')).to_be_visible()
+    frame.get_by_role('button', name='隐藏图层 1').click()
+    expect(frame.locator('#localEditRun')).to_be_disabled()
+    expect(frame.locator('#localEditDetails')).not_to_be_visible()
+    frame.get_by_role('button', name='显示图层 1').click()
+    expect(frame.locator('#localEditRun')).to_be_enabled()
+    frame.locator('#localEditTabVersions').click()
+    frame.get_by_role('button', name='生成版本 测试画面 b').click()
+    expect(frame.locator('#localEditImage')).to_have_attribute('src',base+'/test-image/b.png')
+    frame.locator('#localEditCompare').click()
+    expect(frame.locator('#localEditImage')).to_have_attribute('src',base+'/test-image/a.png')
+    frame.locator('#localEditTabLayers').click()
+    frame.get_by_role('button', name='上移图层 2').click()
+    frame.get_by_role('button', name='隐藏图层 1').click()
+    frame.get_by_role('slider', name='图层 2 透明度').evaluate('el=>{el.value=30;el.dispatchEvent(new Event("change"));}')
+    expect(frame.locator('#localEditSaveLayers')).to_be_enabled(timeout=8000)
+    expect(frame.locator('#localEditImage')).to_have_attribute('src', re.compile('^blob:'))
+    frame.locator('#localEditSaveLayers').click()
+    expect(frame.locator('#localEditImage')).to_have_attribute('src',base+'/test-image/c.png')
+    assert {'layers':[{'index':1,'opacity':30}], 'save':True} in composition_requests
+    previous_width = stage.bounding_box()['width']
+    frame.locator('#localEditCollapse').click()
+    expect(frame.locator('#localEditSidebarBody')).not_to_be_visible()
+    assert stage.bounding_box()['width'] > previous_width
+    frame.locator('#localEditTabVersions').click()
+    expect(frame.get_by_role('button',name='图层合成 测试画面 c')).to_be_visible()
+    frame.locator('#localEditReturnDraft').click()
+    expect(frame.locator('#localEditPrompt')).to_have_value('椭圆范围的要求')
     assert not errors, errors

@@ -1,3 +1,4 @@
+import {prepareLocalVideoImage} from './reference-image.js';
 import { SubmissionQueue } from './submission-queue.js';
 import { bindResolutionSelectors } from './resolution-selectors.js';
 import { WorksBrowser, isImageWork } from './works-browser.js';
@@ -190,8 +191,13 @@ const submissionQueue = new SubmissionQueue('web-video', async (draft, context) 
   body.append('prompt', compiled.prompt);
   body.append('user_brief', draft.brief);
   body.append('prompt_plan', JSON.stringify(compiled.plan || {}));
-  for (const asset of draft.manifest) body.append(draft.mode === 'references'
-    ? {Picture:'reference_images',Video:'reference_videos',Audio:'reference_audios'}[asset.kind] : asset.role, asset.file);
+  for (const asset of draft.manifest) {
+    const field = draft.mode === 'references'
+      ? {Picture:'reference_images',Video:'reference_videos',Audio:'reference_audios'}[asset.kind] : asset.role;
+    const file = asset.kind === 'Picture' ? await prepareLocalVideoImage(asset.file) : asset.file;
+    body.append(field, file, file.name.replace(/\.jfif$/i, '.jpg'));
+    context.check();
+  }
   await context.submitting();
   const response = await fetch('/api/generate-upload', {method:'POST', body});
   const data = await response.json();
@@ -1177,7 +1183,8 @@ async function setReferenceSlotFile(slot, file) {
 
 async function createServerThumbnailUrl(file) {
   const body = new FormData();
-  body.append("image", file);
+  const prepared = await prepareLocalVideoImage(file);
+  body.append("image", prepared, prepared.name.replace(/\.jfif$/i, ".jpg"));
   const response = await fetch("/api/reference-thumbnail", { method: "POST", body });
   if (!response.ok) throw new Error("缩略图生成失败");
   return URL.createObjectURL(await response.blob());

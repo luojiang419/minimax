@@ -6,6 +6,7 @@ import {uploadJson,uploadText,createUploadPanel} from './media-upload.js';
 import {installReferenceDrop} from './reference-drop.mjs';
 import {fetchApiResource,requestGenerationService} from '../generation-service.js';
 import {normalizeApiBase,submissionBase,rebaseServiceUrl,rebaseServiceMedia} from '../service-endpoint.js';
+import {prepareReferenceImage, IMAGE_STUDIO_REFERENCE_BYTES} from '../reference-image.js';
 import {ImageViewer} from './image-viewer.js?v=0.4.141';
 import {ImageConnection} from './browser-connection.js';
 import {bindImageSizeSelectors} from './size-selectors.js';
@@ -82,12 +83,24 @@ function updateFields() { editorRevision++; $('promptCount').textContent=`${$('p
 document.querySelectorAll('[data-prompt]').forEach(button=>button.addEventListener('click',()=>{$('prompt').value=button.dataset.prompt;updateFields();}));
 for(const key of ['prompt','size','steps','count','seed','transparent']) $(key).addEventListener('input',updateFields);
 updateFields();
-const dataUrl = file => new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('参考图读取失败'));reader.readAsDataURL(file);});
+async function dataUrl(file) {
+  const prepared = await prepareReferenceImage(file, IMAGE_STUDIO_REFERENCE_BYTES);
+  return new Promise((resolve,reject)=>{
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('参考图读取失败'));
+    reader.readAsDataURL(prepared);
+  });
+}
 async function useImageWorkflowExample({workflow,value,example,signal}){
   if(state.submitting||referencesLoading)throw Error('当前输入仍在处理，请稍后使用示例');
   const request=++imageExampleRequest,revision=editorRevision,epoch=referenceEpoch;
   const files=await loadExampleMaterials(example,{signal});
-  const prepared=await Promise.all(files.map(async item=>({id:referenceId(),name:item.name,url:await dataUrl(item.file)})));
+  const prepared=[];
+  for (const item of files) {
+    if (signal.aborted) throw new DOMException('已取消示例载入','AbortError');
+    prepared.push({id:referenceId(), name:item.name, url:await dataUrl(item.file)});
+  }
   if(signal.aborted)throw new DOMException('已取消示例载入','AbortError');
   if(request!==imageExampleRequest||revision!==editorRevision||epoch!==referenceEpoch)throw Error('输入已变化，示例未覆盖当前内容，请重试');
   const target=workflow.id||value,current=imageWorkflows.find(row=>row.id===target);
@@ -116,7 +129,7 @@ function updateReferenceLoading(delta) {
   $('generate').disabled=state.submitting||referencesLoading>0||Boolean(error);
   if($('referenceError')){$('referenceError').textContent=error;$('referenceError').hidden=!error;}
   $('generate').title=error||'Ctrl+Enter 提交，任务在后台运行';
-  $('referenceHint').textContent=referencesLoading?'正在读取参考图片…':'添加或拖入图片 · 输入 @ 或点击图片名称引用';
+  $('referenceHint').textContent=referencesLoading?'正在准备参考图片…':'添加或拖入图片 · 输入 @ 或点击图片名称引用';
 }
 function renderReferences() {
   const upload=document.querySelector('[aria-label="参考图片上传区"]');if(upload)upload.hidden=maxReferences()===0&&!state.references.length;
@@ -183,8 +196,15 @@ function addFiles(files) {
     for(const file of selected) {
       if(epoch!==referenceEpoch)break;
       if(state.references.length>=maxReferences()){notice(`最多添加 ${maxReferences()} 张参考图`);break;}
-      if((!/^image\/(png|jpeg|webp)$/i.test(file.type)&&!(file.type===''&&/\.(png|jpe?g|webp)$/i.test(file.name)))||file.size>24*1024*1024){notice('请添加 24MiB 内的 PNG、JPEG 或 WebP 图片');continue;}
-      if(!appendReference({name:file.name,url:await dataUrl(file)},epoch))break;
+      if (!/^image\/(png|jpeg|webp)$/i.test(file.type) && !(file.type === '' && /\.(png|jpe?g|webp)$/i.test(file.name))) {
+        notice('请添加 PNG、JPEG 或 WebP 图片');
+        continue;
+      }
+      try {
+        if (!appendReference({name:file.name, url:await dataUrl(file)}, epoch)) break;
+      } catch (error) {
+        if (epoch === referenceEpoch) notice(error.message);
+      }
     }
   }).catch(error=>notice(error.message)).finally(()=>{updateReferenceLoading(-1);renderReferences();});
   return referenceQueue;
@@ -620,14 +640,16 @@ async function restoreSelectedImage(){
   $('useReference').disabled=true;updateReferenceLoading(1);renderReferences();
   try{
     const job=image.job_id ? await api(`/api/image-studio/jobs/${encodeURIComponent(image.job_id)}`) : {};
-    const references=await Promise.all((job.references||[]).map(async(ref,index)=>{
+    const references=[];
+    for (const [index, ref] of (job.references||[]).entries()) {
+      if (epoch!==referenceEpoch) break;
       const url=new URL(ref.url,API);
       const response=url.origin===API
         ? await fetchApiResource(API,url.pathname+url.search,{},useWorkbenchServiceCheck,applyApiEndpoint)
         : await fetch(url);
       if(!response.ok)throw new Error(`原参考图 ${index+1} 读取失败，请重新添加`);
-      return {name:ref.name||`参考图 ${index+1}.png`,url:await dataUrl(await response.blob())};
-    }));
+      references.push({name:ref.name||`参考图 ${index+1}.png`,url:await dataUrl(await response.blob())});
+    }
     if(epoch!==referenceEpoch||revision!==editorRevision||state.selected?.id!==image.id){notice('编辑内容已变化，未覆盖当前输入');return;}
     const size=job.size||`${image.width}x${image.height}`;
     const count=String(job.total??1);

@@ -1477,7 +1477,8 @@ async function executeSubmission(draft, context) {
     for (const [key, value] of Object.entries({mode:draft.mode, reference_model:draft.mode === 'references' ? draft.referenceModel : 'fl2va',
       prompt:compiled.prompt, user_brief:draft.brief, prompt_plan:JSON.stringify(compiled.plan), resolution:draft.resolution,
       duration:draft.duration, steps:draft.steps, seed:draft.seed, workflow_id:draft.workflowId||''})) body.append(key, value);
-    appendAssetFiles(body, draft.mode, draft.references, draft.frames);
+    await appendAssetFiles(body, draft.mode, draft.references, draft.frames);
+    context.check();
     if(draft.remoteNode)await remoteArchive.watch(draft.apiBase);
     await context.submitting();
     job = await uploadJson(draft.apiBase + '/api/generate-upload', {body,onProgress:context.progress});

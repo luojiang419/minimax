@@ -432,8 +432,11 @@ class ImageStudio:
         ):
             raise HTTPException(422, "支持最多 20 张 data URL 参考图")
         try:
-            reference_count = 1 + max(len(region[2]) for region in local_edit[2]) if local_edit else len(values)
-            workflow = resolve_workflow(request, ROOT_DIR, reference_count)
+            if local_edit:
+                reference_count = 1 + max(len(region[2]) for region in local_edit[2])
+                workflow = resolve_workflow(request, ROOT_DIR, reference_count)
+            else:
+                workflow = resolve_workflow(request, ROOT_DIR, len(values))
         except (ValueError, OSError) as error:
             raise HTTPException(422, str(error)) from error
         try:

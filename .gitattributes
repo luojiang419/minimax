@@ -51,3 +51,4 @@ web/clone-center/app.js text eol=lf
 desktop-workbench/src/submission-queue.js text eol=lf
 # 教程图片必须保留原始二进制字节，覆盖 studio 目录的文本换行规则。
 **/workflow-guide-assets/*.webp binary
+scripts/dlss5-runtime.json text eol=lf

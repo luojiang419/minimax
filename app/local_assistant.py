@@ -37,6 +37,8 @@ def execute(request):
             return models.cancel_bundle(request.get('id'))
         models.cancel_download(request.get('id'))
         return {'accepted': True}
+    if action == 'delete':
+        return models.delete_copy(request.get('id'))
     if action == 'release':
         return runtime.close()
     if action == 'chat':

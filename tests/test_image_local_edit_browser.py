@@ -1,6 +1,7 @@
 """用真实工作台页面验证局部编辑交互和任务状态。"""
 import base64
 import io
+import re
 from pathlib import Path
 
 from PIL import Image
@@ -41,6 +42,8 @@ def test_local_editor_models_regions_and_workbench_fullscreen(studio):
     assert frame.locator('#localEdit').evaluate("el=>el.nextElementSibling.id") == 'useReference'
     frame.locator('#localEdit').click()
     expect(frame.locator('#localEditImage')).to_be_visible()
+    expect(frame.locator('#localEditDetails')).not_to_be_visible()
+    expect(frame.locator('.local-edit-inspector #localEditPrompt')).to_have_count(0)
     expect(frame.locator('#localEditModel')).to_have_value('minimax-image')
     page.wait_for_function('document.querySelector("#minimax-plan").classList.contains("image-viewer-open")')
     full = page.locator('.image-studio-frame').bounding_box()
@@ -63,6 +66,7 @@ def test_local_editor_models_regions_and_workbench_fullscreen(studio):
     expect(run).to_be_disabled()
     frame.locator('#localEditModel').select_option('minimax-image')
     frame.locator('#localEditAdd').click()
+    expect(frame.locator('#localEditDetails')).not_to_be_visible()
     frame.locator('[data-edit-tool=paint]').click()
     gesture(page, art, (.65,.60), (.86,.70))
     frame.locator('[data-edit-tool=erase]').click()
@@ -104,8 +108,186 @@ def test_local_editor_web_mobile_controls_and_draft(studio):
     button = frame.locator('#localEditRun').bounding_box()
     assert button['x'] + button['width'] <= 390 and button['y'] > 655
     assert frame.locator('#localEditDialog').evaluate('el=>el.clientWidth===el.scrollWidth')
+    expect(frame.locator('#localEditDetails')).not_to_be_visible()
+    expect(frame.locator('.local-edit-inspector #localEditDetails')).to_have_count(0)
+    frame.get_by_role('button',name='移除待标定的修改点 1').click()
+    expect(frame.locator('#localEditCount')).to_have_text('0/8')
+    gesture(page, frame.locator('#localEditArt'), (.22,.22), (.53,.46))
+    editor = frame.locator('#localEditDetails')
+    expect(editor).to_have_class('local-edit-details is-anchored')
+    editor.evaluate('element=>Promise.all(element.getAnimations().map(a=>a.finished))')
+    panel = editor.bounding_box()
+    assert 0 <= panel['x'] <= panel['x'] + panel['width'] <= 390
+    assert panel['y'] + panel['height'] < button['y']
     frame.locator('#localEditPrompt').fill('保留这份草稿')
     frame.locator('#localEditBack').click()
     frame.locator('#localEdit').click()
     expect(frame.locator('#localEditPrompt')).to_have_value('保留这份草稿')
+    assert not errors, errors
+
+
+def test_selection_highlights_and_anchors_editor_with_bezier_motion(studio):
+    page, frame, _, errors = open_page(studio)
+    frame.locator('#localEdit').click()
+    expect(frame.locator('#localEditImage')).to_be_visible()
+    frame.evaluate('''() => {
+      window.selectionAnimations = [];
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (keyframes, options) {
+        if (['localEditDetails','localEditFade','localEditMask'].includes(this.id)) {
+          window.selectionAnimations.push({id:this.id, easing:options.easing});
+        }
+        return animate.call(this, keyframes, options);
+      };
+    }''')
+    art = frame.locator('#localEditArt')
+    editor = frame.locator('#localEditDetails')
+    gesture(page, art, (.13,.16), (.39,.35))
+    frame.locator('#localEditPrompt').fill('左上区域保持原造型')
+    expect(editor).to_have_class('local-edit-details is-anchored')
+    editor.evaluate('element=>Promise.all(element.getAnimations().map(a=>a.finished))')
+    assert editor.evaluate('el=>el.parentElement.id') == 'localEditStage'
+    box = art.bounding_box()
+    assert 6 < editor.bounding_box()['y'] - (box['y'] + box['height']*.35) < 22
+    alpha = frame.locator('#localEditMask').evaluate('''canvas => {
+      const ctx = canvas.getContext('2d');
+      return [[.24,.27],[.90,.10]].map(([x,y]) =>
+        ctx.getImageData(Math.floor(canvas.width*x), Math.floor(canvas.height*y), 1, 1).data[3]);
+    }''')
+    assert alpha[0] < 45 and alpha[1] > 100
+    frame.locator('#localEditZoomOut').click()
+    box = art.bounding_box()
+    assert 6 < editor.bounding_box()['y'] - (box['y'] + box['height']*.35) < 22
+    stage = frame.locator('#localEditStage').bounding_box()
+    page.mouse.move(stage['x']+20, stage['y']+30)
+    page.mouse.down(button='middle')
+    page.mouse.move(stage['x']+46, stage['y']+47, steps=4)
+    page.mouse.up(button='middle')
+    box = art.bounding_box()
+    assert 6 < editor.bounding_box()['y'] - (box['y'] + box['height']*.35) < 22
+    frame.locator('#localEditFit').click()
+
+    frame.locator('#localEditAdd').click()
+    gesture(page, art, (.59,.69), (.83,.89))
+    frame.locator('#localEditPrompt').fill('右下区域独立修改')
+    editor.evaluate('element=>Promise.all(element.getAnimations().map(a=>a.finished))')
+    box = art.bounding_box()
+    assert 6 < editor.bounding_box()['y'] - (box['y'] + box['height']*.89) < 22
+    assert editor.bounding_box()['y'] + editor.bounding_box()['height'] <= 820
+    expect(frame.locator('#localEditConnector')).to_be_visible()
+    assert frame.locator('#localEditConnector path').get_attribute('d').find(' C ') > 0
+    assert frame.evaluate('window.selectionAnimations.some(a=>a.id==="localEditFade" && a.easing.startsWith("cubic-bezier"))')
+
+    frame.locator('#localEditFold').click()
+    expect(editor).not_to_be_visible()
+    frame.locator('#localEditFit').click()
+    box = art.bounding_box()
+    page.mouse.click(box['x'] + box['width']*.25, box['y'] + box['height']*.24)
+    expect(frame.locator('#localEditPrompt')).to_have_value('左上区域保持原造型')
+    before = frame.evaluate('window.selectionAnimations.length')
+    page.emulate_media(reduced_motion='reduce')
+    frame.locator('#localEditRegions button').nth(1).click()
+    expect(frame.locator('#localEditPrompt')).to_have_value('右下区域独立修改')
+    assert frame.evaluate('window.selectionAnimations.length') == before
+    assert not errors, errors
+
+
+def test_tool_rail_and_independent_layer_version_panels(studio):
+    page, base, data, errors = studio
+    source, older = data['images'][:2]
+    older.update(local_edit={'source_image_id':'a','root_image_id':'a','regions':[
+        {'prompt':'灯光','box':[80,80,230,230],'opacity':100},
+        {'prompt':'色彩','box':[330,290,490,410],'opacity':100},
+    ]})
+    saved = {**image('c', 120), 'local_edit':{**older['local_edit'], 'kind':'图层合成',
+                                            'layer_order':[{'index':1,'opacity':30}]}}
+    composition_requests = []
+    blob = page.request.get(base + '/test-image/c.png').body()
+    page.route('**/local-edit-versions', lambda route: route.fulfill(json={'root_image_id':'a','versions':[older,source]}))
+
+    def compose(route):
+        body = route.request.post_data_json
+        composition_requests.append(body)
+        if body['save']:
+            route.fulfill(json=saved)
+        else:
+            route.fulfill(content_type='image/png', body=blob)
+
+    page.route('**/local-edit-composite', compose)
+    _, frame, _, _ = open_page(studio)
+    frame.locator('#localEdit').click()
+    expect(frame.locator('#localEditImage')).to_be_visible()
+    art = frame.locator('#localEditArt')
+    stage = frame.locator('#localEditStage')
+    assert frame.evaluate('''() => {
+      const [left, stage, right] = ['localEditToolbar','localEditStage','localEditSidebar']
+        .map(id => document.getElementById(id).getBoundingClientRect());
+      return left.right <= stage.left + 1 && stage.right <= right.left + 1;
+    }''')
+    frame.locator('#localEditBack').press('o')
+    expect(frame.locator('[data-edit-tool=ellipse]')).to_have_attribute('aria-pressed','true')
+    gesture(page, art, (.16,.16), (.40,.40))
+    frame.locator('#localEditPrompt').fill('椭圆范围的要求')
+    canvas = frame.locator('#localEditMask')
+    edge_and_center = canvas.evaluate('''canvas => {
+      const ctx = canvas.getContext('2d');
+      return [[.17,.17],[.28,.28]].map(([x,y]) =>
+        ctx.getImageData(Math.floor(canvas.width*x), Math.floor(canvas.height*y), 1, 1).data[3]);
+    }''')
+    assert edge_and_center[0] > edge_and_center[1]
+    frame.locator('#localEditTabLayers').click()
+    expect(frame.locator('#localEditPaneLayers')).to_be_visible()
+    frame.get_by_role('button', name='隐藏图层 1').click()
+    expect(frame.locator('#localEditRun')).to_be_disabled()
+    expect(frame.locator('#localEditDetails')).not_to_be_visible()
+    frame.get_by_role('button', name='显示图层 1').click()
+    expect(frame.locator('#localEditRun')).to_be_enabled()
+    frame.locator('#localEditTabVersions').click()
+    frame.get_by_role('button', name='生成版本 测试画面 b').click()
+    expect(frame.locator('#localEditImage')).to_have_attribute('src',base+'/test-image/b.png')
+    frame.locator('#localEditCompare').click()
+    expect(frame.locator('#localEditImage')).to_have_attribute('src',base+'/test-image/a.png')
+    frame.locator('#localEditTabLayers').click()
+    frame.get_by_role('button', name='上移图层 2').click()
+    frame.get_by_role('button', name='隐藏图层 1').click()
+    frame.get_by_role('slider', name='图层 2 透明度').evaluate('el=>{el.value=30;el.dispatchEvent(new Event("change"));}')
+    expect(frame.locator('#localEditSaveLayers')).to_be_enabled(timeout=8000)
+    expect(frame.locator('#localEditImage')).to_have_attribute('src', re.compile('^blob:'))
+    frame.locator('#localEditSaveLayers').click()
+    expect(frame.locator('#localEditImage')).to_have_attribute('src',base+'/test-image/c.png')
+    assert {'layers':[{'index':1,'opacity':30}], 'save':True} in composition_requests
+    previous_width = stage.bounding_box()['width']
+    frame.locator('#localEditCollapse').click()
+    expect(frame.locator('#localEditSidebarBody')).not_to_be_visible()
+    assert stage.bounding_box()['width'] > previous_width
+    frame.locator('#localEditTabVersions').click()
+    expect(frame.get_by_role('button',name='图层合成 测试画面 c')).to_be_visible()
+    frame.locator('#localEditReturnDraft').click()
+    expect(frame.locator('#localEditPrompt')).to_have_value('椭圆范围的要求')
+    assert not errors, errors
+
+
+def test_toolbar_labels_and_shortcuts_keep_separate_columns(studio):
+    page, frame, _, errors = open_page(studio)
+    frame.locator('#localEdit').click()
+    expect(frame.locator('#localEditImage')).to_be_visible()
+    session = page.context.new_cdp_session(page)
+    for width, scale in ((1280,1), (820,1.25), (700,1.5)):
+        session.send('Emulation.setDeviceMetricsOverride', {
+            'width':width, 'height':820, 'deviceScaleFactor':scale, 'mobile':False,
+        })
+        problems = frame.evaluate('''() => [...document.querySelectorAll('#localEditToolbar button')].flatMap(button => {
+          const icon = button.querySelector('.local-edit-tool-icon').getBoundingClientRect();
+          const label = button.querySelector('.local-edit-tool-name');
+          const name = label.getBoundingClientRect();
+          const shortcut = button.querySelector('kbd')?.getBoundingClientRect();
+          return name.left - icon.right >= 4 && label.scrollWidth <= label.clientWidth
+            && (!shortcut || shortcut.left - name.right >= 4) ? [] : [button.ariaLabel];
+        })''')
+        assert not problems, (width, scale, problems)
+    session.send('Emulation.clearDeviceMetricsOverride')
+    page.set_viewport_size({'width':390,'height':720})
+    tool = frame.get_by_role('button', name='椭圆选区', exact=True)
+    expect(tool.locator('.local-edit-tool-icon')).to_be_visible()
+    expect(tool.locator('.local-edit-tool-name')).not_to_be_visible()
     assert not errors, errors

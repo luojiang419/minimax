@@ -6,12 +6,14 @@ from pathlib import Path
 import re
 import shutil
 import struct
+import tempfile
 import threading
 import time
 import zipfile
 
 import httpx
 
+from . import assistant_gpu_runtime as gpu_runtime
 from .config import ROOT_DIR
 DATA_DIR = ROOT_DIR / "data"
 
@@ -90,8 +92,9 @@ ASSETS = {
         "name": "本地推理组件", "filename": "llama-b12559-bin-win-cpu-x64.zip", "size": 24876565,
         "sha256": "2f3dcb3aea4f52bf734f52040d2a688bdd76c2f762ae200a159646b37d84e393",
         "urls": ["https://github.com/ggml-org/llama.cpp/releases/download/b12559/llama-b12559-bin-win-cpu-x64.zip"],
-        "description": "下载此独立组件即可使用 CPU 解析，无需其他工作台。", "license": "MIT",
+        "description": "下载此独立组件即可使用 CPU 解析，无需其他工作台。", "license": "MIT", "kind": "runtime",
     },
+    gpu_runtime.ASSET_ID: gpu_runtime.ASSET,
 }
 _lock = threading.RLock()
 _tasks = {}
@@ -147,6 +150,9 @@ def _lmstudio_runtime():
 
 
 def runtime():
+    rtx = gpu_runtime.rtx_names()
+    if rtx:
+        return gpu_runtime.runtime(ROOT, rtx) if _verified(gpu_runtime.ASSET_ID) else None
     existing = _lmstudio_runtime()
     if existing:
         return existing
@@ -154,6 +160,50 @@ def runtime():
     if _verified("llama-runtime") and binary.is_file():
         return {"path": str(binary), "source": "已下载的本地推理组件", "gpu": False}
     return None
+
+
+def runtime_asset():
+    return gpu_runtime.ASSET_ID if gpu_runtime.rtx_names() else "llama-runtime"
+
+
+def _runtime_files_ready(asset_id):
+    return asset_id != gpu_runtime.ASSET_ID or gpu_runtime.installed(ROOT)
+
+
+def _prepare_existing_models(engine, directory_rows):
+    asset_id = gpu_runtime.ASSET_ID
+    if (engine or runtime_asset() != asset_id or _verified(asset_id) and _runtime_files_ready(asset_id)
+            or asset_id in _tasks):
+        return
+    if not directory_rows and not any(_verified(key) for key, spec in ASSETS.items() if not spec.get("kind")):
+        return
+    state = _read(ROOT / (asset_id + ".download.json")).get("state")
+    if state not in {"failed", "cancelled"}:
+        start_download(asset_id)
+
+
+def ensure_runtime(check=lambda: None, progress=lambda _: None):
+    engine = runtime()
+    if engine or runtime_asset() != gpu_runtime.ASSET_ID:
+        return engine
+    asset_id = gpu_runtime.ASSET_ID
+    if not _verified(asset_id) or not _runtime_files_ready(asset_id):
+        start_download(asset_id)
+        while True:
+            check()
+            with _lock:
+                task = _tasks.get(asset_id)
+                state = dict(task["status"]) if task else _read(ROOT / (asset_id + ".download.json"))
+            if not task:
+                if not _verified(asset_id) or not _runtime_files_ready(asset_id):
+                    raise RuntimeError(state.get("error") or "GPU 推理组件下载尚未完成，请重试")
+                break
+            progress(state.get("received", 0))
+            task["thread"].join(timeout=.3)
+    engine = runtime()
+    if not engine:
+        raise RuntimeError("GPU 推理组件未能识别目标 RTX 显卡，请更新 NVIDIA 显卡驱动并检查 Vulkan 是否可用")
+    return engine
 
 
 def directories():
@@ -272,38 +322,49 @@ def _directory_models(refresh=False):
 
 def catalog(refresh=False):
     engine = runtime()
+    needed_runtime = runtime_asset()
+    directory_rows = _directory_models(refresh)
     rows = []
     with _lock:
+        _prepare_existing_models(engine, directory_rows)
         active_downloads = {
             owner for task in _tasks.values() if not task["cancel"].is_set()
             for owner in task["owners"]
         }
         for asset_id, spec in ASSETS.items():
-            verified = _verified(asset_id)
+            kind = spec.get("kind", "llama")
+            if kind == "runtime" and asset_id != needed_runtime:
+                continue
+            verified = _verified(asset_id) and _runtime_files_ready(asset_id)
             task = _tasks.get(asset_id)
             saved = _read(ROOT / (asset_id + ".download.json")) if not task else task["status"]
             state = saved.get("state", "not_downloaded")
             if not task and state in {"downloading", "verifying"}:
                 state = "interrupted"
-            if verified:
+            if task and task["cancel"].is_set():
+                state = "cancelling"
+            elif verified:
                 state = "verifying" if task else "ready"
             downloaded = verified and not task
             ready = downloaded and (asset_id == "llama-runtime" or bool(engine))
-            partial = _target(asset_id).with_suffix(_target(asset_id).suffix + ".part")
-            has_files = _target(asset_id).exists() or partial.exists() or (asset_id == "llama-runtime" and (ROOT / "runtime").exists())
+            target = _target(asset_id)
+            partial = target.with_suffix(target.suffix + ".part")
+            deletable = kind == "llama" and not task and asset_id not in active_downloads and (target.exists() or partial.exists())
             rows.append({"id": asset_id, "name": spec["name"], "size": spec["size"], "source": "本机下载",
-                "description": spec["description"], "license": spec["license"], "engine": "runtime" if asset_id == "llama-runtime" else spec.get("kind", "llama"),
-                "path": str(_target(asset_id)), "downloadable": True, "downloaded": downloaded, "ready": ready,
+                "description": spec["description"], "license": spec["license"], "engine": kind,
+                "path": str(target), "downloadable": True, "downloaded": downloaded, "ready": ready,
                 "state": state, "download_requested": asset_id in active_downloads,
                 "received": saved.get("received", 0), "error": saved.get("error", ""),
-                "deletable": bool(has_files) and asset_id not in _tasks, "managed_copy": True,
+                "deletable": deletable, "managed_copy": True,
                 "recommended": asset_id == "qwen35-9b-q4",
-                "download_source": "魔搭" if spec.get("modelscope") else "GitHub",
-                "source_url": "https://modelscope.cn/models/" + spec["modelscope"][0] if spec.get("modelscope") else "https://github.com/ggml-org/llama.cpp",
+                "download_source": "魔搭" if spec.get("modelscope") or asset_id == gpu_runtime.ASSET_ID else "GitHub",
+                "source_url": (gpu_runtime.ASSET["urls"][0] if asset_id == gpu_runtime.ASSET_ID else
+                               "https://modelscope.cn/models/" + spec["modelscope"][0] if spec.get("modelscope") else
+                               "https://github.com/ggml-org/llama.cpp"),
                 "supports_vision": bool(spec.get('dependencies')), "dependencies": spec.get('dependencies', []),
                 "vision_ready": bool(spec.get('dependencies')) and all(_verified(key) for key in spec['dependencies']),
                 "reason": "请先下载本地推理组件" if verified and not ready else ""})
-        for row in _directory_models(refresh):
+        for row in directory_rows:
             item = dict(row)
             if item["engine"] == "llama" and not engine:
                 item.update(ready=False, reason="请先下载本地推理组件")
@@ -312,7 +373,14 @@ def catalog(refresh=False):
             item["state"] = "ready" if item["ready"] else "unsupported"
             item["managed_copy"] = False
             rows.append(item)
-    return {"models": rows, "runtime": {"ready": bool(engine), "source": (engine or {}).get("source", "尚未安装")},
+        task = _tasks.get(needed_runtime)
+    source = (engine or {}).get("source", "尚未安装")
+    if not engine and needed_runtime == gpu_runtime.ASSET_ID:
+        source = ("正在补齐 GPU 推理组件" if task else "GPU 组件已下载，未识别到目标显卡" if
+                  _verified(needed_runtime) and _runtime_files_ready(needed_runtime) else "待补齐 GPU 推理组件")
+    return {"models": rows, "runtime": {"ready": bool(engine), "source": source,
+                                        "asset_id": needed_runtime, "preparing": bool(task),
+                                        "device_name": (engine or {}).get("device_name")},
             "directory": str(ROOT), "directories": directories()}
 
 
@@ -322,17 +390,13 @@ def ready_models():
 
 
 def get_model(model_id):
-    if model_id in ASSETS and model_id != "llama-runtime" and ASSETS[model_id].get('kind') != 'projector':
+    if model_id in ASSETS and not ASSETS[model_id].get("kind"):
         if not _verified(model_id):
             raise ValueError("本地模型未下载完整或校验失效，请到助手模型管理重新下载")
-        if not runtime():
-            raise ValueError("请先到助手模型管理下载本地推理组件")
         return {"id": model_id, "engine": "llama", "path": str(_target(model_id)), "name": ASSETS[model_id]["name"]}
     row = next((row for row in _directory_models(refresh=True) if row["id"] == model_id), None)
     if not row or not row["ready"]:
         raise ValueError((row or {}).get("reason") or "本地模型已移走或不可用，请刷新助手模型列表")
-    if row["engine"] == "llama" and not runtime():
-        raise ValueError("本地推理组件不可用，请刷新助手模型列表")
     return dict(row)
 
 
@@ -413,26 +477,30 @@ def bundle_assets(asset_id):
     if asset_id not in ASSETS:
         raise ValueError('未知可下载模型')
     ids = [asset_id, *ASSETS[asset_id].get('dependencies', [])]
-    if asset_id != 'llama-runtime' and ASSETS[asset_id].get('kind') != 'projector' and not runtime():
-        ids.append('llama-runtime')
+    if not ASSETS[asset_id].get("kind") and not runtime():
+        ids.append(runtime_asset())
     return list(dict.fromkeys(ids))
 
 
 def download_bundle(asset_id):
-    ids = bundle_assets(asset_id)
-    if 'llama-runtime' in ids and os.name != 'nt':
-        raise ValueError('请先安装兼容本机的 llama.cpp 推理组件；内置组件适用于 Windows x64')
-    ROOT.mkdir(parents=True, exist_ok=True)
-    remaining = 0
-    for key in ids:
-        if not _verified(key):
-            part = _target(key).with_suffix(_target(key).suffix + '.part')
-            remaining += max(0, ASSETS[key]['size'] - (part.stat().st_size if part.is_file() else 0))
-    if shutil.disk_usage(ROOT).free < remaining + 128 * 1024**2:
-        raise ValueError('模型与配套组件所需磁盘空间不足，请释放空间后重试')
     with _lock:
+        ids = bundle_assets(asset_id)
+        if any(ASSETS[key].get("kind") == "runtime" for key in ids) and os.name != "nt":
+            raise ValueError('请先安装兼容本机的 llama.cpp 推理组件；内置组件适用于 Windows x64')
         if any(key in _tasks and _tasks[key]["cancel"].is_set() for key in ids):
-            raise ValueError('文件正在暂停，请稍后继续下载')
+            raise ValueError('文件正在取消下载，请稍后继续下载')
+        ROOT.mkdir(parents=True, exist_ok=True)
+        remaining = 0
+        for key in ids:
+            if not _verified(key):
+                part = _target(key).with_suffix(_target(key).suffix + '.part')
+                try:
+                    received = part.stat().st_size
+                except FileNotFoundError:
+                    received = 0
+                remaining += max(0, ASSETS[key]['size'] - received)
+        if shutil.disk_usage(ROOT).free < remaining + 128 * 1024**2:
+            raise ValueError('模型与配套组件所需磁盘空间不足，请释放空间后重试')
         for key in ids:
             start_download(key, owner=asset_id)
     return {'accepted': True, 'assets': ids}
@@ -445,31 +513,23 @@ def cancel_bundle(asset_id):
         ids = [key for key, task in _tasks.items() if asset_id in task["owners"]]
         for key in ids:
             owners = _tasks[key]["owners"]
-            owners.remove(asset_id)
-            if not owners:
+            if len(owners) == 1:
                 cancel_download(key)
+            owners.remove(asset_id)
     return {'accepted': True, 'assets': ids}
 
 
 def delete_copy(asset_id):
-    """只删除固定清单下载到本软件目录的副本；共享模型 ID 不接受删除。"""
-    if asset_id not in ASSETS:
-        raise ValueError("只能删除本软件下载的副本，共享模型不会删除")
+    """删除固定清单中的主模型、下载断点及校验状态。"""
+    if asset_id not in ASSETS or ASSETS[asset_id].get("kind"):
+        raise ValueError("只能删除本软件下载的模型副本，共享模型和配套组件会保留")
     from .local_assistant_runtime import idle_model_files
     with idle_model_files(), _lock:
-        if asset_id in _tasks:
-            raise ValueError("模型仍在下载或校验，请先暂停并等待完成后再删除")
+        if asset_id in _tasks or any(asset_id in task["owners"] for task in _tasks.values()):
+            raise ValueError("模型下载任务仍在运行，请先取消下载，等任务退出后再删除")
         target = _target(asset_id)
         files = [target, target.with_suffix(target.suffix + ".part"), target.with_suffix(".verified.json"),
                  ROOT / (asset_id + ".download.json"), ROOT / (asset_id + ".cancel")]
-        runtime_dir = ROOT / "runtime"
-        if asset_id == "llama-runtime" and runtime_dir.exists():
-            if runtime_dir.is_symlink() or runtime_dir.is_junction() or runtime_dir.resolve().parent != ROOT.resolve():
-                raise ValueError("推理组件目录指向外部位置，未删除")
-            for path in runtime_dir.iterdir():
-                if path.is_dir():
-                    raise ValueError("组件目录含额外子目录，未删除；请核对文件")
-                files.append(path)
         # 先核对全部目标，再删除任何文件，拒绝重解析点和越界路径。
         for path in files:
             if path.is_symlink() or path.is_junction() or not path.resolve().is_relative_to(ROOT.resolve()):
@@ -479,35 +539,37 @@ def delete_copy(asset_id):
         removed = 0
         for path in files:
             if path.is_file():
-                size = path.stat().st_size
-                path.unlink()
+                try:
+                    size = path.stat().st_size
+                    path.unlink()
+                except OSError as exc:
+                    raise ValueError("删除模型文件失败，请检查文件占用和目录权限后重试") from exc
                 removed += size
-        if asset_id == "llama-runtime" and runtime_dir.is_dir():
-            runtime_dir.rmdir()
         return {"deleted": True, "deleted_bytes": removed}
 
 
-def _unpack_runtime(path):
-    staging = ROOT / "runtime-staging"
-    staging.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(path) as archive:
-        for entry in archive.infolist():
-            if entry.is_dir():
-                continue
-            name = Path(entry.filename.replace("\\", "/"))
-            if name.is_absolute() or ".." in name.parts:
-                raise ValueError("推理组件压缩包路径无效")
-            if name.suffix.lower() not in {".exe", ".dll"}:
-                continue
-            with archive.open(entry) as source, (staging / name.name).open("wb") as target:
-                shutil.copyfileobj(source, target)
-    if not (staging / "llama-server.exe").is_file():
-        raise ValueError("压缩包缺少推理组件")
-    target = ROOT / "runtime"
-    target.mkdir(exist_ok=True)
-    for file in staging.iterdir():
-        file.replace(target / file.name)
-    staging.rmdir()
+def _unpack_runtime(path, asset_id):
+    gpu = asset_id == gpu_runtime.ASSET_ID
+    required = gpu_runtime.REQUIRED if gpu else ("llama-server.exe",)
+    target = gpu_runtime.runtime_dir(ROOT) if gpu else ROOT / "runtime"
+    with tempfile.TemporaryDirectory(prefix="runtime-staging-", dir=ROOT) as folder:
+        staging = Path(folder)
+        with zipfile.ZipFile(path) as archive:
+            for entry in archive.infolist():
+                if entry.is_dir():
+                    continue
+                name = Path(entry.filename.replace("\\", "/"))
+                if name.is_absolute() or ".." in name.parts or ":" in entry.filename:
+                    raise ValueError("推理组件压缩包路径无效")
+                if name.suffix.lower() not in {".exe", ".dll"} and not name.name.startswith("LICENSE"):
+                    continue
+                with archive.open(entry) as source, (staging / name.name).open("wb") as file:
+                    shutil.copyfileobj(source, file)
+        if not all((staging / name).is_file() for name in required):
+            raise ValueError("压缩包缺少推理组件")
+        target.mkdir(parents=True, exist_ok=True)
+        for file in staging.iterdir():
+            file.replace(target / file.name)
 
 
 def _download(asset_id, task):
@@ -523,6 +585,13 @@ def _download(asset_id, task):
             _write(ROOT / (asset_id + ".download.json"), task["status"])
     try:
         ROOT.mkdir(parents=True, exist_ok=True)
+        if asset_id == gpu_runtime.ASSET_ID and _verified(asset_id):
+            update("verifying", spec["size"])
+            with _lock:
+                check()
+                _unpack_runtime(target, asset_id)
+                update("ready", spec["size"])
+            return
         needed = max(0, spec["size"] - (partial.stat().st_size if partial.exists() else 0))
         if shutil.disk_usage(ROOT).free < needed + 128 * 1024**2:
             raise ValueError("模型目录所在磁盘空间不足")
@@ -571,20 +640,26 @@ def _download(asset_id, task):
             for block in iter(lambda: file.read(4 * 1024**2), b""):
                 check()
                 digest.update(block)
-        if digest.hexdigest() != spec["sha256"]:
-            partial.unlink()
-            raise ValueError("模型 SHA-256 校验失败，已丢弃损坏的下载，请重新下载")
-        check()
-        if asset_id == "llama-runtime":
-            _unpack_runtime(partial)
-        partial.replace(target)
-        stat = target.stat()
-        _write(target.with_suffix(".verified.json"), {"sha256": spec["sha256"], "size": stat.st_size, "mtime_ns": stat.st_mtime_ns})
-        update("ready", spec["size"])
+        with _lock:
+            check()
+            if digest.hexdigest() != spec["sha256"]:
+                partial.unlink()
+                raise ValueError("模型 SHA-256 校验失败，已丢弃损坏的下载，请重新下载")
+            if spec.get("kind") == "runtime":
+                _unpack_runtime(partial, asset_id)
+            partial.replace(target)
+            stat = target.stat()
+            _write(target.with_suffix(".verified.json"), {"sha256": spec["sha256"], "size": stat.st_size, "mtime_ns": stat.st_mtime_ns})
+            update("ready", spec["size"])
     except DownloadCancelled:
         update("cancelled", partial.stat().st_size if partial.exists() else 0)
     except Exception as exc:
-        update("failed", partial.stat().st_size if partial.exists() else 0, str(exc)[:240])
+        with _lock:
+            received = partial.stat().st_size if partial.exists() else 0
+            if task["cancel"].is_set():
+                update("cancelled", received)
+            else:
+                update("failed", received, str(exc)[:240])
     finally:
         with _lock:
             _tasks.pop(asset_id, None)
@@ -593,16 +668,16 @@ def _download(asset_id, task):
 def start_download(asset_id, *, owner=None):
     if asset_id not in ASSETS:
         raise ValueError("未知可下载模型")
-    if asset_id == "llama-runtime" and os.name != "nt":
+    if ASSETS[asset_id].get("kind") == "runtime" and os.name != "nt":
         raise ValueError("此推理组件适用于 Windows x64")
     with _lock:
         if asset_id in _tasks:
             task = _tasks[asset_id]
             if task["cancel"].is_set():
-                raise ValueError('文件正在暂停，请稍后继续下载')
+                raise ValueError('文件正在取消下载，请稍后继续下载')
             task["owners"].add(owner or asset_id)
             return
-        if _verified(asset_id):
+        if _verified(asset_id) and _runtime_files_ready(asset_id):
             return
         (ROOT / (asset_id + ".cancel")).unlink(missing_ok=True)
         task = {"cancel": threading.Event(), "owners": {owner or asset_id},

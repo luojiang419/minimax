@@ -217,7 +217,16 @@ class _ModelMemoryError(RuntimeError):
 
 def _memory_error(text):
     return any(marker in text.lower() for marker in (
-        "out of memory", "cudamalloc failed", "failed to allocate", "cannot allocate memory"))
+        "out of memory", "cudamalloc failed", "failed to allocate", "cannot allocate memory",
+        "erroroutofdevicememory", "erroroutofhostmemory", "vk_error_out_of_device_memory"))
+
+
+def _confirmed_gpu_layers(text):
+    pairs = re.findall(r"\boffloaded\s+(\d+)\s*/\s*(\d+)\s+layers\s+to\s+GPU\b", text, re.I)
+    if not pairs:
+        return 0
+    actual, total = map(int, pairs[-1])
+    return actual if actual == total and actual > 0 else 0
 
 
 def _failure_log(path, start):
@@ -284,7 +293,7 @@ def _content_only_options(path, modified, libraries):
 @contextmanager
 def _server_process(command, row, runtime, context, gpu_layers, directory, env, port, token):
     global _server
-    key = (row["id"], row["path"], runtime["path"], context, gpu_layers, row.get("mmproj"))
+    key = (row["id"], row["path"], runtime["path"], context, gpu_layers, row.get("mmproj"), runtime.get("device"))
     if _server and (_server["key"] != key or _server["process"].poll() is not None):
         _dispose_server()
     fresh = _server is None
@@ -312,6 +321,9 @@ def _llama_attempt(row, messages, max_tokens, temperature, json_mode, directory,
     command = [runtime["path"], "-m", row["path"], "--host", "127.0.0.1", "--port", str(port),
         "--alias", row["id"], "--api-key", token, "-c", str(context), "--parallel", "1",
         "--threads", str(min(8, os.cpu_count() or 4)), "-ngl", str(gpu_layers), "--no-warmup"]
+    if runtime.get("require_gpu"):
+        # 此版本把 ggml 模型加载信息记录在级别 4，默认级别 3 不输出卸载证明。
+        command.extend(["--device", runtime["device"], "--fit", "off", "--log-verbosity", "4"])
     if row.get("mmproj"):
         command.extend(["--mmproj", row["mmproj"]])
         if gpu_layers == 0:
@@ -340,6 +352,14 @@ def _llama_attempt(row, messages, max_tokens, temperature, json_mode, directory,
                 time.sleep(.25)
             if fresh and time.monotonic() >= deadline:
                 raise RuntimeError("本地模型加载超时，请检查可用内存")
+        if runtime.get("require_gpu") and fresh:
+            with log_path.open("rb") as log:
+                log.seek(log_start)
+                offloaded = _confirmed_gpu_layers(log.read(1024 * 1024).decode("utf-8", errors="replace"))
+            if not offloaded:
+                raise RuntimeError("本地推理组件未确认模型全层加载到 RTX 显卡，已中止推理；详情见优化运行日志")
+            with _state_lock:
+                _state.update(offloaded_layers=offloaded, device_name=runtime["device_name"])
         payload = {"model": row["id"], "messages": messages, "temperature": temperature, "max_tokens": max_tokens,
                    "chat_template_kwargs": {"enable_thinking": False}, "stream": False}
         if json_mode:
@@ -355,7 +375,10 @@ def _llama_attempt(row, messages, max_tokens, temperature, json_mode, directory,
                 raise _ContextTooSmall(count + max_tokens + 256)
         with _state_lock:
             _check_release()
-            _state.update(phase="analysing", message="正在本机优化提示词，推理完成后自动释放资源")
+            message = "正在本机优化提示词，推理完成后自动释放资源"
+            if runtime.get("require_gpu"):
+                message = f"{runtime['device_name']} 正在推理 · 已加载 {_state['offloaded_layers']} 层"
+            _state.update(phase="analysing", message=message)
         with httpx.Client(timeout=TIMEOUT, trust_env=False) as client:
             response = client.post(endpoint + "/v1/chat/completions", headers=headers, json=payload)
         _check_release()
@@ -393,15 +416,20 @@ def _llama(row, messages, max_tokens, temperature, json_mode, directory, respons
     if configured:
         limit = min(limit, configured)
     context = limit if configured else min(CONTEXT, limit)
-    layers = [99, 16, 0] if runtime["gpu"] else [0]
+    require_gpu = runtime.get("require_gpu", False)
+    layers = [999] if require_gpu else [99, 16, 0] if runtime["gpu"] else [0]
     layer_index = 0
-    if _server and _server["key"][:3] == (row["id"], row["path"], runtime["path"]):
+    if (_server and _server["key"][:3] == (row["id"], row["path"], runtime["path"])
+            and _server["key"][4] in layers and _server["key"][6] == runtime.get("device")):
         if not row.get("mmproj") and _server["key"][5]:
             # 图片观察后的纯文本修补仍可使用同一视觉服务，避免来回重载权重。
             row = {**row, "mmproj": _server["key"][5]}
         if not configured and _server["key"][3] <= limit:
             context = _server["key"][3]
         layer_index = layers.index(_server["key"][4])
+    smallest_context = min(limit, max(4096, ((max_tokens + 256 + 511) // 512) * 512))
+    memory_ceiling = limit + 1
+    memory_message = "RTX 显存不足以全层加载所选模型，请选择较小的 4B / Q4 模型或分批优化"
     for attempt in range(1, MAX_LOAD_ATTEMPTS + 1):
         _check_release()
         # 前一轮必须退出后才允许重新加载；退出失败不得叠加第二份权重。
@@ -424,11 +452,22 @@ def _llama(row, messages, max_tokens, temperature, json_mode, directory, respons
             if configured or exc.required > limit or exc.required <= context:
                 reason = f"设置的上下文长度为{configured}，结合模型上限本次可用{limit}" if configured else f"当前模型安全上限为 {limit}"
                 raise AnalysisContextExceeded(f"本地优化需要至少 {exc.required} tokens，{reason}；请在设置中调整上下文长度或按场次分批优化") from None
-            context = min(limit, ((exc.required + 4095) // 4096) * 4096)
+            unit = 512 if require_gpu else 4096
+            smallest = min(limit, ((exc.required + unit - 1) // unit) * unit)
+            if require_gpu and smallest >= memory_ceiling:
+                raise RuntimeError(memory_message) from None
+            smallest_context = max(smallest, smallest_context)
+            context = smallest
         except (_ModelMemoryError, httpx.TransportError) as exc:
             _check_release()
             if isinstance(exc, httpx.TransportError) and not _memory_error(_failure_log(log_path, log_start)):
                 raise
+            if require_gpu:
+                if configured or context <= smallest_context:
+                    raise RuntimeError(memory_message) from None
+                memory_ceiling = min(memory_ceiling, context)
+                context = max(smallest_context, (context // 1024) * 512)
+                continue
             if layer_index + 1 >= len(layers):
                 raise RuntimeError("本地模型已尝试降低显存占用并使用 CPU，系统可用内存仍不足；模型进程已释放，请选择较小模型或分批优化") from None
             layer_index += 1
@@ -441,14 +480,27 @@ def complete(model_id, messages, *, max_tokens=8192, temperature=0, json_mode=Fa
         raise ValueError("请填写优化消息")
     if type(max_tokens) is not int or not 128 <= max_tokens <= 16384:
         raise ValueError("本地助手输出上限须为 128–16384 tokens")
-    row = local_assistant_models.get_model(model_id)
-    if _has_images(messages):
-        row = {**row, "mmproj": local_assistant_models.vision_projector(row)}
     with _lock:
+        row = local_assistant_models.get_model(model_id)
+        if _has_images(messages):
+            row = {**row, "mmproj": local_assistant_models.vision_projector(row)}
         _release_requested.clear()
         with _state_lock:
             _state.update(phase="waiting", model=row.get("name", model_id), prompt_tokens=None,
-                          context_tokens=None, message="正在等待本机计算资源")
+                          context_tokens=None, gpu_layers=None, offloaded_layers=None,
+                          device_name=None, message="正在等待本机计算资源")
+        def download_progress(received):
+            with _state_lock:
+                _state.update(phase="preparing", message=f"正在自动补齐 RTX GPU 推理组件 · {received / 1024**2:.1f} MiB")
+
+        try:
+            engine = local_assistant_models.ensure_runtime(_check_release, download_progress)
+            if not engine:
+                raise ValueError("本地推理组件不可用，请在优化模型管理中下载")
+        except Exception:
+            with _state_lock:
+                _state.update(phase="idle", message="本地模型按需加载，优化结束自动释放")
+            raise
         from .process_lock import InterProcessLock
         from .gpu_scheduler import release_local_models_for_auxiliary, _release_standalone_image_models
         from .comfy_client import ComfyClient
@@ -457,7 +509,7 @@ def complete(model_id, messages, *, max_tokens=8192, temperature=0, json_mode=Fa
         # GPU 锁覆盖加载、扩容、生成及退出确认。不会启动或结束其他软件进程。
         with InterProcessLock(OUTPUT_DIR / "runtime/clone-gpu.lock", 1800, _check_release):
             _check_release()
-            if local_assistant_models.runtime().get("gpu"):
+            if engine.get("gpu"):
                 _release_standalone_image_models(OUTPUT_DIR)
                 client = ComfyClient()
                 try:

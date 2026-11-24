@@ -1,7 +1,9 @@
 """本地助手跨入口、真实上下文预算及资源退出契约。"""
 from contextlib import contextmanager
+import hashlib
 import json
 from pathlib import Path
+import threading
 from unittest.mock import Mock
 
 from fastapi import FastAPI
@@ -9,7 +11,7 @@ from fastapi.testclient import TestClient
 import httpx
 import pytest
 
-from app import browser_settings, browser_workbench, image_prompt_optimizer, prompt_optimizer
+from app import assistant_gpu_runtime as gpu_runtime, browser_settings, browser_workbench, image_prompt_optimizer, prompt_optimizer
 from app import local_assistant as api, local_assistant_models as models, local_assistant_runtime as runtime
 
 PROVIDER = {'id':'local-assistant','name':'本地助手','baseUrl':'local://assistant',
@@ -23,6 +25,7 @@ def configured(tmp_path, monkeypatch):
     monkeypatch.setattr(runtime, 'ROOT_DIR', tmp_path)
     monkeypatch.setattr(models, 'ROOT', tmp_path/'models')
     monkeypatch.setattr(models, 'directories', lambda: [])
+    monkeypatch.setattr(gpu_runtime, 'rtx_names', lambda: ())
     monkeypatch.setattr(runtime, '_server', None)
     monkeypatch.setattr(runtime, '_process', None)
     runtime._release_requested.clear()
@@ -147,6 +150,62 @@ def test_only_confirmed_memory_errors_reduce_gpu_layers(configured,monkeypatch):
     assert attempt.call_count==1
 
 
+@pytest.mark.parametrize("name,capability", [
+    ("NVIDIA GeForce RTX 2060", "7.5"),
+    ("NVIDIA GeForce RTX 3060 Laptop GPU", "8.6"),
+    ("NVIDIA GeForce RTX 4070 Ti SUPER", "8.9"),
+    ("NVIDIA GeForce RTX 5090 D", "12.0"),
+])
+def test_rtx_generations_choose_gpu_only(name, capability, configured, monkeypatch):
+    assert gpu_runtime.supported_rtx(name, capability)
+    assert not gpu_runtime.supported_rtx("NVIDIA GeForce GTX 1660 Ti", "7.5")
+    monkeypatch.setattr(gpu_runtime, "rtx_names", lambda: (name,))
+    monkeypatch.setattr(models, "_verified", lambda asset_id: asset_id in {"llama-runtime", "qwen35-9b-q4"})
+    monkeypatch.setattr(models, "_lmstudio_runtime", lambda: {"gpu":False, "path":"old-cpu.exe"})
+    assert models.runtime() is None
+    assert models.bundle_assets("qwen35-9b-q4")[-1] == gpu_runtime.ASSET_ID
+
+
+def test_existing_weights_trigger_gpu_download_without_replacing_model(configured, monkeypatch):
+    identifier = "qwen35-9b-q4"
+    monkeypatch.setattr(gpu_runtime, "rtx_names", lambda: ("NVIDIA GeForce RTX 5070",))
+    monkeypatch.setattr(models, "_verified", lambda asset_id: asset_id in {identifier, "llama-runtime"})
+    monkeypatch.setattr(models, "_tasks", {})
+    kickoff = Mock()
+    monkeypatch.setattr(models, "start_download", kickoff)
+    data = models.catalog()
+    kickoff.assert_called_once_with(gpu_runtime.ASSET_ID)
+    assert data["runtime"]["asset_id"] == gpu_runtime.ASSET_ID
+    assert "llama-runtime" not in [row["id"] for row in data["models"]]
+    assert models.get_model(identifier)["path"] == str(models._target(identifier))
+
+
+def test_vulkan_device_selection_requires_reported_nvidia_device(tmp_path, monkeypatch):
+    result = Mock(returncode=0, stdout="Available devices:\n  Vulkan0: Radeon Graphics (4096 MiB, 2400 MiB free)\n"
+                 "  Vulkan1: NVIDIA GeForce RTX 5070 Ti Laptop GPU (12282 MiB, 11000 MiB free)\n")
+    monkeypatch.setattr(gpu_runtime, "_run", Mock(return_value=result))
+    selected = gpu_runtime._find_device(str(tmp_path/"llama-server.exe"), 1, ("NVIDIA GeForce RTX 5070 Ti Laptop GPU",), 0)
+    assert selected["device"] == "Vulkan1"
+    assert gpu_runtime._find_device(str(tmp_path/"llama-server.exe"), 1, ("NVIDIA GeForce RTX 5070",), 0) is None
+
+
+def test_rtx_memory_retries_use_full_offload_without_cpu(configured, monkeypatch):
+    row = setup_llama(monkeypatch, configured)
+    monkeypatch.setattr(models, "runtime", lambda: {"gpu":True, "require_gpu":True, "path":"fixture.exe", "device":"Vulkan1"})
+    attempts = []
+    def out_of_memory(*args, **_kwargs):
+        attempts.append((args[8], args[9]))
+        raise runtime._ModelMemoryError()
+
+    monkeypatch.setattr(runtime, "_llama_attempt", out_of_memory)
+    with pytest.raises(RuntimeError, match="显存不足以全层加载"):
+        runtime._llama(row, [], 8192, 0, False, configured)
+    assert attempts == [(32768,999), (16384,999), (8704,999)]
+    assert runtime._confirmed_gpu_layers("load_tensors: offloaded 33/33 layers to GPU") == 33
+    assert runtime._confirmed_gpu_layers("load_tensors: offloaded 0/33 layers to GPU") == 0
+    assert runtime._confirmed_gpu_layers("load_tensors: offloaded 30/33 layers to GPU") == 0
+
+
 def test_template_tokenizer_sees_full_prompt_and_images_bypass_text_estimates():
     client=Mock()
     client.post.side_effect=[httpx.Response(200,json={'prompt':'甲'*50000+'末尾'}),httpx.Response(200,json={'tokens':[1]*41038})]
@@ -173,12 +232,12 @@ def test_runtime_releases_owned_server_on_success_and_failure(configured,monkeyp
 
 
 def test_shared_model_cannot_be_deleted(configured):
-    with pytest.raises(ValueError,match='共享模型'):
-        models.delete_copy('local-gguf-shared')
+    for model_id in ('local-gguf-shared', 'qwen35-9b-mmproj', 'llama-runtime'):
+        with pytest.raises(ValueError,match='共享模型'):
+            api.execute({'action':'delete','id':model_id})
 
 
 def test_download_bundle_resumes_checksums_and_excludes_projectors_from_models(configured,monkeypatch):
-    import hashlib
     payloads={'/weight':b'GGUF'+b'model'*1024,'/projector':b'GGUF'+b'vision'*512}
     specs={
         'fixture':{'name':'测试模型','filename':'fixture.gguf','urls':['https://download.test/weight'],
@@ -196,8 +255,8 @@ def test_download_bundle_resumes_checksums_and_excludes_projectors_from_models(c
         raw=payloads[request.url.path];offset=int(request.headers.get('Range','bytes=0-')[6:-1]);requests.append((request.url.path,offset))
         return httpx.Response(206 if offset else 200,content=raw[offset:],
                               headers={'Content-Range':f'bytes {offset}-{len(raw)-1}/{len(raw)}'})
-    client=httpx.Client;transport=httpx.MockTransport(upstream)
-    monkeypatch.setattr(models.httpx,'Client',lambda **kwargs:client(transport=transport,**kwargs))
+    http_client=httpx.Client;transport=httpx.MockTransport(upstream)
+    monkeypatch.setattr(models.httpx,'Client',lambda **kwargs:http_client(transport=transport,**kwargs))
     models.ROOT.mkdir();models._target('fixture').with_suffix('.gguf.part').write_bytes(payloads['/weight'][:128])
     result=api.execute({'action':'download','id':'fixture','include_dependencies':True})
     assert result['assets']==['fixture','fixture-mmproj']
@@ -211,6 +270,83 @@ def test_download_bundle_resumes_checksums_and_excludes_projectors_from_models(c
     found=browser_settings.assistant_request('fetch_assistant_models',{'request':{'baseUrl':'local://assistant'}},configured)
     assert found['models']==['fixture']
     assert next(row for row in models.catalog()['models'] if row['id']=='fixture')['vision_ready'] is True
+
+    app = FastAPI()
+    browser_workbench.install_routes(app, root=configured)
+    with TestClient(app, client=('127.0.0.1', 1234)) as client:
+        def command(action, **options):
+            return client.post('/api/workbench/command/local_assistant', json={'request': {'action': action, **options}})
+
+        with runtime._lock:
+            assert command('delete', id='fixture').status_code == 400
+        assert models._verified('fixture')
+        assert command('delete', id='fixture').json()['deleted'] is True
+        row = next(row for row in command('catalog').json()['models'] if row['id'] == 'fixture')
+        assert (row['state'], row['received'], row['downloaded'], row['deletable']) == ('not_downloaded', 0, False, False)
+        assert command('delete', id='fixture-mmproj').status_code == 400
+        assert models._verified('fixture-mmproj')
+        assert not models._target('fixture').with_suffix('.verified.json').exists()
+
+        requests.clear()
+        assert command('download', id='fixture', include_dependencies=True).json()['accepted']
+        with models._lock:
+            threads = [task['thread'] for task in models._tasks.values()]
+        for worker in threads:
+            worker.join(timeout=5)
+        assert not models._tasks
+        assert requests == [('/weight', 0)]
+        assert all(models._verified(key) for key in specs)
+        assert [row['id'] for row in models.ready_models()] == ['fixture']
+
+
+def test_cancel_stream_and_delete_partial_model(configured, monkeypatch):
+    asset_id = 'fixture'
+    chunk = b'a' * 1024**2
+    content = chunk * 2
+    reached_second_chunk = threading.Event()
+    release_stream = threading.Event()
+
+    class SlowDownload(httpx.SyncByteStream):
+        def __iter__(self):
+            yield chunk
+            reached_second_chunk.set()
+            if release_stream.wait(5):
+                yield chunk
+
+    monkeypatch.setattr(models, 'ASSETS', {asset_id: {
+        'name': '测试模型', 'filename': 'fixture.gguf', 'urls': ['https://download.test/weight'],
+        'description': '测试', 'license': 'Apache-2.0', 'size': len(content),
+        'sha256': hashlib.sha256(content).hexdigest(),
+    }})
+    monkeypatch.setattr(models, '_tasks', {})
+    monkeypatch.setattr(models, 'runtime', lambda: {'gpu': False, 'source': '测试组件'})
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, stream=SlowDownload()))
+    client = httpx.Client
+    monkeypatch.setattr(models.httpx, 'Client', lambda **kwargs: client(transport=transport, **kwargs))
+
+    def row():
+        return models.catalog()['models'][0]
+
+    models.download_bundle(asset_id)
+    worker = models._tasks[asset_id]['thread']
+    try:
+        assert reached_second_chunk.wait(5)
+        assert api.execute({'action': 'cancel', 'id': asset_id, 'include_dependencies': True})['assets'] == [asset_id]
+        assert row()['state'] == 'cancelling'
+        assert not row()['deletable']
+        with pytest.raises(ValueError, match='任务退出'):
+            api.execute({'action': 'delete', 'id': asset_id})
+        with pytest.raises(ValueError, match='正在取消下载'):
+            models.download_bundle(asset_id)
+    finally:
+        release_stream.set()
+        worker.join(timeout=5)
+
+    assert (row()['state'], row()['received'], row()['deletable']) == ('cancelled', len(chunk), True)
+    assert models._target(asset_id).with_suffix('.gguf.part').read_bytes() == chunk
+    assert api.execute({'action': 'delete', 'id': asset_id})['deleted']
+    assert (row()['state'], row()['received'], row()['deletable']) == ('not_downloaded', 0, False)
+    assert not list(models.ROOT.iterdir())
 
 
 def test_bundle_disk_budget_covers_components(configured,monkeypatch):
@@ -256,6 +392,8 @@ def test_bundle_download_and_pause_only_affect_requested_models(configured, monk
     # 主模型下载结束后，发起任务的卡片仍跟踪尚未完成的配套组件。
     models._tasks.pop(q4)
     assert requested() == {q4, q8}
+    with pytest.raises(ValueError, match='下载任务仍在运行'):
+        models.delete_copy(q4)
     assert models.cancel_bundle(q4)['assets'] == [projector]
     assert not models._tasks[projector]['cancel'].is_set()
     assert requested() == {q8}

@@ -10,6 +10,21 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'assistant-managed-model-lifecycle': {
+        'app/local_assistant.py': ("action == 'delete'", 'models.delete_copy('),
+        'app/local_assistant_models.py': ('def delete_copy(', 'def cancel_bundle('),
+        'desktop-workbench/src/local-assistant-downloads.js': ('取消下载', '删除模型'),
+        'web/studio/local-assistant-downloads.js': ('取消下载', '删除模型'),
+    },
+    'rtx-local-assistant-gpu-only': {
+        'app/assistant_gpu_runtime.py': ('def rtx_names(', '--list-devices', 'assistant-deps/', 'ggml-vulkan.dll'),
+        'app/local_assistant_models.py': ('def _prepare_existing_models(', 'def ensure_runtime(', 'gpu_runtime.runtime_dir(ROOT)'),
+        'app/local_assistant_runtime.py': ('def _confirmed_gpu_layers(', 'layers = [999] if require_gpu',
+                                          '"--device", runtime["device"], "--fit", "off"'),
+        'scripts/installer/publish_modelscope_update.ps1': ('assistant-gpu-runtime-verification.json',),
+        'desktop-workbench/src/local-assistant-downloads.js': ('data.runtime.asset_id',),
+        'web/studio/local-assistant-downloads.js': ('data.runtime.asset_id',),
+    },
     'configurable-dlss-video-upscale': {
         'app/dlss_upscale.py': ('output_width, output_height', 'DLSS_DEFAULT_SCALE', 'session.feature_report()'),
         'app/upscale_settings.py': ('dlss_scale_percent', 'dlss_scale'),

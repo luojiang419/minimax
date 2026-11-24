@@ -321,11 +321,12 @@ def _directory_models(refresh=False):
 
 
 def catalog(refresh=False):
-    engine = runtime()
-    needed_runtime = runtime_asset()
     directory_rows = _directory_models(refresh)
     rows = []
     with _lock:
+        # 安装结果和下载状态取自同一次快照，避免刚校验完成时页面失去轮询信号。
+        engine = runtime()
+        needed_runtime = runtime_asset()
         _prepare_existing_models(engine, directory_rows)
         active_downloads = {
             owner for task in _tasks.values() if not task["cancel"].is_set()
@@ -374,10 +375,10 @@ def catalog(refresh=False):
             item["managed_copy"] = False
             rows.append(item)
         task = _tasks.get(needed_runtime)
-    source = (engine or {}).get("source", "尚未安装")
-    if not engine and needed_runtime == gpu_runtime.ASSET_ID:
-        source = ("正在补齐 GPU 推理组件" if task else "GPU 组件已下载，未识别到目标显卡" if
-                  _verified(needed_runtime) and _runtime_files_ready(needed_runtime) else "待补齐 GPU 推理组件")
+        source = (engine or {}).get("source", "尚未安装")
+        if not engine and needed_runtime == gpu_runtime.ASSET_ID:
+            source = ("正在补齐 GPU 推理组件" if task else "GPU 组件已下载，未识别到目标显卡" if
+                      _verified(needed_runtime) and _runtime_files_ready(needed_runtime) else "待补齐 GPU 推理组件")
     return {"models": rows, "runtime": {"ready": bool(engine), "source": source,
                                         "asset_id": needed_runtime, "preparing": bool(task),
                                         "device_name": (engine or {}).get("device_name")},

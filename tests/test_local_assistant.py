@@ -180,6 +180,41 @@ def test_existing_weights_trigger_gpu_download_without_replacing_model(configure
     assert models.get_model(identifier)["path"] == str(models._target(identifier))
 
 
+def test_catalog_keeps_preparing_during_gpu_runtime_install_handoff(configured, monkeypatch):
+    identifier = gpu_runtime.ASSET_ID
+    monkeypatch.setattr(gpu_runtime, "rtx_names", lambda: ("NVIDIA GeForce RTX 5070",))
+    tasks = {identifier: {"cancel":threading.Event(), "owners":{identifier},
+                          "status":{"state":"verifying", "received":123}}}
+    monkeypatch.setattr(models, "_tasks", tasks)
+    checked = threading.Event()
+    installing = threading.Event()
+    installed = threading.Event()
+    ready = {"gpu":True, "source":"Vulkan", "device_name":"NVIDIA GeForce RTX 5070"}
+
+    def inspect():
+        if installed.is_set():
+            return ready
+        checked.set()
+        assert installing.wait(2)
+        # 旧代码在下载锁外读取运行时，会返回已结束下载且未就绪。
+        installed.wait(.1)
+        return None
+
+    def finish_install():
+        assert checked.wait(2)
+        installing.set()
+        with models._lock:
+            tasks.pop(identifier)
+            installed.set()
+
+    monkeypatch.setattr(models, "runtime", inspect)
+    thread = threading.Thread(target=finish_install)
+    thread.start()
+    assert models.catalog()["runtime"]["preparing"]
+    thread.join(timeout=2)
+    assert models.catalog()["runtime"]["ready"]
+
+
 def test_vulkan_device_selection_requires_reported_nvidia_device(tmp_path, monkeypatch):
     result = Mock(returncode=0, stdout="Available devices:\n  Vulkan0: Radeon Graphics (4096 MiB, 2400 MiB free)\n"
                  "  Vulkan1: NVIDIA GeForce RTX 5070 Ti Laptop GPU (12282 MiB, 11000 MiB free)\n")

@@ -63,7 +63,7 @@ FEATURES = {
     'selected-image-workflow-auto-preparation': {
         'app/workflow_center.py': ("kind in {'图片', '视频'}", "w['style'] = 'krea-style'"),
         'app/image_model_api.py': ("'图片', mode=mode, prepare_missing=True",),
-        'app/image_studio.py': ("external_settings.get('pending_workflow_resources')", 'prepare_workflow_resources(ROOT_DIR', 'resource_progress', "'auto_prepare': True", 'asset_prefix(WEB_DIR)}/image-studio/'),
+        'app/image_studio.py': ("external_settings.get('pending_workflow_resources')", 'prepare_workflow_resources(ROOT_DIR', 'resource_progress', "'auto_prepare': True", 'static_prefix = asset_prefix(WEB_DIR)', '{static_prefix}/image-studio/'),
         'desktop-workbench/src/image-studio/workflow-selector.js': ('首次生成自动补齐', 'option.disabled=!row.supported'),
         'web/image-studio/workflow-selector.js': ('首次生成自动补齐', 'option.disabled=!row.supported'),
     },

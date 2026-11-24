@@ -227,8 +227,8 @@
   "local-assistant.js": "e9d0a201ec5c9cd8d7332faab50aa301073cd01b63280f167e84762e3988ce23",
   "studio/local-assistant.css": "12b15b620d10ba7c8511437d4946707351f5497e1bb3213d4f14cd3dc75e5d79",
   "studio/local-assistant.js": "77dd5a066fd6f4df1b5af0fb96bf5193b6445d4f2f52cc6652b687d3dfab77ca",
-  "local-assistant-downloads.js": "e7dcaeed5a9df3cd05d34b4741b130fdbc50573ce6780d47b21fb5a41141fe25",
-  "studio/local-assistant-downloads.js": "e7dcaeed5a9df3cd05d34b4741b130fdbc50573ce6780d47b21fb5a41141fe25",
+  "local-assistant-downloads.js": "410cbc85b294d6f8e3e73dd64223074c49e3cb82304bcd4e4852e03a3063533a",
+  "studio/local-assistant-downloads.js": "3b51156ef90e6288c1037405ddc6e143b3549ebf2a8e6736fc2c172ce6968879",
   "reference-image.js": "fb76526aa8050346465ab48d222f5f54439da67767b1655474a871f3fb67254b",
   "studio/reference-image.js": "fb76526aa8050346465ab48d222f5f54439da67767b1655474a871f3fb67254b"
 }

@@ -15,6 +15,7 @@ web/clone-center/media-upload.js text eol=lf
 web/image-studio/media-upload.js text eol=lf
 web/image-studio/app.js text eol=lf
 **/image-studio/local-edit.* text eol=lf
+**/image-studio/local-edit-sidebar.js text eol=lf
 web/reference-image.js text eol=lf
 web/task-time.js text eol=lf
 web/clone-center/browser-clip.js text eol=lf

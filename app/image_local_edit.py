@@ -18,6 +18,7 @@ class EditRegion(BaseModel):
     prompt: str = Field(min_length=1, max_length=1200)
     mask: str = Field(max_length=4 * 1024 * 1024)
     feather: int = Field(default=2, ge=0, le=16)
+    opacity: int = Field(default=100, ge=0, le=100)
     references: list[str] = Field(default_factory=list, max_length=14)
 
 
@@ -32,6 +33,23 @@ class LocalEditRequest(BaseModel):
         if sum(len(region.mask) + sum(map(len, region.references)) for region in regions) > 64 * 1024 * 1024:
             raise ValueError("选区和参考图合计超过容量限制，请减少参考图")
         return regions
+
+
+class LayerSetting(BaseModel):
+    index: int = Field(ge=0, lt=8)
+    opacity: int = Field(default=100, ge=0, le=100)
+
+
+class LocalCompositeRequest(BaseModel):
+    layers: list[LayerSetting] = Field(max_length=8)
+    save: bool = False
+
+    @field_validator("layers")
+    @classmethod
+    def unique_indices(cls, layers):
+        if len({layer.index for layer in layers}) != len(layers):
+            raise ValueError("同一图层只能合成一次")
+        return layers
 
 
 def png(image: Image.Image) -> bytes:
@@ -57,7 +75,9 @@ def prepare_regions(regions, size, model):
             references = [decode_reference(value, max_short_edge=1536) for value in region.references]
         except (ValueError, OSError, Image.DecompressionBombError, HTTPException) as error:
             raise HTTPException(422, f"修改点 {index}：{getattr(error, 'detail', str(error))}") from error
-        prepared.append(({"prompt": region.prompt, "feather": region.feather, "reference_count": len(references)}, png(mask), references))
+        metadata = {"prompt": region.prompt, "feather": region.feather,
+                    "opacity": region.opacity, "reference_count": len(references)}
+        prepared.append((metadata, png(mask), references))
     return prepared
 
 
@@ -84,6 +104,28 @@ def selection_guide(source, mask, size):
     contour = ImageChops.subtract(selected.filter(ImageFilter.MaxFilter(7)), selected)
     guide = Image.composite(Image.new("RGBA", size, "#f32781"), photo, contour)
     return png(guide)
+
+
+def apply_layer(result, patch, box, opacity):
+    original = result.crop(box)
+    mask = patch.getchannel("A")
+    if opacity != 100:
+        mask = mask.point(lambda value: round(value * opacity / 100))
+    # 图层只替换颜色，合成继承底图原有透明度。
+    patch.putalpha(original.getchannel("A"))
+    result.paste(Image.composite(patch, original, mask), box)
+
+
+def composite_layers(directory, regions, layers):
+    with Image.open(directory / "0.png") as source:
+        result = source.convert("RGBA")
+    for layer in layers:
+        if layer.index >= len(regions):
+            raise HTTPException(422, "图层不存在")
+        box = tuple(regions[layer.index]["box"])
+        with Image.open(directory / f"local-patch-{layer.index}.png") as saved:
+            apply_layer(result, saved.convert("RGBA"), box, layer.opacity)
+    return png(result)
 
 
 def generate_regions(source, directory, regions, family, generate):
@@ -137,7 +179,8 @@ def generate_regions(source, directory, regions, family, generate):
         raw = generate(index, prompt, sample_size, references)
         with Image.open(io.BytesIO(raw)) as generated:
             patch = generated.convert("RGBA").resize(original.size, Image.Resampling.LANCZOS)
-        # 模型输出继承源图覆盖率，以保留透明背景。
-        patch.putalpha(original.getchannel("A"))
-        result.paste(Image.composite(patch, original, alpha), box)
+        patch.putalpha(alpha)
+        patch.save(directory / f"local-patch-{index}.png", format="PNG")
+        region["box"] = list(box)
+        apply_layer(result, patch, box, region["opacity"])
     return png(result), "\n\n".join(prompts)

@@ -91,6 +91,33 @@ def test_contact_sheet_and_mask_mapping_match_real_model_slots():
     assert mapping[-1]=={'original':20,'image':'<image15>','panel':'Reference 20'}
 
 
+def test_minimax_native_official_templates_use_the_existing_provider(monkeypatch):
+    calls = []
+
+    def complete(stage, body, vision):
+        calls.append((body, vision))
+        if vision:
+            return json.dumps({'expanded_caption': 'Apply the material of <Picture 2> to <Picture 1>.',
+                               'target_aspect_ratio': '3:2'})
+        return json.dumps({'expanded_caption': 'A red ceramic cup.', 'aspect_ratio': '1:1'})
+
+    monkeypatch.setattr(module, '_provider_completion', lambda *_: complete)
+    text = module.optimize_image_prompt('一个红杯', [], width=900, height=600, model_family='minimax-image')
+    edit = module.optimize_image_prompt('把参考图2的材质用于参考图1', [png(), png()],
+                                        width=900, height=600, model_family='minimax-image')
+    assert text['optimizer']['wh_ratio'] == '3:2'
+    assert edit['prompt'] == 'Apply the material of <Picture 2> to <Picture 1>.'
+    assert all(output['optimizer']['rule_version'] == 'minimax-image-official-pe' for output in (text, edit))
+    assert calls[0][0]['messages'][1]['content'] == module.minimax_image_prompt._template(
+        't2i/task_prompt.txt').replace('input_text: {}', 'input_text: 一个红杯')
+    parts = calls[1][0]['messages'][1]['content']
+    assert parts[0]['text'] == module.minimax_image_prompt._template('edit/task_prompt.txt')
+    assert parts[2]['text'].endswith('<Picture 1> [aspect_ratio 4:3]')
+    assert parts[4]['text'].endswith('<Picture 2> [aspect_ratio 4:3]')
+    assert parts[3]['type'] == parts[5]['type'] == 'image_url'
+    assert 'User Aspect Ratio Selection:\n3:2' in parts[-1]['text']
+
+
 def test_preserved_literal_spacing_is_not_normalized_away(monkeypatch):
     monkeypatch.setattr(module,'_provider_completion',lambda *args:lambda *args:answer('A poster reads "HELLO  WORLD".'))
     result=module.optimize_image_prompt('海报文字写着“HELLO  WORLD”',[],width=512,height=512)

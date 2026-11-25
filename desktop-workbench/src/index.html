@@ -1809,7 +1809,8 @@
       min-height: 0;
       overflow: auto;
       overscroll-behavior: contain;
-      max-width: 1100px;
+      scrollbar-gutter: stable;
+      container: settings-content / inline-size;
     }
     #minimax-plan .settings-pane {
       display: none;
@@ -1853,6 +1854,7 @@
     #minimax-plan .settings-danger { border-top-color: color-mix(in srgb, var(--mm-red) 40%, var(--mm-line)); }
     #minimax-plan .settings-pane-head {
       display: flex;
+      flex-wrap: wrap;
       align-items: flex-end;
       justify-content: space-between;
       gap: 12px;
@@ -1901,7 +1903,7 @@
     }
     #minimax-plan .setting {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 240px;
+      grid-template-columns: minmax(0, 1fr) minmax(0, clamp(240px, 28%, 420px));
       align-items: center;
       gap: 18px;
       min-height: 64px;
@@ -2002,6 +2004,7 @@
     #minimax-plan .cloud-h3-settings .inline { gap: 9px; align-items: center; flex-wrap: wrap; padding: 4px 0 16px; }
     #minimax-plan .setting-control {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: flex-end;
       gap: 7px;
@@ -2682,9 +2685,6 @@
         padding: 0 14px;
         font-size: 15px;
       }
-      #minimax-plan .settings-content {
-        max-width: 1100px;
-      }
       #minimax-plan .settings-pane-head {
         margin-bottom: 22px;
       }
@@ -2702,7 +2702,6 @@
         font-size: 17px;
       }
       #minimax-plan .setting {
-        grid-template-columns: minmax(0, 1fr) 360px;
         min-height: 78px;
         gap: 28px;
         padding: 13px 0;
@@ -2814,9 +2813,6 @@
       }
       #minimax-plan .settings-nav-group[open] { display: flex; align-items: start; gap: 7px; }
       #minimax-plan .settings-subnav { flex-direction: row; margin: 0; }
-      #minimax-plan .setting {
-        grid-template-columns: 1fr;
-      }
       #minimax-plan .settings-pane.active { padding: 15px 13px; }
       #minimax-plan .setting select,
       #minimax-plan .performance-default-steps,
@@ -2828,6 +2824,38 @@
       }
       .titlebar .status {
         display: none;
+      }
+    }
+    #minimax-plan .setting > * {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    @container settings-content (max-width: 540px) {
+      #minimax-plan .settings-content .setting {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+      }
+      #minimax-plan :is(.setting-control, .install-directory-actions) {
+        justify-content: flex-start;
+      }
+    }
+    @container settings-content (min-width: 1240px) {
+      #minimax-plan .settings-pane.active:is(
+        [data-setting-pane="service"], [data-setting-pane="performance"],
+        [data-setting-pane="storage"], [data-setting-pane="appearance"],
+        [data-setting-pane="update"], [data-setting-pane="about"]
+      ) {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: 28px;
+        align-items: start;
+        & > :not(.settings-section) { grid-column: 1 / -1; }
+        & > .settings-section > .setting {
+          grid-template-columns: minmax(0, 1fr) minmax(0, 44%);
+        }
+      }
+      #minimax-plan [data-setting-pane="service"] > .settings-section:last-child {
+        grid-column: 1 / -1;
       }
     }
     .workbench-update-modal {

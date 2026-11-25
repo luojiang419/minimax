@@ -1,17 +1,17 @@
 {
   "schema": 1,
-  "version": "0.4.191",
-  "release_branch": "release/workbench-0.4.191-image-clipboard",
-  "source_commit": "076602aa5d0f66b7a2485e0795f58f01fe47ada1",
-  "verified_at": "2026-11-25T07:44:58+08:00",
+  "version": "0.4.192",
+  "release_branch": "release/workbench-0.4.192-upscale-and-settings",
+  "source_commit": "db357eac47649ccac0971ca05d602ef9235c1261",
+  "verified_at": "2026-11-25T09:15:02+08:00",
   "platform": "windows",
   "modelscope_repo": "jiangjiang419/minimaxh3",
   "publication_status": "published",
   "asset": {
-    "name": "MiniMax-H3-Workbench-Setup-0.4.191.exe",
-    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.191/MiniMax-H3-Workbench-Setup-0.4.191.exe",
-    "size": 34522775,
-    "sha256": "430a66bef4e38ed258467f31744168f90d28fb0d1f1355b68426728e3a2b1edd"
+    "name": "MiniMax-H3-Workbench-Setup-0.4.192.exe",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.192/MiniMax-H3-Workbench-Setup-0.4.192.exe",
+    "size": 34529432,
+    "sha256": "a189efe84ce79975225325f2548687f5849a3179063dc63372c30e7aade6fee9"
   },
   "feature_groups": [
     "original-image-clipboard",
@@ -29,6 +29,10 @@
     "clear-qwen-image-workflow-label",
     "windows-arm64-x64-compatibility",
     "video-comparison-export-after-preview",
+    "video-upscale-automatic-comparison",
+    "video-automatic-upscale-after-generation",
+    "workflow-settings-wide-layout",
+    "service-process-uptime",
     "selected-image-workflow-auto-preparation",
     "complete-workflow-resource-downloads",
     "compact-image-panel-layout",
@@ -66,15 +70,19 @@
     "assistant_gpu": "b12559-win-vulkan-x64-1"
   },
   "validation": {
-    "source_contract_cases_verified": 97,
-    "source_cases_failing_on_previous_public_baseline": [
-      "tests/test_image_studio_download_browser.py::test_new_page_defaults_to_qwen_and_other_models_require_selection"
-    ],
+    "source_contract_cases_verified": 155,
+    "node_cases_verified": 4,
     "payload_sources_verified": 601,
     "web_manifest_hashes_verified": 235,
-    "feature_groups_verified": 42,
-    "packaged_original_image_clipboard_verified": true,
-    "packaged_region_movement_delete_undo_verified": true,
+    "feature_groups_verified": 46,
+    "packaged_video_compare_and_export_verified": true,
+    "packaged_auto_upscale_verified_with_fixture": true,
+    "packaged_workflow_settings_panels_verified": [
+      "workflows",
+      "model-composer",
+      "model-downloads"
+    ],
+    "packaged_service_uptime_verified": true,
     "anonymous_installer_full_download_verified": true,
     "installer_range_offsets_verified": [
       0,
@@ -82,9 +90,9 @@
     ],
     "public_download_entries_verified": 420
   },
-  "task_document": "开发任务/335-工作台0.4.191原图复制魔塔发布.md",
-  "receipt": "release/workbench-image-clipboard-0.4.191/h3-build-receipt.json",
-  "evidence_directory": "release/workbench-image-clipboard-0.4.191",
+  "task_document": "开发任务/336-工作台0.4.192超分和设置累计发布.md",
+  "receipt": "release/workbench-upscale-and-settings-0.4.192/h3-build-receipt.json",
+  "evidence_directory": "release/workbench-upscale-and-settings-0.4.192",
   "minimax_image_dependency": {
     "version": "20261114-minimax-image-1",
     "manifest_sha256": "1c7a63d310cdabc64907420634a19877c534e0a3d78586431cbcfde7c7c08c2b",

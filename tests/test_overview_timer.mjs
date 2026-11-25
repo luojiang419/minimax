@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 test('首页运行计时逐秒更新，并在任务结束后停止', () => {
   const source = readFileSync(new URL('../desktop-workbench/src/demo-runtime.js', import.meta.url), 'utf8');
-  const timerCode = source.slice(source.indexOf('let currentTaskTimer = null;'), source.indexOf('function showTaskInPreview('));
+  const timerCode = source.slice(source.indexOf('let currentTaskTimer = null;'), source.indexOf('const previewTaskRefresh ='));
   const elements = new Map();
   const qs = selector => {
     if (!elements.has(selector)) elements.set(selector, { textContent: '' });
@@ -25,6 +25,26 @@ test('首页运行计时逐秒更新，并在任务结束后停止', () => {
   now += 2_000;
   context.renderCurrentTaskTimer();
   assert.equal(qs('.queue-main strong').textContent, '空闲');
+});
+
+test('首页服务在线时长以服务端时间为准，在切换或停止服务时清零', () => {
+  const source = readFileSync(new URL('../desktop-workbench/src/demo-runtime.js', import.meta.url), 'utf8');
+  const timerCode = source.slice(source.indexOf('function renderServiceUptime('), source.indexOf('function renderOverview('));
+  const label = {textContent: ''};
+  let now = 100_000;
+  const runtime = {overviewGeneration: 1};
+  const context = vm.createContext({qs: () => label, runtime, API: 'http://localhost:7860', performance: {now: () => now}});
+  vm.runInContext(timerCode, context);
+  context.syncServiceUptime({running: true}, {uptime_seconds: 65});
+  assert.equal(label.textContent, '已运行 00:01:05');
+  now += 2_000;
+  context.renderServiceUptime();
+  assert.equal(label.textContent, '已运行 00:01:07');
+  runtime.overviewGeneration++;
+  context.renderServiceUptime();
+  assert.equal(label.textContent, '已运行 00:00:00');
+  context.syncServiceUptime({running: false}, {uptime_seconds: 80});
+  assert.equal(label.textContent, '已运行 00:00:00');
 });
 
 test('任务卡时长截取到一位小数', () => {

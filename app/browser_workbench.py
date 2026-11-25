@@ -117,9 +117,10 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
             raise HTTPException(503,'克隆服务尚未连接')
         if args.get('variant','original') not in {'original','upscaled'}:
             raise HTTPException(400,'对比版本无效')
-        from .clone_compare_export import export_comparison
+        from .clone_compare_export import ComparisonView, export_comparison
         from .clone_depth_runtime import find_tool
         try:
+            view = ComparisonView.from_request(args.get('comparisonView'))
             job = clone_manager.get(task_id)
             if job['kind'] != 'generate' or job['status'] != 'done':
                 raise ValueError('克隆视频尚未完成')
@@ -139,7 +140,9 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
             os.close(descriptor)
             destination = Path(name)
             try:
-                export_comparison(source,generated,destination,Path(find_tool(root,'ffmpeg') or 'ffmpeg'),Path(find_tool(root,'ffprobe') or 'ffprobe'))
+                export_comparison(source, generated, destination, Path(find_tool(root,'ffmpeg') or 'ffmpeg'),
+                                  Path(find_tool(root,'ffprobe') or 'ffprobe'), view=view,
+                                  upscaled=bool(result.get('upscaled_video') and url == result['upscaled_video']))
             except Exception:
                 destination.unlink(missing_ok=True)
                 raise
@@ -154,7 +157,7 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
         import binascii
         import re
         from urllib.parse import urlsplit, unquote
-        from .clone_compare_export import export_comparison
+        from .clone_compare_export import ComparisonView, export_comparison
         from .clone_depth_runtime import find_tool
         if not re.fullmatch(r'[A-Za-z0-9-]{1,128}', task_id):
             raise HTTPException(400, '视频任务 ID 无效')
@@ -163,6 +166,7 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
             raise HTTPException(400, '原片格式无效或超过 50MB')
         destination = None
         try:
+            view = ComparisonView.from_request(args.get('comparisonView'))
             source_bytes = base64.b64decode(source_data.split(',', 1)[1], validate=True)
             if len(source_bytes) < 12 or source_bytes[4:8] != b'ftyp':
                 raise ValueError('原片不是 MP4 视频')
@@ -184,7 +188,10 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
             with tempfile.TemporaryDirectory(dir=directory) as source_directory:
                 source = Path(source_directory) / 'source.mp4'
                 source.write_bytes(source_bytes)
-                export_comparison(source, generated, destination, Path(find_tool(root,'ffmpeg') or 'ffmpeg'), Path(find_tool(root,'ffprobe') or 'ffprobe'))
+                export_comparison(source, generated, destination, Path(find_tool(root,'ffmpeg') or 'ffmpeg'),
+                                  Path(find_tool(root,'ffprobe') or 'ffprobe'), view=view,
+                                  upscale_only=args.get('upscaleOnly') is True, upscaled=args.get('upscaled') is True,
+                                  upscale_scheme=args.get('upscaleScheme'))
             return FileResponse(destination, media_type='video/mp4', filename=f'video-comparison-{task_id}.mp4',
                                 background=BackgroundTask(destination.unlink, missing_ok=True))
         except (ValueError, binascii.Error, OSError, RuntimeError) as error:

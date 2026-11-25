@@ -5,6 +5,7 @@ import copy
 import json
 import os
 import shutil
+import tempfile
 import threading
 import time
 import uuid
@@ -13,6 +14,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
+from starlette.background import BackgroundTask
 
 from .clone_task_store import CloneTaskStore
 from .config import COMFY_DIR, COMFY_INPUT_DIR, COMFY_OUTPUT_DIR, OUTPUT_DIR, ROOT_DIR, WEB_OUTPUT_DIR
@@ -445,17 +447,35 @@ def install_routes(app, clone, comfy):
         return FileResponse(action(lambda: manager.source_clip(key)), media_type='video/mp4')
 
     @router.get('/tasks/{key}/comparison')
-    def comparison(key: str, variant: str = 'original'):
-        generated = action(lambda: manager.variant_file(key, variant))
-        source = action(lambda: manager.source_clip(key))
-        from .clone_compare_export import export_comparison
+    def comparison(key: str, variant: str = 'original', view: str | None = None, upscale_only: bool = False):
+        from .clone_compare_export import ComparisonView, export_comparison
         from .clone_depth_runtime import find_tool
         from .process_lock import InterProcessLock
-        destination = manager.root/key/f'comparison-{variant}.mp4'
+        comparison_view = action(lambda: ComparisonView.from_request(json.loads(view) if view is not None else None))
+        if upscale_only and variant != 'upscaled':
+            raise HTTPException(400, '对比组合无效')
+        generated = action(lambda: manager.variant_file(key, variant))
+        source = action(lambda: manager.variant_file(key, 'original') if upscale_only else manager.source_clip(key))
+        ffmpeg, ffprobe = (Path(find_tool(ROOT_DIR, tool) or tool) for tool in ('ffmpeg', 'ffprobe'))
+        filename = f'clone-comparison-{key}-{variant}.mp4'
+        if comparison_view.scale > 1:
+            temporary = tempfile.TemporaryDirectory(dir=manager.root)
+            destination = Path(temporary.name) / filename
+            try:
+                export_comparison(source, generated, destination, ffmpeg, ffprobe,
+                                  view=comparison_view, upscale_only=upscale_only, upscaled=variant == 'upscaled')
+            except BaseException:
+                temporary.cleanup()
+                raise
+            return FileResponse(destination, media_type='video/mp4', filename=filename,
+                                background=BackgroundTask(temporary.cleanup))
+        pair = 'generated-upscaled' if upscale_only else f'source-{variant}'
+        destination = manager.root/key/f'comparison-labeled-{pair}.mp4'
         with InterProcessLock(destination.with_suffix('.lock'), 600):
             if not destination.is_file() or destination.stat().st_mtime_ns < max(source.stat().st_mtime_ns, generated.stat().st_mtime_ns):
-                export_comparison(source, generated, destination, Path(find_tool(ROOT_DIR, 'ffmpeg')), Path(find_tool(ROOT_DIR, 'ffprobe')))
-        return FileResponse(destination, media_type='video/mp4', filename=f'clone-comparison-{key}-{variant}.mp4')
+                export_comparison(source, generated, destination, ffmpeg, ffprobe,
+                                  upscale_only=upscale_only, upscaled=variant == 'upscaled')
+        return FileResponse(destination, media_type='video/mp4', filename=filename)
 
     @router.get('/tasks/{key}/media')
     def media(key: str):

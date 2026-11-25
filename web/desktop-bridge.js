@@ -125,7 +125,7 @@ async function invoke(name,args={}) {
   if (name === 'free_backend_cache') return request('/api/comfy/free',{method:'POST',body:'{}'});
   if (name === 'upscale_video') return upscale(args.sourceFilename);
   if (name === 'export_clone_comparison') return download(`/api/workbench/clone/${encodeURIComponent(args.taskId)}/comparison`,
-    `clone-comparison-${args.taskId}.mp4`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({variant:args.variant||'original'})});
+    `clone-comparison-${args.taskId}.mp4`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({variant:args.variant||'original',comparisonView:args.comparisonView})});
   if (name === 'cloud_h3_configured') return false;
   if (name === 'platform_load_login' || name === 'platform_load_refresh_token') return null;
   if (name === 'get_update_settings') return {policy:'manual',networkMode:'direct',manualProxyUrl:''};

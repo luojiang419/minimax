@@ -1915,7 +1915,10 @@ fn clone_export_video_path(root: &Path, value: &str) -> Result<PathBuf, String> 
     Ok(resolved)
 }
 
-fn export_clone_comparison_blocking(root: PathBuf, source: clone_comparison::ComparisonSource, result_video: String, destination: PathBuf) -> Result<DownloadResult, String> {
+fn export_clone_comparison_blocking(
+    root: PathBuf, source: clone_comparison::ComparisonSource, result_video: String, destination: PathBuf,
+    comparison_view: Option<serde_json::Value>, upscale_only: bool, upscaled: bool, upscale_scheme: Option<String>,
+) -> Result<DownloadResult, String> {
     let source = source.resolve(&root, &web_url())?;
     let generated = clone_export_video_path(&root, &result_video)?;
     let script = root.join("app/clone_compare_export.py");
@@ -1931,6 +1934,18 @@ fn export_clone_comparison_blocking(root: PathBuf, source: clone_comparison::Com
     command.args([script.as_os_str(), source.path.as_os_str(), generated.as_os_str(),
         destination.as_os_str(), ffmpeg.as_os_str(), ffprobe.as_os_str()])
         .current_dir(&root).stdout(Stdio::null()).stderr(Stdio::piped());
+    if let Some(view) = comparison_view {
+        command.arg("--view").arg(view.to_string());
+    }
+    if upscale_only {
+        command.arg("--upscale-only");
+    }
+    if upscaled {
+        command.arg("--upscaled");
+    }
+    if let Some(scheme) = upscale_scheme {
+        command.arg("--upscale-scheme").arg(scheme);
+    }
     #[cfg(windows)] set_no_window(&mut command);
     let output = command.output().map_err(|err| format!("启动对比视频合成失败：{err}"))?;
     if !output.status.success() {
@@ -1944,7 +1959,11 @@ fn export_clone_comparison_blocking(root: PathBuf, source: clone_comparison::Com
 }
 
 #[tauri::command]
-async fn export_clone_comparison(depth_id: Option<String>, source_id: Option<String>, source_data_url: Option<String>, start: Option<f64>, end: Option<f64>, task_id: String, result_video: String) -> Result<DownloadResult, String> {
+async fn export_clone_comparison(
+    depth_id: Option<String>, source_id: Option<String>, source_data_url: Option<String>,
+    start: Option<f64>, end: Option<f64>, task_id: String, result_video: String,
+    comparison_view: Option<serde_json::Value>, upscale_only: Option<bool>, upscaled: Option<bool>, upscale_scheme: Option<String>,
+) -> Result<DownloadResult, String> {
     if !valid_clone_export_id(&task_id) {
         return Err("克隆任务 ID 无效".into());
     }
@@ -1966,7 +1985,8 @@ async fn export_clone_comparison(depth_id: Option<String>, source_id: Option<Str
         result_video
     };
     tauri::async_runtime::spawn_blocking(move ||
-        export_clone_comparison_blocking(root, source, local_video, destination)
+        export_clone_comparison_blocking(root, source, local_video, destination, comparison_view,
+            upscale_only.unwrap_or(false), upscaled.unwrap_or(false), upscale_scheme)
     ).await.map_err(|err| format!("对比视频任务异常结束：{err}"))?
 }
 

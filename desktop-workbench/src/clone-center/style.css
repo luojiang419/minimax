@@ -2241,3 +2241,5 @@ html:not(.is-embedded) .layout,
 /* 嵌入页的外边距与底部空间由主工作台分配。 */
 .is-embedded main { padding:0; }
 .is-embedded .pagehead { min-height:36px; margin:0 0 12px; }
+
+#videoCompareZoom,#videoComparePair { border:1px solid var(--line); border-radius:5px; background:var(--raised); color:var(--text); padding:6px 10px; cursor:pointer; }

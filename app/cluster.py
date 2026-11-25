@@ -546,7 +546,7 @@ class ClusterRuntime:
         return self.nodes[node]['public_url'].rstrip('/') + path
 
 
-def install_cluster(app, jobs, *, root, archive, prepare, image_studio=None, work_ratings=None):
+def install_cluster(app, jobs, *, root, archive, prepare, image_studio=None, work_ratings=None, service_uptime=None):
     path = Path(root) / 'config/cluster.json'
     if not path.exists():
         return None
@@ -681,8 +681,12 @@ def install_cluster(app, jobs, *, root, archive, prepare, image_studio=None, wor
             if method == 'GET' and path in {'/api/status', '/api/preflight', '/api/comfy/control', '/api/jobs', '/api/job-history', '/api/works', '/api/works/page', '/api/videos', '/api/job-stats'}:
                 # worker 统一从协调器获取视图，避免本机已执行任务重复出现。
                 if not runtime.coordinator:
-                    return JSONResponse(await asyncio.to_thread(runtime.rpc, 'POST', '/api/cluster/internal/view', {'path': path, 'query': dict(request.query_params)}))
-                return JSONResponse(await asyncio.to_thread(build_view, runtime, path, dict(request.query_params)))
+                    view = await asyncio.to_thread(runtime.rpc, 'POST', '/api/cluster/internal/view', {'path': path, 'query': dict(request.query_params)})
+                else:
+                    view = await asyncio.to_thread(build_view, runtime, path, dict(request.query_params))
+                if path == '/api/status' and service_uptime is not None:
+                    view['uptime_seconds'] = service_uptime()
+                return JSONResponse(view)
             if method == 'DELETE' and path.startswith('/api/works/'):
                 identifier = path[len('/api/works/'):]
                 item = await asyncio.to_thread(runtime.get_record, identifier)

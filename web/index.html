@@ -315,8 +315,7 @@
       gap: 8px;
     }
     #minimax-plan .service-panel-meta { display:flex; align-items:center; gap:8px; white-space:nowrap; }
-    #minimax-plan .service-refresh-state { font-size:11px; color:var(--mm-muted); }
-    #minimax-plan .service-refresh-state:empty { display:none; }
+    #minimax-plan .service-uptime { font-size:11px; color:var(--mm-muted); font-variant-numeric:tabular-nums; }
     #minimax-plan .hero-status strong {
       display: block;
       margin-bottom: 5px;
@@ -2943,7 +2942,7 @@
             <h2>服务状态</h2>
             <div class="service-panel-meta">
               <span class="badge">检查中</span>
-              <span class="service-refresh-state" aria-live="off"></span>
+              <span class="service-uptime" aria-live="off">已运行 00:00:00</span>
             </div>
           </div>
           <div class="hero-status">

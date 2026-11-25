@@ -7,5 +7,27 @@ async function refresh(){if(fetching)return;fetching=true;try{const r=await fetc
     if(following&&data.live?.view){viewport.setView(data.live.view);time=Math.min(project.duration,Number(data.live.time)||0);playing=!!data.live.playing;shotMode=false;}$('#follow').classList.toggle('active',following);$('#error').style.display='none';
   }catch(e){error(e);}finally{fetching=false;}}
 $('#play').onclick=()=>{playing=!playing;following=false;command(playing?'play':'pause').catch(error);};$('#home').onclick=()=>{following=false;shotMode=false;viewport?.home();command('home').catch(error);};$('#seek').oninput=()=>{time=Number($('#seek').value);following=false;playing=false;command('seek',time).catch(error);};$('#shots').onchange=()=>{const index=Number($('#shots').value);following=false;shotMode=$('#shots').value!=='';if(!shotMode){viewport.cameraId='';viewport.home();}else {time=cameraSlots(project)[index].start;viewport.cameraId=project.shots[index].id;viewport.setView(project.shots[index].from);command('shot',index).catch(error);}};$('#follow').onclick=()=>{following=!following;$('#follow').classList.toggle('active',following);};
-let frameId=0;function tick(now){if(disposed || !window.StudioRouteActivity.isActive()){frameId=0;return;}const dt=Math.min(.1,(now-clock)/1000);clock=now;if(project&&viewport){if(playing){time=Math.min(project.duration,time+dt);if(time>=project.duration)playing=false;}viewport.render(time,{shot:shotMode,clean:true});$('#seek').value=time;$('#time').textContent=time.toFixed(1)+'s';$('#play').textContent=playing?'Ⅱ 暂停':'▶ 播放';$('#subtitle').textContent=(project.script||[]).filter(l=>time>=l.time&&time<l.time+l.duration).map(l=>`${l.who}：${l.text}`).join('\n');}frameId=requestAnimationFrame(tick);}
-const stopRefresh=window.StudioRouteActivity.poll(refresh,1600);window.StudioRouteActivity.subscribe(active=>{if(active&&!frameId){clock=performance.now();frameId=requestAnimationFrame(tick);}else if(!active){cancelAnimationFrame(frameId);frameId=0;}});if(window.StudioRouteActivity.isActive())frameId=requestAnimationFrame(tick);addEventListener('pagehide',()=>{disposed=true;stopRefresh();cancelAnimationFrame(frameId);viewport?.dispose();});
+let frameId=0;function tick(now){if(disposed || document.hidden){frameId=0;return;}const dt=Math.min(.1,(now-clock)/1000);clock=now;if(project&&viewport){if(playing){time=Math.min(project.duration,time+dt);if(time>=project.duration)playing=false;}viewport.render(time,{shot:shotMode,clean:true});$('#seek').value=time;$('#time').textContent=time.toFixed(1)+'s';$('#play').textContent=playing?'Ⅱ 暂停':'▶ 播放';$('#subtitle').textContent=(project.script||[]).filter(l=>time>=l.time&&time<l.time+l.duration).map(l=>`${l.who}：${l.text}`).join('\n');}frameId=requestAnimationFrame(tick);}
+let timer;
+function syncActivity(){
+  clearInterval(timer);
+  if(document.hidden){
+    cancelAnimationFrame(frameId);
+    frameId=0;
+    return;
+  }
+  void refresh();
+  timer=setInterval(refresh,1600);
+  if(!frameId){
+    clock=performance.now();
+    frameId=requestAnimationFrame(tick);
+  }
+}
+document.addEventListener('visibilitychange',syncActivity);
+syncActivity();
+addEventListener('pagehide',()=>{
+  disposed=true;
+  clearInterval(timer);
+  cancelAnimationFrame(frameId);
+  viewport?.dispose();
+});

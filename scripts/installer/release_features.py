@@ -129,9 +129,18 @@ FEATURES = {
     },
     'video-upscale-automatic-comparison': {
         'desktop-workbench/src/demo-runtime.js': ('function taskUpscaledWork(', 'upscaledWork:taskUpscaledWork', 'downloadWork(selectedTaskWork(job))'),
-        'desktop-workbench/src/video-comparison.js': ('automatic?{url:originalUrl}:sources[selected]', '原片 · 未超分'),
+        'desktop-workbench/src/video-comparison.js': ("const upscaleOnly = pair === 'generated-upscaled'", 'upscaleOnly ? {url:originalUrl} : sources[selected]'),
+        'desktop-workbench/src/clone-center/comparison.js': ("selected = hasUpscale ? (hasSource ? 'source-upscaled' : 'generated-upscaled')", '原片 · 未超分'),
         'web/studio/demo-runtime.js': ('function taskUpscaledWork(', 'upscaledWork:taskUpscaledWork', 'downloadWork(selectedTaskWork(job))'),
-        'web/studio/video-comparison.js': ('automatic?{url:originalUrl}:sources[selected]', '原片 · 未超分'),
+        'web/studio/video-comparison.js': ("const upscaleOnly = pair === 'generated-upscaled'", 'upscaleOnly ? {url:originalUrl} : sources[selected]'),
+        'web/studio/clone-center/comparison.js': ("selected = hasUpscale ? (hasSource ? 'source-upscaled' : 'generated-upscaled')", '原片 · 未超分'),
+    },
+    'video-comparison-pairs-and-zoom': {
+        'desktop-workbench/src/video-comparison-dialog.js': ('videoComparePair', 'videoCompareZoom'),
+        'desktop-workbench/src/clone-center/comparison.js': ('生成视频 / 超分视频', '[1, 2, 4, 6, 8]', 'zoom.snapshot()'),
+        'web/studio/video-comparison-dialog.js': ('videoComparePair', 'videoCompareZoom'),
+        'app/clone_compare_export.py': ('_axis_crop(', 'ComparisonView', 'DLSS 5', '原片 · 未超分'),
+        'desktop-workbench/src-tauri/src/main.rs': ('comparison_view', 'command.arg("--view")'),
     },
     'video-automatic-upscale-after-generation': {
         'app/server.py': ('def _submit_upscale(', 'JobManager(queue_upscale='),

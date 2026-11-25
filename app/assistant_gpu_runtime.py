@@ -106,6 +106,39 @@ def rtx_names():
     return _query_rtx(int(time.monotonic() / 30)) if windows_x64() else ()
 
 
+@lru_cache(maxsize=4)
+def _query_vram(_time_bucket):
+    executable = _smi()
+    if not executable:
+        return ()
+    try:
+        report = _run([executable, "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"], timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return ()
+    if report.returncode != 0:
+        return ()
+    adapters = []
+    for line in report.stdout.splitlines():
+        name, _, memory = line.rpartition(",")
+        if name.strip() and memory.strip().isdigit() and int(memory) > 0:
+            adapters.append((name.strip(), int(memory) * 1024**2))
+    return tuple(adapters)
+
+
+def model_vram(device_name=None):
+    adapters = _query_vram(int(time.monotonic() / 30))
+    if device_name:
+        adapters = tuple(adapter for adapter in adapters if _device_name(adapter[0]) == _device_name(device_name))
+    eligible = [adapter for adapter in adapters if supported_rtx(adapter[0])]
+    if device_name:
+        eligible = list(adapters)
+    if not eligible:
+        return None
+    # 同名多卡或推理设备尚未选定时，采用候选设备中的较小容量。
+    name, total = min(eligible, key=lambda adapter: adapter[1])
+    return {"device_name": name, "total_bytes": total}
+
+
 def runtime_dir(root):
     return Path(root) / "gpu-runtime" / VERSION
 

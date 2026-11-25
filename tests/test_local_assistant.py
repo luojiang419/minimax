@@ -436,6 +436,18 @@ def test_heretic_download_catalog_and_projector_match(configured, monkeypatch):
         models.vision_projector(rows[model_id])
 
 
+def test_catalog_recommends_smaller_weights_for_limited_vram(configured, monkeypatch):
+    monkeypatch.setattr(models, 'runtime', lambda: {'gpu': True, 'device_name': 'RTX 4060'})
+    monkeypatch.setattr(gpu_runtime, 'model_vram', lambda device: {'device_name': device, 'total_bytes': 8 * 1024**3})
+    rows = {row['id']: row for row in api.catalog()['models']}
+    family = [row for row in rows.values() if row.get('version_group') == 'qwen35-9b-heretic']
+    assert rows['qwen35-9b-heretic']['vram_fit']['status'] == 'insufficient'
+    assert [row['version'] for row in family if row['vram_fit']['status'] == 'recommended'] == ['Q2_K']
+    assert rows['qwen35-9b-heretic-bf16']['vram_fit']['status'] == 'insufficient'
+    monkeypatch.setattr(gpu_runtime, 'model_vram', lambda device: None)
+    assert not any('vram_fit' in row for row in api.catalog()['models'])
+
+
 @pytest.mark.parametrize('mirror_has_asset', [True, False])
 def test_variant_checks_mirror_only_on_download_and_uses_proxy_fallback(configured, monkeypatch, mirror_has_asset):
     model_id = 'qwen35-9b-heretic-q6-k'

@@ -4,6 +4,118 @@ const STATES = {not_downloaded:'未下载', downloading:'下载中', verifying:'
   cancelling:'正在取消下载', cancelled:'已取消下载', interrupted:'下载中断', failed:'下载失败', unsupported:'待安装推理组件'};
 const size = bytes => bytes >= 1024**3 ? `${(bytes/1024**3).toFixed(2)} GB` : `${(bytes/1024**2).toFixed(1)} MB`;
 const VERSION_ORDER = ['Q2_K', 'UD-Q2_K_XL', 'Q3_K_M', 'IQ4_XS', 'Q4_K_M', 'Q5_K_M', 'Q6_K', 'Q8_0', 'F16', 'BF16'];
+const VRAM_BADGES = {
+  recommended: ['★', '推荐'],
+  fits: ['✓', '显存充足'],
+  tight: ['!', '显存紧张'],
+  insufficient: ['!', '显存不足'],
+};
+
+function versionPicker(title, current, base, versions, onSelect) {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'lad-variant';
+  const label = document.createElement('span');
+  label.textContent = '模型版本';
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.setAttribute('aria-label', `${title} 模型版本 ${current.version}`);
+  trigger.setAttribute('aria-haspopup', 'listbox');
+  trigger.setAttribute('aria-expanded', 'false');
+  const menu = document.createElement('div');
+  menu.className = 'lad-variant-menu';
+  menu.id = `lad-versions-${base.id}`;
+  menu.setAttribute('popover', 'auto');
+  menu.setAttribute('role', 'listbox');
+  menu.setAttribute('aria-label', `${title} 可选版本`);
+  trigger.setAttribute('aria-controls', menu.id);
+
+  function versionContent(variant, item) {
+    const version = document.createElement('span');
+    version.className = 'lad-variant-name';
+    version.textContent = variant.version;
+    const state = (variant.downloaded ?? variant.ready) ? '已下载' : ACTIVE.has(variant.state) ? '下载处理中' : '';
+    const details = [variant.id === base.id ? '默认' : '', state].filter(Boolean).join(' · ');
+    if (details) {
+      const hint = document.createElement('small');
+      hint.textContent = details;
+      version.append(hint);
+    }
+    item.append(version);
+    const fit = variant.vram_fit?.status;
+    if (VRAM_BADGES[fit]) {
+      const [symbol, name] = VRAM_BADGES[fit];
+      const badge = document.createElement('span');
+      badge.className = 'lad-vram-badge';
+      badge.dataset.fit = fit;
+      badge.textContent = `${symbol} ${name}`;
+      badge.title = `预计占用 ${size(variant.vram_fit.estimated_bytes)} 显存`;
+      item.append(badge);
+    }
+    const bytes = document.createElement('span');
+    bytes.className = 'lad-variant-size';
+    bytes.textContent = size(variant.size);
+    item.append(bytes);
+  }
+  versionContent(current, trigger);
+  const options = versions.map(variant => {
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.tabIndex = -1;
+    option.setAttribute('role', 'option');
+    option.setAttribute('aria-selected', String(variant.id === current.id));
+    versionContent(variant, option);
+    option.addEventListener('click', () => {
+      menu.hidePopover();
+      onSelect(variant.id);
+    });
+    menu.append(option);
+    return option;
+  });
+  function openMenu() {
+    const rect = trigger.getBoundingClientRect();
+    const above = rect.top - 8;
+    const below = window.innerHeight - rect.bottom - 8;
+    const opensUp = below < 240 && above > below;
+    menu.style.left = `${rect.left}px`;
+    menu.style.width = `${rect.width}px`;
+    menu.style.maxHeight = `${Math.min(340, Math.max(72, opensUp ? above : below))}px`;
+    menu.style.top = opensUp ? 'auto' : `${rect.bottom + 4}px`;
+    menu.style.bottom = opensUp ? `${window.innerHeight - rect.top + 4}px` : 'auto';
+    menu.showPopover();
+    options[versions.findIndex(variant => variant.id === current.id)]?.focus();
+  }
+  trigger.addEventListener('click', () => {
+    if (menu.matches(':popover-open')) menu.hidePopover();
+    else openMenu();
+  });
+  trigger.addEventListener('keydown', event => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    openMenu();
+  });
+  menu.addEventListener('toggle', event => trigger.setAttribute('aria-expanded', String(event.newState === 'open')));
+  menu.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      menu.hidePopover();
+      trigger.focus();
+      return;
+    }
+    if (event.key === 'Tab') {
+      menu.hidePopover();
+      trigger.focus();
+      return;
+    }
+    const index = options.indexOf(document.activeElement);
+    const next = {ArrowDown: Math.min(index + 1, options.length - 1), ArrowUp: Math.max(index - 1, 0),
+      Home: 0, End: options.length - 1}[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    options[next].focus();
+  });
+  wrapper.append(label, trigger, menu);
+  return wrapper;
+}
 
 export function bindLocalAssistantDownloads(root, {call, navigate, onUse}) {
   const pane = document.createElement('section');
@@ -67,33 +179,28 @@ export function bindLocalAssistantDownloads(root, {call, navigate, onUse}) {
     if(failed){const error=document.createElement('p');error.className='lad-error';error.textContent=failed.error;article.append(error)}
     const actions=document.createElement('div');actions.className='la-actions';
     if (versions.length > 1) {
-      const label = document.createElement('label');
-      label.className = 'lad-variant';
-      label.append('模型版本');
-      const select = document.createElement('select');
-      select.setAttribute('aria-label', `${title.textContent} 模型版本`);
-      for (const variant of versions) {
-        const status = downloaded(variant) ? ' · 已下载' : ACTIVE.has(variant.state) ? ' · 下载处理中' : '';
-        const preferred = variant.id === base.id ? ' · 默认' : '';
-        select.add(new Option(`${variant.version} · ${size(variant.size)}${preferred}${status}`, variant.id));
-      }
-      select.value = row.id;
-      select.addEventListener('change', () => {
-        selectedVersions.set(base.id, select.value);
+      article.append(versionPicker(title.textContent, row, base, versions, selected => {
+        selectedVersions.set(base.id, selected);
         render();
-        q('grid').querySelector(`[data-model-family="${CSS.escape(base.id)}"] .lad-variant select`)?.focus();
-      });
-      label.append(select);
-      article.append(label);
+        q('grid').querySelector(`[data-model-family="${CSS.escape(base.id)}"] .lad-variant button`)?.focus();
+      }));
     }
     const download=document.createElement('button');download.type='button';download.dataset.ladAction='download';
     download.textContent=running?'取消下载':cancelling?'等待取消完成':shared?'等待文件处理':complete?'已下载':continuing?'继续下载':row.dependencies?.length?'下载模型与配套组件':'下载';
     download.disabled=pending.has(row.id)||(!running&&(complete||shared||cancelling));
-    download.addEventListener('click',()=>action(row.id,async()=>{
-      await call({action:running?'cancel':'download',id:row.id,include_dependencies:true});
-      notice=running?'已请求取消下载，保留下载断点。':'下载已开始，切换页面后任务仍会继续。';
-      await refreshAfterCommand();
-    }));
+    download.addEventListener('click',()=>{
+      if (!running && data.vram && ['tight', 'insufficient'].includes(row.vram_fit?.status)) {
+        const {status, estimated_bytes} = row.vram_fit;
+        const message = `${row.name} 预计需要 ${size(estimated_bytes)} 显存，本机显卡共有 ${size(data.vram.total_bytes)}。\n`
+          + (status === 'insufficient' ? '本机可能无法加载此版本。' : '显存余量较少，较长上下文可能无法加载。');
+        if (!window.confirm(`${message}\n仍要下载吗？`)) return;
+      }
+      action(row.id,async()=>{
+        await call({action:running?'cancel':'download',id:row.id,include_dependencies:true});
+        notice=running?'已请求取消下载，保留下载断点。':'下载已开始，切换页面后任务仍会继续。';
+        await refreshAfterCommand();
+      });
+    });
     actions.append(download);
     if(row.engine==='llama'){
       const use=document.createElement('button');use.type='button';use.dataset.ladAction='use';use.textContent=row.supports_vision&&!complete?'使用文字优化':'使用此模型';
@@ -132,7 +239,8 @@ export function bindLocalAssistantDownloads(root, {call, navigate, onUse}) {
     }
     const count=Array.from(groups.values()).filter(versions=>versions.some(row=>row.ready&&parts(row).every(downloaded))).length;
     q('summary').textContent=`${groups.size} 款可下载模型 · ${count} 款已就绪 · ${models.filter(row=>ACTIVE.has(row.state)).length} 个文件下载或校验中`;
-    q('location').textContent=`下载位置：${data.directory||'本机模型目录'} · 推理组件：${data.runtime.source}`;
+    const vram = data.vram ? ` · ${data.vram.device_name} · 总显存 ${size(data.vram.total_bytes)}（按当前上下文估算）` : '';
+    q('location').textContent=`下载位置：${data.directory||'本机模型目录'} · 推理组件：${data.runtime.source}${vram}`;
     q('status').textContent=notice;
     const search=q('search').value.trim().toLocaleLowerCase(),filter=q('filter').value;
     const matches = row => `${row.name} ${row.description || ''} ${row.version || ''}`.toLocaleLowerCase().includes(search);
@@ -169,7 +277,12 @@ export function bindLocalAssistantDownloads(root, {call, navigate, onUse}) {
     if(loading)return loading;
     q('refresh').disabled=true;
     loading=Promise.resolve().then(async()=>{
-      try{data=await call({action:'catalog',refresh});render()}
+      try{
+        if (!pane.querySelector('.lad-variant-menu:popover-open')) {
+          data=await call({action:'catalog',refresh});
+          if (!pane.querySelector('.lad-variant-menu:popover-open')) render();
+        }
+      }
       catch(error){notice=`读取模型失败：${error.message||error}，可点击刷新重试。`;q('status').textContent=notice}
       finally{loading=undefined;q('refresh').disabled=false;schedule()}
     });

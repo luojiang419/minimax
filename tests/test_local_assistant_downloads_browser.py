@@ -8,7 +8,8 @@ pytest_plugins=('tests.test_image_studio_viewer_browser',)
 
 
 def test_version_selector_only_downloads_chosen_asset(studio):
-    page, _, _, errors, _ = install(studio)
+    approve = False
+    page, _, _, errors, dialogs = install(studio, accept_dialog=lambda message: approve)
     rows = [
         {'id': 'heretic', 'name': 'Heretic Q4_K_M', 'version_group': 'heretic', 'version': 'Q4_K_M', 'recommended': True},
         {'id': 'heretic-q6', 'name': 'Heretic Q6_K', 'version_group': 'heretic', 'version': 'Q6_K'},
@@ -17,7 +18,10 @@ def test_version_selector_only_downloads_chosen_asset(studio):
     ]
     for row in rows:
         row.update(engine='llama', size=100, downloadable=True, state='not_downloaded', ready=False)
+    rows[0]['vram_fit'] = {'status': 'recommended', 'estimated_bytes': 6 * 1024**3}
+    rows[1]['vram_fit'] = {'status': 'insufficient', 'estimated_bytes': 12 * 1024**3}
     catalog = {'models': rows, 'families': {'heretic': 'Heretic', 'other': 'Other'},
+               'vram': {'device_name': '测试 GPU', 'total_bytes': 8 * 1024**3},
                'runtime': {'ready': True, 'source': '本地'}, 'config': {}, 'inference': {}}
     downloads = []
 
@@ -34,17 +38,26 @@ def test_version_selector_only_downloads_chosen_asset(studio):
     cards = page.locator('.lad-card')
     expect(cards).to_have_count(2)
     heretic = cards.first
-    selector = heretic.get_by_role('combobox')
-    expect(selector).to_have_value('heretic')
-    selector.select_option('heretic-q6')
+    trigger = heretic.get_by_role('button', name='Heretic 模型版本 Q4_K_M')
+    expect(trigger).to_be_visible()
+    trigger.press('ArrowDown')
+    menu = page.get_by_role('listbox', name='Heretic 可选版本')
+    expect(menu.get_by_role('option', name=re.compile('Q4_K_M.*推荐'))).to_be_focused()
+    expect(menu.get_by_role('option', name=re.compile('Q6_K.*显存不足'))).to_be_visible()
+    page.keyboard.press('ArrowDown')
+    page.keyboard.press('Enter')
     expect(heretic.locator('h3')).to_have_text('Heretic')
-    expect(selector).to_have_value('heretic-q6')
+    expect(heretic.get_by_role('button', name='Heretic 模型版本 Q6_K')).to_be_focused()
     assert not downloads
     heretic.locator('[data-lad-action="download"]').click()
+    assert dialogs and '显存' in dialogs[-1]
+    assert not downloads
+    approve = True
+    heretic.locator('[data-lad-action="download"]').click()
     expect(page.locator('[data-lad-status]')).to_contain_text('下载已开始')
-    expect(selector).to_have_value('heretic-q6')
+    expect(heretic.get_by_role('button', name='Heretic 模型版本 Q6_K')).to_be_visible()
     assert downloads == [{'action': 'download', 'id': 'heretic-q6', 'include_dependencies': True}]
-    expect(cards.last.get_by_role('combobox')).to_have_value('other')
+    expect(cards.last.get_by_role('button', name='Other 模型版本 Q4_K_M')).to_be_visible()
     assert not errors
 
 

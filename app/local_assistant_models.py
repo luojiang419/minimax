@@ -548,11 +548,15 @@ def download_urls(spec):
     return list(dict.fromkeys(urls))
 
 
-def _download_client(url):
+def _is_modelscope(url):
     host = urlsplit(url).hostname or ""
-    if host == "modelscope.cn" or host.endswith(".modelscope.cn"):
+    return host == "modelscope.cn" or host.endswith(".modelscope.cn")
+
+
+def _download_client(url):
+    if _is_modelscope(url):
         return httpx.Client(timeout=45, follow_redirects=True, trust_env=False)
-    if host == "huggingface.co":
+    if urlsplit(url).hostname == "huggingface.co":
         settings = _read(ROOT_DIR / "config/workflow-center.json").get("settings") or {}
         proxy = user_proxy(settings) or "http://127.0.0.1:7890"
         return httpx.Client(timeout=45, follow_redirects=True, trust_env=False, proxy=proxy)
@@ -565,10 +569,14 @@ def _mirror_matches(client, spec):
     parent = filename.rpartition("/")[0]
     url = f"https://modelscope.cn/api/v1/models/{repo}/repo/files"
     response = client.get(url, params={"Revision": revision, "Root": parent}, timeout=8)
-    if response.status_code in {403, 404, 410}:
+    if response.status_code in {404, 410}:
         return False
     response.raise_for_status()
-    entries = (response.json().get("Data") or {}).get("Files") or []
+    payload = response.json()
+    data = payload.get("Data") if isinstance(payload, dict) else None
+    if not isinstance(data, dict) or "Files" not in data or payload.get("Code", 200) != 200:
+        raise ValueError("魔塔文件清单不可用")
+    entries = data["Files"] or []
     return any(entry.get("Path") == filename and entry.get("Sha256") == spec["sha256"]
                and entry.get("Size") == spec["size"] for entry in entries)
 
@@ -700,6 +708,7 @@ def _download(asset_id, task):
             last_error = None
             for url in urls:
                 check()
+                is_mirror = _is_modelscope(url)
                 try:
                     offset = partial.stat().st_size if partial.exists() else 0
                     if offset > spec["size"]:
@@ -709,10 +718,14 @@ def _download(asset_id, task):
                     if offset:
                         headers["Range"] = f"bytes={offset}-"
                     with _download_client(url) as client:
-                        if spec.get("probe_modelscope") and url == urls[0] and not _mirror_matches(client, spec):
+                        if is_mirror and spec.get("probe_modelscope") and not _mirror_matches(client, spec):
                             continue
                         check()
                         with client.stream("GET", url, headers=headers) as response:
+                            if is_mirror and response.status_code in {404, 410} and url != urls[-1]:
+                                # 文件链接失效时重新核对清单，避免 CDN 短时故障触发代理。
+                                if not spec.get("modelscope") or not _mirror_matches(client, spec):
+                                    continue
                             response.raise_for_status()
                             if offset and valid_partial_response(response.status_code, response.headers, offset, spec["size"]):
                                 pass
@@ -742,6 +755,8 @@ def _download(asset_id, task):
                     break
                 except (httpx.HTTPError, OSError, ValueError) as exc:
                     last_error = exc
+                    if is_mirror:
+                        raise ValueError(f"魔塔直连下载未完成（{type(exc).__name__}），请稍后从魔塔重试") from exc
             if last_error:
                 raise ValueError(f"下载失败：{type(last_error).__name__}，请检查网络后重试") from last_error
         update("verifying", spec["size"])

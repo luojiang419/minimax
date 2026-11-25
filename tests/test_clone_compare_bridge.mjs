@@ -25,7 +25,7 @@ async function exportJob(request, cloud = false, overrides = {}, variant, upscal
     fileDataUrl: async () => 'data:video/mp4;base64,fixture',
     invoke: async (command, args) => {calls.push({command,args}); return {saved:true,path:'comparison.mp4'};},
   });
-  await handler({source:frame,data:{type:'clone-export-compare',nonce:'n-1',taskId:job.id,cloud,variant}});
+  await handler({source:frame,data:{type:'clone-export-compare',nonce:'n-1',taskId:job.id,cloud,variant,comparisonView:{scale:6,x:0,y:0,aspect:1}}});
   return {messages,calls};
 }
 
@@ -36,6 +36,7 @@ for (const cloud of [false, true]) {
       assert.equal(messages[0].result.saved, true);
       assert.equal(calls[0].command, 'export_clone_comparison');
       assert.deepEqual(JSON.parse(JSON.stringify(calls[0].args)), {depthId:null,sourceId:'asset-1',start:1.25,end:3.75,
+        comparisonView:{scale:6,x:0,y:0,aspect:1},upscaled:false,
         taskId:'task-1',resultVideo:cloud ? 'https://example.com/generated.mp4' : '/outputs/original.mp4'});
     });
   }

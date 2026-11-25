@@ -202,17 +202,26 @@ def test_double_click_comparison_sync_and_upscale_variants(live, tmp_path):
         page.locator('#closeVideoCompare').click()
         assert page.locator('#videoCompareSource').evaluate('(video)=>video.paused')
         # 超分使用原工作台入口；这里控制输出以验证异步结果和原片保留。
-        enhanced=tmp_path/'upscaled.mp4'
+        enhanced=tmp_path/'result-dlss5-4x.mp4'
         shutil.copy2(video,enhanced)
         with patch.object(openjutsu_center,'WEB_OUTPUT_DIR',tmp_path), \
              patch.object(manager,'publish_work',return_value='/outputs/original.mp4'), \
              patch('app.upscale_task.upscale_saved_video',return_value=enhanced):
             card.get_by_text('生成 2× 超分',exact=True).click()
             expect(card.get_by_text('2× 超分',exact=True)).to_be_visible(timeout=15000)
+            card.locator('.job-title').dblclick()
+            pair=page.get_by_role('combobox',name='对比组合')
+            pair.select_option('generated-upscaled')
+            page.get_by_role('combobox',name='缩放倍率').select_option('6')
+            expect(page.locator('#videoCompareSourceLabel')).to_have_text('原片 · 未超分')
+            expect(page.locator('#videoCompareResultLabel')).to_have_text('生成视频 · 超分 · DLSS 5')
+            with page.expect_download() as enhanced_download:
+                page.locator('#exportVideoCompare').click()
+            enhanced_download.value.save_as(tmp_path/'zoomed-comparison.mp4')
+            assert (tmp_path/'zoomed-comparison.mp4').stat().st_size>1000
         assert manager.get(task['id'])['result']['video'].endswith('/media')
         with page.expect_download() as download:
-            card.locator('.job-title').dblclick()
-            page.locator('#videoCompareOriginal').click()
+            pair.select_option('source-generated')
             page.locator('#exportVideoCompare').click()
         assert download.value.suggested_filename.endswith('.mp4')
         browser.close()

@@ -190,9 +190,11 @@ def test_clone_comparison_uses_saved_task_paths_and_removes_temporary_output(tmp
         def folder(self,identifier):
             return tmp_path/'tasks'/identifier
 
-    def export(original,generated,destination,*_tools):
+    def export(original,generated,destination,*_tools,view,upscaled):
         assert original.read_bytes()==b'source'
         assert generated.read_bytes()==b'generated'
+        assert view.scale==4 and view.x==.5
+        assert not upscaled
         destination.write_bytes(b'comparison')
 
     monkeypatch.setattr(clone_compare_export,'export_comparison',export)
@@ -200,7 +202,8 @@ def test_clone_comparison_uses_saved_task_paths_and_removes_temporary_output(tmp
     app=FastAPI()
     module.install_routes(app,root=tmp_path,clone_manager=Manager())
     with TestClient(app) as client:
-        response=client.post(f'/api/workbench/clone/{task_id}/comparison',json={'variant':'original'})
+        response=client.post(f'/api/workbench/clone/{task_id}/comparison',
+                             json={'variant':'original','comparisonView':{'scale':4,'x':.5}})
         assert response.status_code==200 and response.content==b'comparison'
         assert 'attachment' in response.headers['content-disposition']
         assert not list((tmp_path/'outputs/runtime/browser-exports').iterdir())

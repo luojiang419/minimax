@@ -34,6 +34,7 @@ def test_video_card_comparison_and_export(tmp_path, monkeypatch):
     app=FastAPI();install_routes(app,root=tmp_path)
     with TestClient(app) as api:
         job={'id':'video-297','status':'done','output':'/outputs/result.mp4','mode':'references','prompt':'测试','reference_videos':['h3_refs/source.mp4'],'duration':1,'created_at':1}
+        exports=[]
         class Handler(PreviewHandler):
             def do_GET(self):
                 if self.path=='/_segment-demo/bridge.js':return self.send_data((ROOT/'scripts/segment-workbench-preview-bridge.js').read_text(encoding='utf-8').replace('window.MinimaxSegmentDemo = true','window.MinimaxSegmentDemo = false').encode(),'text/javascript')
@@ -44,7 +45,9 @@ def test_video_card_comparison_and_export(tmp_path, monkeypatch):
                 return super().do_GET()
             def do_POST(self):
                 if '/comparison' in self.path:
-                    response=api.post(self.path,content=self.rfile.read(int(self.headers['Content-Length'])),headers={'Content-Type':'application/json'})
+                    body=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                    exports.append({key:value for key,value in body.items() if key!='sourceDataUrl'})
+                    response=api.post(self.path,json=body)
                     return self.send_data(response.content,response.headers.get('content-type','application/json'),response.status_code)
                 return super().do_POST()
         server=ThreadingHTTPServer(('127.0.0.1',0),Handler);threading.Thread(target=server.serve_forever,daemon=True).start()
@@ -58,6 +61,10 @@ def test_video_card_comparison_and_export(tmp_path, monkeypatch):
                 dialog=page.locator('#videoCompareDialog');expect(dialog).to_be_visible()
                 page.wait_for_function('document.querySelector("#videoCompareSource").videoWidth>0&&document.querySelector("#videoCompareResult").videoWidth>0')
                 expect(page.locator('#videoCompareSources option')).to_have_text('source.mp4')
+                pair=page.get_by_role('combobox',name='对比组合')
+                expect(pair).to_have_value('source-generated')
+                expect(page.locator('#videoCompareSourceLabel')).to_have_text('源视频')
+                expect(page.locator('#videoCompareResultLabel')).to_have_text('生成视频')
                 page.locator('#videoComparePlay').click();page.wait_for_timeout(180);assert page.locator('#videoCompareResult').evaluate('v=>!v.paused')
                 page.locator('[data-compare-mode=wipe]').click();expect(page.locator('#videoCompareStage')).to_have_class('video-compare-stage wipe')
                 page.locator('#videoCompareWipe').evaluate("el=>{el.value=70;el.dispatchEvent(new Event('input'))}")
@@ -81,16 +88,38 @@ def test_video_card_comparison_and_export(tmp_path, monkeypatch):
                 expect(card.get_by_role('button',name='DLSS 5 4× 超分')).to_be_visible()
                 card.dblclick();expect(dialog).to_be_visible()
                 expect(page.locator('.video-compare-pane.source span')).to_have_text('原片 · 未超分')
+                expect(page.locator('#videoCompareResultLabel')).to_have_text('生成视频 · 超分 · DLSS 5')
                 expect(page.locator('#videoCompareSource')).to_have_attribute('src',re.compile(r'/outputs/result\.mp4$'))
                 expect(page.locator('#videoCompareResult')).to_have_attribute('src',re.compile(r'/outputs/result-dlss5-4x\.mp4$'))
-                for selector in ('#videoCompareSources','#videoComparePickSource','#videoCompareVariants'):
-                    expect(page.locator(selector)).to_be_hidden()
+                expect(pair.locator('option')).to_have_text(['生成视频 / 超分视频'])
+                expect(page.locator('#videoCompareSources')).to_be_hidden()
                 page.wait_for_function('document.querySelector("#videoCompareResult").videoWidth===2*document.querySelector("#videoCompareSource").videoWidth && document.querySelector("#videoCompareSource").videoWidth>0')
+                zoom=page.get_by_role('combobox',name='缩放倍率')
+                expect(zoom.locator('option:not([hidden])')).to_have_text(['1×','2×','4×','6×','8×'])
+                zoom.select_option('8')
+                for selector in ('#videoCompareSource','#videoCompareResult'):
+                    assert 'scale(8)' in page.locator(selector).get_attribute('style')
                 with page.expect_download() as download:page.locator('#exportVideoCompare').click()
                 download.value.save_as(tmp_path/'upscale-comparison.mp4')
                 assert (tmp_path/'upscale-comparison.mp4').stat().st_size>1000
+                assert exports[-1]['comparisonView']['scale']==8
+                assert exports[-1]['upscaleOnly'] and exports[-1]['upscaleScheme']=='dlss5'
+                page.locator('#videoCompareFile').set_input_files(str(fixture))
+                expect(pair.locator('option')).to_have_text(['源视频 / 生成视频','生成视频 / 超分视频','源视频 / 超分视频'])
+                expect(pair).to_have_value('source-upscaled')
+                expect(page.locator('#videoCompareSourceLabel')).to_have_text('源视频')
+                expect(page.locator('#videoCompareResultLabel')).to_have_text('生成视频 · 超分 · DLSS 5')
+                with page.expect_download():page.locator('#exportVideoCompare').click()
+                assert not exports[-1]['upscaleOnly'] and exports[-1]['upscaled']
+                pair.select_option('source-generated')
+                expect(page.locator('#videoCompareResultLabel')).to_have_text('生成视频')
+                expect(zoom).to_have_value('8')
+                with page.expect_download():page.locator('#exportVideoCompare').click()
+                assert not exports[-1]['upscaled'] and exports[-1]['resultVideo']=='/outputs/result.mp4'
+                pair.select_option('generated-upscaled')
+                expect(page.locator('#videoCompareSourceLabel')).to_have_text('原片 · 未超分')
                 page.set_viewport_size({'width':640,'height':720});assert dialog.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
-                out=ROOT/'outputs/video-batch297';out.mkdir(parents=True,exist_ok=True);page.screenshot(path=str(out/'upscale-comparison-mobile.png'));page.set_viewport_size({'width':1440,'height':900});page.screenshot(path=str(out/'upscale-comparison.png'))
+                page.screenshot(path=str(tmp_path/'upscale-comparison-mobile.png'));page.set_viewport_size({'width':1440,'height':900});page.screenshot(path=str(tmp_path/'upscale-comparison.png'))
                 page.keyboard.press('Escape');expect(dialog).not_to_be_visible();assert not errors,errors
                 browser.close()
         finally:server.shutdown()
@@ -133,21 +162,22 @@ def test_native_export_preserves_source_and_result_variants():
               window.player=bindVideoComparison({root:document.querySelector('main'),getApiBase:()=>location.origin,onError:message=>window.errors.push(message),resultUrl:job=>location.origin+job.output,upscaledWork:job=>({...job,output:'/outputs/upscaled.mp4'}),invoke:async(name,args)=>{window.calls.push({name,args});return name==='archive_node_work'?{localPath:'C:/outputs/archived-upscale.mp4'}:{saved:true}}});
               window.job={id:'native-297',status:'done',output:'/outputs/original.mp4',sourceBase,reference_videos:['h3_refs/one.mp4','h3_refs/two.mp4']};await window.player.open(window.job);
             }''',f'http://localhost:{server.server_port}')
-            expect(page.locator('#videoCompareVariants')).to_be_visible();page.locator('#videoCompareSources').select_option('1');page.locator('#videoCompareOriginal').click();page.locator('#videoCompareSources').select_option('0');expect(page.locator('#videoCompareOriginal')).to_have_attribute('aria-pressed','true')
+            pair=page.get_by_role('combobox',name='对比组合')
+            expect(pair).to_be_visible();page.locator('#videoCompareSources').select_option('1');pair.select_option('source-generated');page.locator('#videoCompareSources').select_option('0');expect(pair).to_have_value('source-generated')
             page.wait_for_function('document.querySelector("#videoCompareSource").videoWidth > 0')
             assert media_origins and all(origin is None for origin in media_origins)
             page.locator('#exportVideoCompare').click();page.wait_for_function('window.calls.length || window.errors.length')
             assert page.evaluate('window.errors')==[]
             assert f'http://127.0.0.1:{server.server_port}' in media_origins
             calls=page.evaluate('window.calls');assert calls[0]['name']=='export_clone_comparison';assert calls[0]['args']['resultVideo']=='/outputs/original.mp4';assert calls[0]['args']['sourceDataUrl'].startswith('data:video/mp4;base64,')
-            page.locator('#videoCompareUpscaled').click();page.locator('#exportVideoCompare').click();page.wait_for_function('window.calls.length===2');assert page.evaluate('window.calls[1].args.resultVideo')=='/outputs/upscaled.mp4'
+            pair.select_option('source-upscaled');page.locator('#exportVideoCompare').click();page.wait_for_function('window.calls.length===2');assert page.evaluate('window.calls[1].args.resultVideo')=='/outputs/upscaled.mp4'
             page.evaluate('''async()=>{window.player.close();const {saveComparisonSources}=await import('/video-comparison.js');const file=new File([await(await fetch('/outputs/original.mp4')).blob()],'云端原片.mp4',{type:'video/mp4'});await saveComparisonSources(location.origin,'cloud-297',[{video:true,file}]);await window.player.open({id:'cloud-297',cloud:true,status:'done',output:'/outputs/original.mp4'});}''')
             expect(page.locator('#videoCompareSources option')).to_have_text('云端原片.mp4')
             expect(page.locator('#videoCompareSource')).to_have_attribute('src',re.compile(r'^blob:'))
-            expect(page.locator('#videoCompareVariants')).to_be_visible()
+            expect(pair.locator('option')).to_have_count(3)
             expect(page.locator('#exportVideoCompare')).to_be_enabled()
             page.evaluate('''async()=>{window.player.close();await window.player.open({id:'node-297',status:'done',remoteNode:true,archiveKey:'node|video|node-297',output:'/outputs/original.mp4',reference_videos:[]});}''')
-            expect(page.locator('#videoCompareVariants')).to_be_hidden()
+            expect(pair).to_have_value('generated-upscaled')
             page.locator('#exportVideoCompare').click()
             page.wait_for_function('window.calls.length===4')
             archived, exported=page.evaluate('window.calls.slice(-2)')

@@ -35,21 +35,18 @@
                   <input disabled="" id="outTime" min="0" step="0.1" type="number" value="0"/></label><span class="badge" id="durationBadge">选取区间</span>
 <button disabled="" id="setInPoint" type="button">设为入点 I</button><button disabled="" id="setOutPoint" type="button">设为出点 O</button><button disabled="" id="trim" type="button">截取区间</button></div></div><p class="error" hidden="" id="error" role="alert"></p></section>
 <aside class="panel queuepanel history" id="queuePanel"><div class="panelhead sectionhead"><h2>克隆任务</h2><button class="quiet" id="refresh" type="button">刷新</button></div><div id="tasks"><p class="empty-history">生成任务会保存在这里，可随时查看或重新编辑</p></div></aside>
-</main><dialog aria-label="原视频与生成视频对比" class="video-compare-dialog" id="videoCompareDialog">
+</main><dialog aria-label="源视频与生成视频对比" class="video-compare-dialog" id="videoCompareDialog">
 <div class="video-compare-head">
 <div><strong>视频对比</strong><small id="videoCompareTitle"></small></div>
 <div aria-label="对比模式" class="video-compare-modes" role="group">
 <button class="active" data-compare-mode="split" type="button">双屏联动</button>
 <button data-compare-mode="wipe" type="button">划像对比</button>
 </div>
-<div aria-label="对比视频版本" class="video-compare-modes video-compare-variants" hidden="" id="videoCompareVariants" role="group">
-<button aria-pressed="false" id="videoCompareOriginal" type="button">未超分</button>
-<button aria-pressed="true" id="videoCompareUpscaled" type="button">超分</button>
-</div>
+<select id="videoComparePair" aria-label="对比组合"></select>
 <button aria-label="关闭视频对比" class="quiet" id="closeVideoCompare" type="button">关闭</button>
 </div>
 <div class="video-compare-stage" id="videoCompareStage">
-<div class="video-compare-pane source"><video id="videoCompareSource" playsinline="" preload="metadata"></video><span>原视频</span></div>
+<div class="video-compare-pane source"><video id="videoCompareSource" playsinline="" preload="metadata"></video><span id="videoCompareSourceLabel">源视频</span></div>
 <div class="video-compare-pane result"><video id="videoCompareResult" playsinline="" preload="metadata"></video><span id="videoCompareResultLabel">生成视频</span></div>
 <div aria-hidden="true" class="video-compare-divider" hidden="" id="videoCompareDivider"><span>‹ ›</span></div>
 <input aria-label="划像分割位置" class="video-compare-wipe" hidden="" id="videoCompareWipe" max="100" min="0" type="range" value="50"/>
@@ -58,6 +55,7 @@
 <div class="video-compare-controls">
 <button aria-label="播放" id="videoComparePlay" type="button">播放</button>
 <input aria-label="播放进度" id="videoCompareSeek" max="1000" min="0" type="range" value="0"/>
+<select id="videoCompareZoom" aria-label="缩放倍率"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="6">6×</option><option value="8">8×</option><option value="custom" data-custom-zoom hidden></option></select>
 <span id="videoCompareTime">0:00 / 0:00</span>
 </div>
 </dialog><dialog id="regionDialog" class="region-dialog" aria-label="局部编辑区域">

@@ -770,7 +770,7 @@ window.addEventListener('message', async event => {
     return;
   }
   if (event.data?.type === 'clone-export-compare') {
-    const {nonce,taskId,cloud,variant} = event.data;
+    const {nonce,taskId,cloud,variant,comparisonView} = event.data;
     try {
       const job = cloud
         ? savedCloudTasks().find(row => row.id === taskId && row.clone)
@@ -790,7 +790,7 @@ window.addEventListener('message', async event => {
         const references = await nativeCloneReferences({...request,reference_images:[]},API);
         sourceDataUrl = await fileDataUrl(references[0].file);
       }
-      const result = await invoke('export_clone_comparison', {depthId,sourceId,variant,...(sourceDataUrl ? {sourceDataUrl} : {}),
+      const result = await invoke('export_clone_comparison', {depthId,sourceId,variant,comparisonView,upscaled:variant !== 'original' && Boolean(upscaledVideo),...(sourceDataUrl ? {sourceDataUrl} : {}),
         start:extractedDepth ? null : request.start,end:extractedDepth ? null : request.end,taskId,resultVideo});
       event.source.postMessage({type:'clone-export-compare-result',nonce,result}, '*');
     } catch (error) { event.source.postMessage({type:'clone-export-compare-result',nonce,error:String(error)}, '*'); }

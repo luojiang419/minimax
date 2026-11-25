@@ -3,12 +3,13 @@ from __future__ import annotations
 import logging
 import traceback
 import uuid
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from threading import Lock
 from time import time
-from urllib.parse import unquote
+from typing import Callable
+from urllib.parse import quote, unquote
 
 from .acceleration import validate_acceleration_prompt
 from .comfy_client import ComfyClient, ComfyError
@@ -39,6 +40,7 @@ from .h3_workflow import (
 from .job_store import JobStore
 from .gpu_scheduler import finish_video, mark_video_models, release_image_models, reserve_video, video_gpu_slot
 from .library import WorkItem, WorkLibrary
+from .upscale_settings import load_upscale_settings
 from .video_names import promote_generated_video
 
 
@@ -51,6 +53,7 @@ class Job:
     started_at: float | None = None
     updated_at: float = field(default_factory=time)
     output: str | None = None
+    upscale: dict | None = None
     error: str | None = None
     completed_at: float | None = None
     elapsed_seconds: float | None = None
@@ -92,6 +95,7 @@ class JobManager:
         store: JobStore | None = None,
         library: WorkLibrary | None = None,
         migrate_legacy: bool = True,
+        queue_upscale: Callable[[str, dict], Future[Path]] | None = None,
     ) -> None:
         self._jobs: dict[str, Job] = {}
         self._job_order: dict[str, int] = {}
@@ -100,6 +104,7 @@ class JobManager:
         self._request_lock = Lock()
         self._prompt_ids: dict[str, str] = {}
         self._executor = ThreadPoolExecutor(max_workers=1)
+        self._queue_upscale = queue_upscale
         self._comfy = ComfyClient()
         self._library = library or WorkLibrary()
         self._store = store or JobStore()
@@ -503,6 +508,9 @@ class JobManager:
         for item in page["items"]:
             if item.get("output"):
                 item["output_available"] = self._output_is_available(item["output"])
+            upscale = item.get('upscale')
+            if upscale and upscale.get('output') and not self._output_is_available(upscale['output']):
+                item['upscale'] = None
         return page
 
     @staticmethod
@@ -550,6 +558,7 @@ class JobManager:
         from .config import OUTPUT_DIR
         from .clone_depth_runtime import check_canceled
         preparing = False
+        upscale_settings = None
         try:
             pending = self._jobs[job_id].external_models.get('pending_workflow_resources')
             if pending:
@@ -568,19 +577,52 @@ class JobManager:
             with video_gpu_slot(OUTPUT_DIR, lambda: self._update(
                 job_id, message="等待图片任务完成后继续视频生成",
             ), timeout=lock_wait, check=lambda: check_canceled(lambda: self._is_canceled(job_id))):
-                self._run_locked(job_id, prompt, req)
+                upscale_settings = self._run_locked(job_id, prompt, req)
         except Exception as exc:
             if not self._is_canceled(job_id):
                 self._update(job_id, status='error', message='工作流资源准备失败' if preparing else '等待GPU执行失败', error=str(exc))
         finally:
             finish_video(OUTPUT_DIR, job_id)
+        if self._queue_upscale is not None and upscale_settings is not None:
+            self._enqueue_completed_upscale(job_id, upscale_settings)
+
+    def _enqueue_completed_upscale(self, job_id: str, settings: dict) -> None:
+        job = self.get(job_id)
+        if job is None or job.status != 'done' or not job.output:
+            return
+
+        def finish(future: Future[Path]) -> None:
+            try:
+                path = future.result()
+            except Exception as error:
+                message = str(error).partition('\n')[0] or '超分已中断'
+                self._record_upscale(job_id, {'status': 'failed', 'error': message})
+            else:
+                self._record_upscale(job_id, {'status': 'done', 'output': f'/outputs/{quote(path.name)}'})
+
+        try:
+            future = self._queue_upscale(Path(job.output).name, settings)
+        except Exception as error:
+            self._record_upscale(job_id, {'status': 'failed', 'error': str(error) or '超分无法入队'})
+        else:
+            future.add_done_callback(finish)
+
+    def _record_upscale(self, job_id: str, upscale: dict) -> None:
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None or job.status != 'done':
+                return
+            updated_at = time()
+            self._store.update_upscale(job_id, upscale, updated_at)
+            job.upscale = upscale
+            job.updated_at = updated_at
 
     def _model_progress(self, job_id: str, model: str, percent: int, message: str) -> None:
         phase = 'verify' if any(word in message for word in ('校验', '验证')) else 'download' if '下载' in message else 'prepare'
         self._update(job_id, progress=percent, message=message, model_preparation={
             'model': model, 'phase': phase, 'percent': max(0, min(100, percent)), 'message': message})
 
-    def _run_locked(self, job_id: str, prompt: dict, req: H3Request) -> None:
+    def _run_locked(self, job_id: str, prompt: dict, req: H3Request) -> dict | None:
         if self._is_canceled(job_id):
             return
         self._update(
@@ -670,14 +712,24 @@ class JobManager:
                     prompt_plan=job.prompt_plan,
                 )
             )
+            upscale_settings = None
+            if self._queue_upscale is not None:
+                try:
+                    settings = load_upscale_settings(ROOT_DIR)
+                    if settings.get('auto_upscale') is True:
+                        upscale_settings = settings
+                except (OSError, TypeError, ValueError):
+                    logging.exception('读取自动超分设置失败，已保存生成原片')
             self._update(
                 job_id,
                 status="done",
                 message="生成完成" + (f"；{job.resolution_adjustment}" if job.resolution_adjustment else ""),
                 output=output_url,
+                upscale={'status': 'running'} if upscale_settings is not None else None,
                 completed_at=completed_at,
                 elapsed_seconds=elapsed_seconds,
             )
+            return upscale_settings
         except Exception as exc:
             if self._is_canceled(job_id):
                 return

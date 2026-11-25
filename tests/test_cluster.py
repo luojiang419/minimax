@@ -202,10 +202,12 @@ def test_worker_execution_deduplicates_parallel_delivery(cluster):
 
 def test_remote_media_and_references_preserve_origin(cluster):
     nodes, _ = cluster
-    item = nodes['A'].present({'id': 'x', 'output': '/outputs/中文.mp4', 'reference_images': ['h3_refs/one.png']}, 'B')
+    item = nodes['A'].present({'id': 'x', 'output': '/outputs/中文.mp4', 'reference_images': ['h3_refs/one.png'],
+                               'upscale': {'status': 'done', 'output': '/outputs/中文-2x.mp4'}}, 'B')
     assert item['filename'] == 'cluster-B--中文.mp4'
     assert item['output'].startswith('/outputs/cluster-B--')
     assert item['reference_images'] == ['cluster-B--/h3_refs/one.png']
+    assert item['upscale'] == {'status': 'done', 'output': '/outputs/cluster-B--%E4%B8%AD%E6%96%87-2x.mp4'}
     assert nodes['A'].media_target('B', '/outputs/a.mp4') == 'https://b.example/outputs/a.mp4'
     with pytest.raises(HTTPException):
         nodes['A'].media_target('B', '/outputs/../config/key')

@@ -98,7 +98,7 @@ async function invoke(name,args={}) {
   if (name === 'install_directory_status') return {path:'',source:'server'};
   if (name === 'reference_image_cache_status') return {buckets:[]};
   if (name === 'get_upscale_settings') return {
-    settings:{engine:boot.upscale?.engine || 'realesrgan',topaz_model:boot.upscale?.topaz_model || 'prob-4',topaz_path:''},
+    settings:{engine:boot.upscale?.engine || 'realesrgan',topaz_model:boot.upscale?.topaz_model || 'prob-4',topaz_path:'',auto_upscale:boot.upscale?.auto_upscale === true},
     models:[],preferred_model:boot.upscale?.topaz_model || 'prob-4',
     topaz:{ready:false,error:'超分由服务主机管理'},starlight:{message:'请在服务主机配置'},
   };

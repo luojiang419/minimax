@@ -95,6 +95,7 @@ export class RemoteTaskArchive {
       jobs_ahead:raw.jobs_ahead??previous.jobs_ahead,
       remote_updated_at:Number.isFinite(remoteTime)?remoteTime:previous.remote_updated_at,
       created_at:seconds(raw.created_at||previous.created_at),output,
+      upscale:Object.hasOwn(raw,'upscale')?raw.upscale:previous.upscale,
       externalUrl:output?base+output:'', output_available:!!previous.localPath||!!output&&raw.output_available!==false,
       error_raw:raw.error||previous.error_raw, error:raw.error?cloudErrorText(raw.error):previous.error,
       updated_at:Date.now()/1000};

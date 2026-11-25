@@ -18,17 +18,20 @@ const root=document.querySelector('#minimax-plan');
 window.__commands=[];window.__saved=null;window.__pick='D:/Topaz';
 const parameterDefaults=__TOPAZ_PARAMETER_DEFAULTS__;
 const parameterFields=__TOPAZ_PARAMETER_FIELDS__;
-const settings={engine:'realesrgan',topaz_path:'',topaz_model:'prob-4',topaz_parameters:{...parameterDefaults}};
+const settings={engine:'realesrgan',topaz_path:'',topaz_model:'prob-4',topaz_parameters:{...parameterDefaults},
+  ...JSON.parse(localStorage.getItem('test-saved-upscale-settings')||'{}')};
 const invoke=async(command,args={})=>{
   window.__commands.push(command);
   if(command==='pick_topaz_directory') return window.__pick;
   if(command==='save_upscale_settings') {
     if(window.__saveError) throw new Error('测试：配置暂时无法写入');
     Object.assign(settings,args.settings); window.__saved=structuredClone(settings);
+    localStorage.setItem('test-saved-upscale-settings',JSON.stringify(settings));
   }
   const invalid=(args.path??settings.topaz_path).includes('missing');
   return {settings:{...settings},parameter_fields:parameterFields,parameter_defaults:parameterDefaults,topaz:{ready:!invalid,version:'1.7.1',install_dir:'D:/Topaz',error:invalid?'未检测到 Topaz Video AI':''},
     models:invalid?[]:[{id:'prob-4',name:'Proteus 4',description:'通用精细增强'},{id:'amq-13',name:'Artemis MQ 13',description:'中等质量素材'}],preferred_model:'prob-4',
+    dlss:{installed:true,message:'DLSS 5 本地组件已安装'},
     starlight:{detected:true,supported:false,message:'已检测到星光 2.6 定义。星光使用独立 NeuroServer 流程，当前适配仅支持经典模型；星光请在 Topaz 客户端中处理。'}};
 };
 root.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.dataset.page==='settings'));
@@ -80,7 +83,7 @@ def test_topaz_settings_browser():
             page.locator('.topaz-model').select_option('amq-13')
             page.locator('.upscale-save').click()
             expect(page.locator('.upscale-settings-state')).to_have_text('已保存 · Topaz 2×')
-            assert page.evaluate('window.__saved') == {'engine': 'topaz', 'topaz_path': 'D:/Topaz', 'topaz_model': 'amq-13', 'topaz_parameters': TOPAZ_PARAMETER_DEFAULTS}
+            assert page.evaluate('window.__saved') == {'engine': 'topaz', 'auto_upscale': False, 'topaz_path': 'D:/Topaz', 'topaz_model': 'amq-13', 'topaz_parameters': TOPAZ_PARAMETER_DEFAULTS}
             page.locator('.topaz-parameters-open').click()
             dialog = page.locator('.topaz-parameters-dialog')
             expect(dialog).to_be_visible()
@@ -138,6 +141,7 @@ def test_topaz_settings_browser():
                     const pane=document.querySelector('[data-setting-pane="upscale"]');
                     const box=pane.getBoundingClientRect();
                     return [...pane.querySelectorAll('input,select,button,small,.badge')].filter(el=>{
+                        if (!el.getClientRects().length) return false;
                         const r=el.getBoundingClientRect();
                         return r.right>Math.min(innerWidth,box.right)+1||r.left<box.left-1||el.scrollWidth>el.clientWidth+1&&el.tagName==='BUTTON';
                     }).map(el=>el.className);
@@ -158,6 +162,61 @@ def test_topaz_settings_browser():
             assert not errors, errors
             assert 'install_aux_runtime' not in page.evaluate('window.__commands')
             (output / 'ui-results.json').write_text(json.dumps({'page_errors': errors, 'commands': page.evaluate('window.__commands')}, ensure_ascii=False, indent=2), encoding='utf-8')
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_automatic_upscale_switch_and_dlss_layout():
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(channel='msedge', headless=True)
+            page = browser.new_page(viewport={'width': 1440, 'height': 960})
+            errors = []
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            page.goto(f'http://127.0.0.1:{server.server_port}/')
+            page.wait_for_function('window.__ready')
+            switch = page.get_by_role('switch', name='生成完毕自动超分')
+            expect(switch).to_have_attribute('aria-checked', 'false')
+            engine = page.locator('.upscale-engine')
+            engine.select_option('dlss')
+            scale = page.get_by_label('DLSS 放大倍数')
+            scale.fill('4')
+            switch.click()
+            expect(switch).to_have_attribute('aria-checked', 'true')
+            assert page.evaluate('window.__saved') is None
+            page.locator('.upscale-save').click()
+            expect(page.locator('.upscale-settings-state')).to_have_text('已保存 · NVIDIA DLSS 5 4×')
+            assert page.evaluate('window.__saved.auto_upscale') is True
+            page.reload()
+            expect(switch).to_have_attribute('aria-checked', 'true')
+            expect(scale).to_have_value('4')
+
+            for width in (1440, 900, 640, 420):
+                page.set_viewport_size({'width': width, 'height': 960})
+                assert scale.evaluate('''input => {
+                    const box = input.getBoundingClientRect();
+                    const label = input.previousElementSibling.getBoundingClientRect();
+                    const range = input.nextElementSibling.getBoundingClientRect();
+                    return label.bottom < box.top && box.bottom < range.top && box.width >= 75 &&
+                        Math.max(box.right, label.right, range.right) <= innerWidth;
+                }'''), width
+                if width in (1440, 420):
+                    out = ROOT / 'outputs/topaz-validation'
+                    out.mkdir(parents=True, exist_ok=True)
+                    page.locator('.dlss-install-info').scroll_into_view_if_needed()
+                    page.screenshot(path=str(out / f'auto-upscale-dlss-{width}.png'))
+
+            switch.click()
+            page.locator('.upscale-save').click()
+            expect(page.locator('.upscale-settings-state')).to_contain_text('已保存')
+            page.reload()
+            expect(switch).to_have_attribute('aria-checked', 'false')
+            expect(scale).to_have_value('4')
+            assert not errors
             browser.close()
     finally:
         server.shutdown()

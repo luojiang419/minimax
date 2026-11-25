@@ -61,7 +61,7 @@ def bootstrap(request: Request):
                       'enabled':True,'serverManaged':True}]
     return {'settings':panel_settings(),'providers':providers,'canManage':False,
             'version':read_json(ROOT/'web/studio/version.json',{}).get('version','0.4.138'),
-            'upscale':{'engine':upscale['engine'],'topaz_model':upscale['topaz_model']},
+            'upscale':{'engine':upscale['engine'],'topaz_model':upscale['topaz_model'],'auto_upscale':upscale['auto_upscale']},
             'publicRelease':description()}
 
 

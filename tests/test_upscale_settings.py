@@ -35,12 +35,15 @@ def installation(tmp_path):
 
 def test_settings_defaults_atomic_replace_and_invalid_input(tmp_path):
     assert load_upscale_settings(tmp_path) == DEFAULTS
+    assert DEFAULTS['auto_upscale'] is False
     for model in ('prob-3', 'amq-13'):
         save_upscale_settings({**DEFAULTS, 'topaz_model': model}, tmp_path)
         assert load_upscale_settings(tmp_path)['topaz_model'] == model
     before = (tmp_path / 'config/upscale-settings.json').read_bytes()
     with pytest.raises(ValueError):
         save_upscale_settings({'engine': 'other'}, tmp_path)
+    with pytest.raises(ValueError, match='自动超分开关'):
+        save_upscale_settings({'auto_upscale': 'false'}, tmp_path)
     assert (tmp_path / 'config/upscale-settings.json').read_bytes() == before
     assert not list((tmp_path / 'config').glob('*.tmp'))
 
@@ -65,6 +68,7 @@ def test_topaz_parameters_migrate_old_config_and_round_trip(tmp_path, installati
     config.parent.mkdir()
     config.write_text(json.dumps({'engine': 'topaz', 'topaz_path': '', 'topaz_model': 'prob-4'}))
     assert load_upscale_settings(tmp_path)['topaz_parameters'] == TOPAZ_PARAMETER_DEFAULTS
+    assert load_upscale_settings(tmp_path)['auto_upscale'] is False
     parameters = {'noise': 0.35, 'details': -0.2, 'grain': 0.8, 'grain_type': 'grey',
                   'grain_sigma': 0.3, 'download_models': False, 'encoder': 'hevc_nvenc',
                   'audio_mode': 'copy', 'device': '0.1', 'instances': 2}
@@ -115,10 +119,11 @@ def test_browser_api_exposes_chinese_schema_and_saves_parameters(tmp_path, insta
         data = response.json()
         assert any(field['label'] == '降噪' for field in data['parameter_fields'])
         response = client.post(url + 'save_upscale_settings', json={'settings': {
-            **data['settings'], 'engine': 'topaz', 'topaz_parameters': {'noise': 0.45},
+            **data['settings'], 'engine': 'topaz', 'auto_upscale': True, 'topaz_parameters': {'noise': 0.45},
         }})
         assert response.status_code == 200, response.text
         assert response.json()['settings']['topaz_parameters']['noise'] == 0.45
+        assert load_upscale_settings(tmp_path)['auto_upscale'] is True
         assert client.post(url + 'get_upscale_settings', json={}).json()['settings'] == load_upscale_settings(tmp_path)
 
 

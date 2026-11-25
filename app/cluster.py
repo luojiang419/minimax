@@ -337,6 +337,9 @@ class ClusterRuntime:
                 result['output_available'] = record.get('output_available', True)
                 result['has_metadata'] = True
                 result['media_type'] = 'video'
+                if (upscale := result.get('upscale')) and upscale.get('output'):
+                    enhanced = unquote(upscale['output'].split('/')[-1])
+                    result['upscale'] = {**upscale, 'output': '/outputs/' + quote(f'cluster-{node_id}--{enhanced}')}
         return result
 
     def catalog(self):

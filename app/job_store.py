@@ -20,6 +20,7 @@ JOB_COLUMNS = (
     "started_at",
     "updated_at",
     "output",
+    "upscale_json",
     "error",
     "completed_at",
     "elapsed_seconds",
@@ -80,6 +81,13 @@ class JobStore:
                 (job_id,),
             ).fetchone()
         return _row_to_job(row) if row else None
+
+    def update_upscale(self, job_id: str, upscale: dict, updated_at: float) -> None:
+        with self._connection() as connection:
+            connection.execute(
+                "UPDATE jobs SET upscale_json=?, updated_at=? WHERE id=? AND status='done'",
+                (json.dumps(upscale, ensure_ascii=False), updated_at, job_id),
+            )
 
     def generation_tail_seconds(self, job: dict) -> float | None:
         """仅复用同规格、同模型和加速模式的最近成功任务解码保存耗时。"""
@@ -229,6 +237,11 @@ class JobStore:
     def fail_incomplete(self) -> int:
         now = time.time()
         with self._connection() as connection:
+            connection.execute(
+                """UPDATE jobs SET upscale_json=?, updated_at=?
+                   WHERE status='done' AND json_extract(upscale_json, '$.status')='running'""",
+                (json.dumps({'status': 'failed', 'error': '服务重启，自动超分已中断，可手动重试'}, ensure_ascii=False), now),
+            )
             cursor = connection.execute(
                 """
                 UPDATE jobs
@@ -309,7 +322,7 @@ class JobStore:
             for column in ("requested_resolution", "resolution_adjustment"):
                 if column not in columns:
                     connection.execute(f"ALTER TABLE jobs ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
-            for column, default in (("external_models_json", "{}"), ("workflow_json", "null"), ("reference_model", "ref2va")):
+            for column, default in (("external_models_json", "{}"), ("workflow_json", "null"), ("reference_model", "ref2va"), ("upscale_json", "null")):
                 if column not in columns:
                     connection.execute(f"ALTER TABLE jobs ADD COLUMN {column} TEXT NOT NULL DEFAULT '{default}'")
             connection.execute(
@@ -346,6 +359,7 @@ def _job_values(job: dict, source: str) -> tuple:
         _optional_number(job.get("started_at")),
         updated_at,
         _optional_text(job.get("output")),
+        json.dumps(job.get("upscale"), ensure_ascii=False),
         _optional_text(job.get("error")),
         _optional_number(job.get("completed_at")),
         _optional_number(job.get("elapsed_seconds")),
@@ -387,6 +401,7 @@ def _row_to_job(row: sqlite3.Row) -> dict:
         "started_at": row["started_at"],
         "updated_at": row["updated_at"],
         "output": row["output"],
+        "upscale": json.loads(row["upscale_json"]),
         "error": row["error"],
         "completed_at": row["completed_at"],
         "elapsed_seconds": row["elapsed_seconds"],

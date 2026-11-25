@@ -11,7 +11,7 @@ from pathlib import Path
 from .topaz_parameters import TOPAZ_PARAMETER_DEFAULTS, TOPAZ_PARAMETER_FIELDS, validate_topaz_parameters
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULTS = {"engine": "realesrgan", "topaz_path": "", "topaz_model": "prob-4",
+DEFAULTS = {"engine": "realesrgan", "auto_upscale": False, "topaz_path": "", "topaz_model": "prob-4",
             "topaz_parameters": TOPAZ_PARAMETER_DEFAULTS.copy()}
 DLSS_DEFAULT_SCALE = 2
 
@@ -45,6 +45,8 @@ def validate_upscale_settings(data: dict) -> dict:
     result = {key: data.get(key, value) for key, value in DEFAULTS.items()}
     if result["engine"] not in {"realesrgan", "topaz", "vosr2", "moody_fps", "seedvr2", "dlss"}:
         raise ValueError("不支持的超分引擎")
+    if not isinstance(result["auto_upscale"], bool):
+        raise ValueError("生成完毕自动超分开关必须为布尔值")
     if result['engine'] == 'moody_fps':
         from .moody_video import parameters
         result['moody_fps'] = parameters(data.get('moody_fps'))

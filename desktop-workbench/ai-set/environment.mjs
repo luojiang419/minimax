@@ -1,0 +1,16 @@
+import * as THREE from '/static/vendor/js/three-0.160.0.module.js';
+import {terrainColors,seeded} from './world.mjs';
+export function createTerrain(terrain,color){
+  const {segments:n,size,heights,paint}=terrain,g=new THREE.PlaneGeometry(size,size,n,n);g.rotateX(-Math.PI/2);const positions=g.attributes.position,colors=new Float32Array(positions.count*3),base=new THREE.Color(color);
+  for(let i=0;i<positions.count;i++){positions.setY(i,heights[i]);const c=paint[i]?new THREE.Color(terrainColors[paint[i]]):base.clone();c.multiplyScalar(.96+(i%7)*.006);colors.set(c.toArray(),i*3);}g.setAttribute('color',new THREE.BufferAttribute(colors,3));g.computeVertexNormals();const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide}));mesh.receiveShadow=true;
+  return mesh;
+}
+export function createWater(terrain){
+  const n=terrain.segments+1,bytes=new Uint8Array(n*n*4);for(let i=0;i<n*n;i++){const q=Math.round((terrain.heights[i]+50)/150*65535);bytes[i*4]=q>>8;bytes[i*4+1]=q&255;bytes[i*4+3]=255;}
+  const heightMap=new THREE.DataTexture(bytes,n,n,THREE.RGBAFormat);heightMap.flipY=true;heightMap.needsUpdate=true;const material=new THREE.ShaderMaterial({transparent:true,side:THREE.DoubleSide,uniforms:{clock:{value:0},heightMap:{value:heightMap},level:{value:terrain.waterLevel}},vertexShader:'varying vec2 vUv; varying float wave; uniform float clock; void main(){vUv=uv;vec3 p=position;wave=sin(p.x*.6+clock*1.4)*.025+cos(p.y*.4+clock)*.03;p.z+=wave;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}',fragmentShader:'varying vec2 vUv; varying float wave;uniform sampler2D heightMap;uniform float level;void main(){vec4 h=texture2D(heightMap,vUv);float ground=(h.r*255.*256.+h.g*255.)/65535.*150.-50.;if(ground>level)discard;vec3 c=mix(vec3(.36,.58,.65),vec3(.65,.79,.82),.5+wave*5.);gl_FragColor=vec4(c,.83);}' });
+  const water=new THREE.Mesh(new THREE.PlaneGeometry(terrain.size,terrain.size,64,64),material);water.rotation.x=-Math.PI/2;water.position.y=terrain.waterLevel;water.userData.water=true;return water;
+}
+export function createWeather(){const random=seeded(83),count=1200,origin=new Float32Array(count*3),positions=new Float32Array(count*3);for(let i=0;i<count;i++){origin[i*3]=(random()-.5)*120;origin[i*3+1]=random()*40;origin[i*3+2]=(random()-.5)*120;}const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(positions,3));const material=new THREE.PointsMaterial({color:'#dceaf2',size:.1,transparent:true,opacity:.7,depthWrite:false});const points=new THREE.Points(geometry,material);points.frustumCulled=false;points.userData.origin=origin;return points;}
+export function updateWeather(points,env,time,target){const active=['rain','snow'].includes(env.weather);points.visible=active;if(!active)return;const snow=env.weather==='snow',a=points.geometry.attributes.position,origin=points.userData.origin,wind=env.wind??1;points.material.size=snow?.12:.045;points.material.opacity=snow?.8:.5;
+  for(let i=0;i<a.count;i++){const offset=i*3,fall=snow?time*1.2:time*14,phase=origin[offset+1]-fall;a.setXYZ(i,target.x+origin[offset]+Math.sin(time*.6+i)*wind*(snow?1:.15),((phase%40)+40)%40,target.z+origin[offset+2]+wind*time%5);}a.needsUpdate=true;
+}

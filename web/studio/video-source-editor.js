@@ -56,16 +56,20 @@ export function bindVideoSourceEditor({root,getSource,isAdvanced,isCloud,isActiv
     syncDuration();
   }
   function showResult() {showingSource=false;video.pause();paint();}
+  function showSource() {
+    showingSource=true;root.querySelector('.preview-media').pause();
+    if(source&&seconds&&!source.clipRange)saveRange(timeline.getRange());paint();
+  }
   tabs.onclick=event=>{
     const button=event.target.closest('[data-video-preview]');if(!button)return;
     if(button.dataset.videoPreview==='result'){showResult();onResult();return;}
-    showingSource=true;root.querySelector('.preview-media').pause();
-    if(source&&seconds&&!source.clipRange)saveRange(timeline.getRange());paint();
+    showSource();
   };
   video.addEventListener('loadedmetadata',()=>{
     if(video.getAttribute('src')!==url||!Number.isFinite(video.duration)||video.duration<=0)return;
     seconds=video.duration;configure();
     if(!source.clipRange)source.clipRange={start:0,end:Math.min(seconds,15)};
+    if(source.whiteboxId&&source.clipRange.end>seconds)source.clipRange.end=seconds;
     if(!isAdvanced()){
       durationBefore??=durationInput.value;
       durationInput.value=String(Number((source.clipRange.end-source.clipRange.start).toFixed(2)));
@@ -102,7 +106,7 @@ export function bindVideoSourceEditor({root,getSource,isAdvanced,isCloud,isActiv
   },true);
   durationInput.addEventListener('change',()=>{if(durationError)onError(durationError);});
   durationInput.addEventListener('blur',()=>syncDuration());
-  return {sync,showResult,syncDuration,get active(){return showingSource&&!isAdvanced();},
+  return {sync,showResult,showSource,syncDuration,get active(){return showingSource&&!isAdvanced();},
     snapshot(){return !isAdvanced()&&source?.clipRange?{id:source.id,...source.clipRange}:null;},
     validate(){
       if(isAdvanced()||!source)return;
@@ -118,11 +122,27 @@ export function bindVideoSourceEditor({root,getSource,isAdvanced,isCloud,isActiv
 
 // 先裁切冻结快照，再交给助手抽帧、云端载荷或本地上传，避免使用区间外画面。
 export async function prepareVideoSourceDraft(draft,{invoke,context,browser=Boolean(window.MinimaxBrowser)}) {
-  const range=draft.sourceClip;if(!range)return draft;
-  const item=draft.references.find(item=>item.id===range.id&&item.video),length=range.end-range.start;
-  if(!item||![range.start,range.end,length].every(Number.isFinite)||range.start<0||length<2-.001||length>15.001||Math.abs(Number(draft.duration)-length)>.001)
-    throw new Error('源视频选区与生成时长不一致，请重新选择 I/O 区间');
-  if(draft.engine!=='local'&&(!Number.isInteger(length)||length<4))throw new Error('云端生成需要选择 4–15 秒整数区间');
+  const primary=draft.sourceClip;
+  if(!primary&&draft.mode!=='references')return draft;
+  const ranges=new Map();
+  if(primary)ranges.set(primary.id,primary);
+  for(const item of draft.references){
+    if(item.video&&item.whiteboxId&&item.clipRange&&!ranges.has(item.id))ranges.set(item.id,item.clipRange);
+  }
+  if(!ranges.size)return draft;
+  const references=[...draft.references];
+  for(const [id,range] of ranges){
+    const index=references.findIndex(item=>item.id===id&&item.video),item=references[index],length=range.end-range.start;
+    if(!item||![range.start,range.end,length].every(Number.isFinite)||range.start<0||length<2-.001||length>15.001||
+       (primary?.id===id&&Math.abs(Number(draft.duration)-length)>.001))
+      throw new Error('源视频选区与生成时长不一致，请重新选择 I/O 区间');
+    if(draft.engine!=='local'&&(!Number.isInteger(length)||length<4))throw new Error('云端生成需要选择 4–15 秒整数区间');
+    references[index]={...item,file:await cropReference(item,range,draft,{invoke,context,browser}),clipRange:undefined};
+  }
+  return {...draft,references};
+}
+
+async function cropReference(item,range,draft,{invoke,context,browser}){
   context.check();await context.stage?.('prompt','正在裁切源视频选区');
   let file;
   if(!browser){
@@ -139,5 +159,5 @@ export async function prepareVideoSourceDraft(draft,{invoke,context,browser=Bool
     file=new File([await response.blob()],`${item.file.name.replace(/\.[^.]+$/,'')}-clip.mp4`,{type:'video/mp4'});
   }
   context.check();
-  return {...draft,references:draft.references.map(entry=>entry===item?{...entry,file,clipRange:undefined}:entry)};
+  return file;
 }

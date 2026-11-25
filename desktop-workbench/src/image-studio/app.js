@@ -795,6 +795,19 @@ window.addEventListener('message',event=>{
   }
 });
 window.addEventListener('message', async event=>{
+  if(event.source!==parent||event.origin!==location.origin||event.data?.type!=='image-studio-ai-set')return;
+  const items=event.data.items;
+  if(!Array.isArray(items)||!items.length||items.some(item=>item.blob?.type!=='image/png'))return;
+  if(items.length+state.references.length>maxReferences()){
+    notice(`当前还能添加 ${maxReferences()-state.references.length} 张参考图，请移除部分素材或按机位导入`,true);return;
+  }
+  if(!$('prompt').value.trim()){
+    $('prompt').value=items.map(item=>item.prompt).filter(Boolean).join('\n');
+    $('prompt').dispatchEvent(new Event('input',{bubbles:true}));
+  }
+  await addFiles(items.map(item=>new File([item.blob],item.fileName,{type:'image/png'})));
+});
+window.addEventListener('message', async event=>{
   if(event.source!==parent || event.data?.type!=='image-studio-edit')return;
   parent.postMessage({type:'image-studio-edit-received'},'*');
   try {

@@ -29,7 +29,7 @@ REQUIRED.update({'scripts/shot-dependencies.json','scripts/shot_dependencies.py'
                  'web/shot-model-manifest.js','web/studio/shot-model-manifest.js','web/clone-center/vendor/ort/ort.wasm.min.mjs','web/clone-center/vendor/ort/ort-wasm-simd-threaded.mjs'})
 REQUIRED.update({'app/prompt_intent.py', 'app/prompt_rules/user-intent.json'})
 REQUIRED.update({'web/studio/status-refresh.js', 'web/studio/manifest.json',
-                 'deployment/repair-node.py', 'deployment/start-node.sh',
+                 'scripts/repair-node.py', 'deployment/start-node.sh',
                  'app/gpu_pool.py', 'app/linux_gpu_workers.py'})
 REQUIRED.add('app/camera_guide.py')
 REQUIRED.add('app/cluster_images.py')
@@ -99,7 +99,8 @@ def build(output: Path,release_version: str,notes: str,root: Path=ROOT):
         if path.is_symlink() or not path.is_file():continue
         files[name]=path.read_bytes()
     for path in (root/'deploy/compute-node/runtime').iterdir():
-        name='deployment/'+path.name
+        # 0.1.3 的更新器允许 scripts 下的应用脚本，但不识别新增的 deployment 文件名。
+        name='scripts/repair-node.py' if path.name == 'repair-node.py' else 'deployment/'+path.name
         if path.is_file() and managed_path(name):files[name]=path.read_bytes()
     # 完整自用节点保留图片与各加速档模型，不能复用视频公开版的精简清单。
     full_models=root/'deploy/compute-node/full-models.json'

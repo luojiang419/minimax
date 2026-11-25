@@ -11,7 +11,11 @@ if ! "$CTL" -c "$CONF" pid >/dev/null 2>&1; then
   /root/miniconda3/bin/supervisord -c "$CONF" >>"$ROOT/logs/supervisor-launch.log" 2>&1 8>&-
 fi
 # 修复进程独立持锁，保留既有 GPU/依赖适配流程。
-nohup /root/miniconda3/bin/python "$ROOT/deployment/repair-node.py" </dev/null >>"$ROOT/logs/repair.log" 2>&1 8>&- &
+REPAIR_SCRIPT="$ROOT/scripts/repair-node.py"
+if [ ! -f "$REPAIR_SCRIPT" ]; then
+  REPAIR_SCRIPT="$ROOT/deployment/repair-node.py"
+fi
+nohup /root/miniconda3/bin/python "$REPAIR_SCRIPT" </dev/null >>"$ROOT/logs/repair.log" 2>&1 8>&- &
 
 GATEWAY_CONF="$ROOT/deployment/gateway-supervisord.ini"
 if ! "$CTL" -c "$GATEWAY_CONF" pid >/dev/null 2>&1; then

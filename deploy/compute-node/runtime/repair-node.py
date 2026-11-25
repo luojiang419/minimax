@@ -12,6 +12,7 @@ def run(name,cmd):
  results[name]=p.returncode==0
  (runtime/'repair-status.json').write_text(json.dumps({'updated':time.time(),'checks':results},indent=2))
  return p.returncode==0
+sys.path.insert(0,str(ROOT/'deployment'))
 from gpu_runtime import ensure_runtime,ensure_llama
 env=dict(os.environ,**json.loads((ROOT/'deployment/node-env.json').read_text()))
 sys.path.insert(0,str(ROOT))

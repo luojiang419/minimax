@@ -26,6 +26,7 @@ export function bindWorkflowCenter(root,invoke){
   function announce(){window.dispatchEvent(new Event('workflow-center-changed'));for(const f of document.querySelectorAll('iframe'))f.contentWindow?.postMessage({type:'workflow-center-changed'},'*');}
   async function mutate(request){const result=await command(request);setState(result.state||result);render();announce();return result;}
   function toolbar(pane){const n=el('div',null,'wc-toolbar');pane.replaceChildren(n);pane.append(status);return n;}
+  function toolbarGroup(kind,...controls){const group=el('div',null,`wc-toolbar-${kind}`);group.append(...controls);return group;}
   function table(pane,headers){const wrap=el('div',null,'wc-table-wrap');const t=el('table');t.setAttribute('role','table');const head=el('thead');head.setAttribute('role','rowgroup');const row=el('tr');row.setAttribute('role','row');headers.forEach(s=>{const cell=el('th',s);cell.setAttribute('role','columnheader');cell.scope='col';row.append(cell);});head.append(row);const body=el('tbody');body.setAttribute('role','rowgroup');t.append(head,body);wrap.append(t);pane.append(wrap);return body;}
   function appendRow(body,row,...cells){
     row.setAttribute('role','row');
@@ -45,9 +46,12 @@ export function bindWorkflowCenter(root,invoke){
     const s=select(`默认${kind}工作流`,options,state.defaults[kind]);s.onchange=()=>run(()=>mutate({action:'default',kind,id:s.value}));return label(`默认${kind}`,s);
   }
   function renderWorkflows(){
-    const pane=panes.workflows, bar=toolbar(pane);bar.append(defaultSelect('图片'),defaultSelect('视频'));
-    bar.append(btn('创建工作流',()=>{draft=structuredClone(state.workflows.find(w=>w.id==='qwen-default'));changePage('model-composer');renderComposer();}));
-    const search=input('搜索工作流',workflowFilter,'search');search.placeholder='搜索工作流';search.oninput=()=>{workflowFilter=search.value;renderWorkflowRows(body);};bar.append(search,btn('刷新',()=>run(()=>load(active,true))));
+    const pane=panes.workflows, bar=toolbar(pane);
+    const search=input('搜索工作流',workflowFilter,'search');search.placeholder='搜索工作流';search.oninput=()=>{workflowFilter=search.value;renderWorkflowRows(body);};
+    const create=btn('创建工作流',()=>{draft=structuredClone(state.workflows.find(w=>w.id==='qwen-default'));changePage('model-composer');renderComposer();});
+    create.className='primary';
+    bar.append(toolbarGroup('fields',defaultSelect('图片'),defaultSelect('视频')),
+      toolbarGroup('actions',search,create,btn('刷新',()=>run(()=>load(active,true)))));
     const body=table(pane,['工作流 / 架构','资源状态','采样','操作']);renderWorkflowRows(body);
   }
   function renderWorkflowRows(body){
@@ -79,33 +83,37 @@ export function bindWorkflowCenter(root,invoke){
       if(!paneValid(pane))return;
       const result=await mutate({action:'update',workflow:{...draft,name:name.value}});draft=structuredClone(result.workflow);status.textContent='工作流修改已保存，后续生成使用新设置';renderComposer();
     }));save.disabled=!state.workflows.some(w=>w.id===draft.id);
-    bar.append(label('基础工作流',base),label('架构',family),name,save,btn('保存为新工作流',()=>run(async()=>{
+    save.className='primary';
+    const saveNew=btn('保存为新工作流',()=>run(async()=>{
       if(!paneValid(pane))return;
       const result=await mutate({action:'save',workflow:{...draft,name:name.value}});draft=structuredClone(result.workflow);status.textContent='工作流已保存，可在默认下拉和对应创作页选择';renderComposer();
-    })));
-    const grid=el('div',null,'wc-composer');pane.append(grid);const component=el('section',null,'wc-components');grid.append(component);
+    }));
+    bar.append(toolbarGroup('fields',label('基础工作流',base),label('架构',family),label('名称',name)),toolbarGroup('actions',save,saveNew));
+    const grid=el('div',null,'wc-composer');pane.append(grid);
+    const component=el('section',null,'wc-components wc-model-components');component.append(el('strong','模型组件'));grid.append(component);
     for(const [key,title,categories] of fields){
       if(key==='audio'&&draft.family!=='H3'||key==='style'&&(draft.family!=='Krea2'||draft.recipe)||key==='base'&&draft.recipe!=='zib-zit')continue;
       const row=el('div',null,'wc-component');const s=select(title,choices(key==='base'?'ZImageBase':draft.family,categories,draft[key]),draft[key]||'');s.onchange=()=>{draft[key]=s.value;renderComposer();};
       row.append(label(title,s),el('small',resource(draft[key])?.path||'可拖入此组件对应的模型文件或完整路径'),btn('选择文件',()=>run(()=>pickModel(key))));
       drop(row,key);component.append(row);
     }
-    const loras=el('section',null,'wc-components');loras.append(el('strong','LoRA 组合'));grid.append(loras);
+    const loras=el('section',null,'wc-components');loras.append(el('strong','LoRA 与采样'));grid.append(loras);
     for(const [index,item] of draft.loras.entries()){
       const row=el('div',null,'wc-lora');const enabled=input('启用 LoRA','', 'checkbox');enabled.checked=item.enabled!==false;enabled.onchange=()=>item.enabled=enabled.checked;
       const s=select(`LoRA ${index+1}`,choices(draft.family,['LoRA'],item.id),item.id);s.onchange=()=>{item.id=s.value;};const strength=input(`LoRA ${index+1} 强度`,item.strength,'number');strength.min=-2;strength.max=2;strength.step=.05;strength.oninput=()=>item.strength=Number(strength.value);
       row.append(enabled,s,strength,btn('移除',()=>{draft.loras.splice(index,1);renderComposer();}));drop(row,'lora',index);loras.append(row);
     }
     const add=btn('＋ 添加 LoRA / 拖入文件',()=>{draft.loras.push({id:'',strength:1,enabled:true});renderComposer();});drop(add,'lora');loras.append(add);
-    if(draft.family==='H3'){const route=select('H3 路线',[['FL2VA','FL2VA 首尾帧 / 视频参考'],['REF2VA','REF2VA 参考素材']],draft.route||'FL2VA');route.onchange=()=>draft.route=route.value;loras.append(label('生成路线',route));}
-    const steps=input('工作流采样步数',draft.steps,'number');steps.required=true;steps.disabled=draft.family==='MiniMaxImage';steps.min=draft.family==='H3'||draft.recipe?4:1;steps.max=80;steps.oninput=()=>draft.steps=Number(steps.value);loras.append(label(draft.recipe?'主采样步数':'采样步数',steps));
-    const cfg=input('工作流 CFG',draft.cfg,'number');cfg.min=0;cfg.max=30;cfg.step=.1;cfg.disabled=['H3','MiniMaxImage'].includes(draft.family);cfg.oninput=()=>draft.cfg=Number(cfg.value);loras.append(label(draft.family==='H3'?'CFG（H3 使用基础引导器）':draft.recipe?'首阶段 CFG':'CFG',cfg));
+    const sampling=el('div',null,'wc-sampling');loras.append(sampling);
+    if(draft.family==='H3'){const route=select('H3 路线',[['FL2VA','FL2VA 首尾帧 / 视频参考'],['REF2VA','REF2VA 参考素材']],draft.route||'FL2VA');route.onchange=()=>draft.route=route.value;sampling.append(label('生成路线',route));}
+    const steps=input('工作流采样步数',draft.steps,'number');steps.required=true;steps.disabled=draft.family==='MiniMaxImage';steps.min=draft.family==='H3'||draft.recipe?4:1;steps.max=80;steps.oninput=()=>draft.steps=Number(steps.value);sampling.append(label(draft.recipe?'主采样步数':'采样步数',steps));
+    const cfg=input('工作流 CFG',draft.cfg,'number');cfg.min=0;cfg.max=30;cfg.step=.1;cfg.disabled=['H3','MiniMaxImage'].includes(draft.family);cfg.oninput=()=>draft.cfg=Number(cfg.value);sampling.append(label(draft.family==='H3'?'CFG（H3 使用基础引导器）':draft.recipe?'首阶段 CFG':'CFG',cfg));
     renderAdvanced(pane);
     const skills=state.resources.filter(r=>r.category==='提示词资源'&&r.family===draft.family&&r.bundled);
     if(draft.family==='MOSS'&&!draft.prompt_skill)draft.prompt_skill='skill-moss';
     const technique=select('配套提示词技巧',[...(draft.family==='MOSS'?[]:[['','工作台默认规范']]),...skills.map(r=>[r.id,r.name])],draft.prompt_skill||'');
     technique.onchange=()=>draft.prompt_skill=technique.value;
-    pane.append(label('提示词技巧',technique));
+    const techniqueField=label('提示词技巧',technique);techniqueField.className='wc-technique';pane.append(techniqueField);
     const related=(draft.companion_resources||[]).map(id=>resource(id)).filter(Boolean);
     if(related.length){const group=el('div',null,'wc-note');group.append(el('strong','配套资源'));for(const r of related){const line=el('p',r.name);if(['工作流文件','提示词资源'].includes(r.category))line.append(btn('查看原始资源',()=>run(async()=>{const data=await command({action:'resource_content',id:r.id});const {body,footer,d}=dialog(r.name);const text=el('textarea');text.readOnly=true;text.value=data.text;text.style.cssText='width:100%;min-height:50vh';body.append(el('small',`版本 ${r.version||''} · SHA-256 ${data.sha256}`),text);footer.append(btn('保存原文件',()=>{const url=URL.createObjectURL(new Blob([data.text],{type:'application/json;charset=utf-8'}));const a=el('a');a.href=url;a.download=data.source_name||data.filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}),btn('关闭',()=>d.close()));})));group.append(line);}pane.append(group);}
     const check=el('p',null,'wc-note');if(draft.recipe)pane.append(el('p','二次采样留空时按主步数比例执行，分块放大留空时使用模板值；高级设置可分别覆盖。','wc-note'));const ids=[...fields.map(([k])=>draft[k]).filter(Boolean),...draft.loras.filter(l=>l.enabled!==false).map(l=>l.id)];check.textContent=(draft.supported===false?'当前编辑器保存基础生成组件组合；原预设中的多阶段修复、放大和补帧需要另行适配。':'')+(ids.some(id=>!resource(id)?.ready)?'缺失文件仍可保存为草稿，补齐资源后才能应用。':'所有已选资源可用；保存后可设为默认或在创作页选择。');pane.append(check);
@@ -144,10 +152,11 @@ export function bindWorkflowCenter(root,invoke){
     node.addEventListener('drop',event=>{event.preventDefault();event.stopPropagation();node.classList.remove('wc-dragging');const payload=externalDropPayload(event.dataTransfer);payload.catch(()=>{});run(async()=>{const value=await payload;let path=value.paths[0];if(!path&&value.files.length){const found=await command({action:'resolve_drop',files:value.files});path=found.paths[0];}if(!path){status.textContent='浏览器隐藏了原文件路径，请定位此模型的原文件';path=await browse('',true);}if(path)await importModel(path,key,index);});});
   }
   function renderDownloads(){
-    const pane=panes['model-downloads'],bar=toolbar(pane);bar.append(el('span',`默认位置：${state.settings.directory||state.model_root+'（按类别）'}`,'wc-path'),btn('下载设置',()=>run(settingsDialog)));
+    const pane=panes['model-downloads'],bar=toolbar(pane);bar.append(el('span',`默认位置：${state.settings.directory||state.model_root+'（按类别）'}`,'wc-path'));
     const search=input('搜索模型',filter,'search');search.placeholder='搜索模型 / 版本 / 文件名';search.oninput=()=>{filter=search.value;renderDownloadRows(body);};
     const categories=[...new Set(state.resources.map(r=>r.category))];const type=select('模型类别',[['','全部类别'],...categories.map(c=>[c,c])],category);type.onchange=()=>{category=type.value;renderDownloadRows(body);};
-    bar.append(search,type,downloadButton('batch','下载所选',()=>[...selected]),btn('刷新',()=>run(()=>load(active,true))));
+    bar.append(toolbarGroup('fields',search,type),toolbarGroup('actions',btn('下载设置',()=>run(settingsDialog)),
+      downloadButton('batch','下载所选',()=>[...selected]),btn('刷新',()=>run(()=>load(active,true)))));
     const body=table(pane,['选择','模型 / 版本','类别 / 架构','来源 / 路由','容量','状态 / 进度 / 速度','位置','操作']);renderDownloadRows(body);
   }
   function renderDownloadRows(body){

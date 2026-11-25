@@ -542,8 +542,8 @@ class ImageStudio:
             external_settings['moss_output_size'] = {'width': width, 'height': height}
         optimize = request.extra_body.get('optimize_prompt',request.optimize_prompt)
         if not isinstance(optimize,bool):raise HTTPException(422,'optimize_prompt必须为布尔值')
-        if family in {'zimage', 'minimax-image'}:
-            optimize = False  # 不套用 Qwen 图片编辑或 Krea 风格提示词规则。
+        if family == 'zimage' or family == 'minimax-image' and local_edit:
+            optimize = False
         steps = workflow['steps'] if workflow and request.steps is None else (8 if family == 'krea2' and request.steps is None else steps_for_quality(request.quality, request.steps))
         if family == 'minimax-image':
             steps = 6
@@ -691,7 +691,9 @@ class ImageStudio:
             job["prompt"] = job["prompt"].strip()
             if job.get('optimize_prompt'):
                 profile_name = external_settings.get('prompt_profile', {}).get('name')
-                job.update(message=f'AI助手正在按 {profile_name} 优化需求' if profile_name else 'AI助手正在优化图片需求' if family == 'krea2' else 'AI助手正在按Qwen-Image 2.1官方规范优化需求')
+                job.update(message=f'AI助手正在按 {profile_name} 优化需求' if profile_name else
+                           'AI助手正在按 MiniMax Image 官方模板优化需求' if family == 'minimax-image' else
+                           'AI助手正在优化图片需求' if family == 'krea2' else 'AI助手正在按Qwen-Image 2.1官方规范优化需求')
                 self.save('jobs',job)
                 width,height=parse_size(job['size'])
                 if family == 'moss' and external_settings.get('recipe') == 'moss-hd':
@@ -701,7 +703,7 @@ class ImageStudio:
                                                 transparent=job.get('transparent',False),mask=mask,
                                                 **({'workflow_id': external_settings['workflow_id']} if external_settings.get('prompt_profile') else {}),
                                                 **({'workflow_profile': external_settings['prompt_profile']} if external_settings.get('prompt_profile') else {}),
-                                                **({'model_family': family} if family in {'krea2', 'moss'} else {}))
+                                                **({'model_family': family} if family in {'krea2', 'moss', 'minimax-image'} else {}))
                 job.update(optimized_prompt=optimized['prompt'] if optimized['optimizer']['source']=='assistant' else None,
                            prompt_optimizer=optimized['optimizer'],
                            prompt_reference_map=optimized['reference_map'])

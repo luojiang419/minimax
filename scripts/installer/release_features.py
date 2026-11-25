@@ -10,6 +10,18 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'assistant-model-variants-and-vram': {
+        'app/local_assistant_variants.py': ('FAMILIES = {', 'VARIANTS = (', 'PROJECTORS = ('),
+        'app/local_assistant_models.py': ('def _mirror_matches(', 'def _is_modelscope(', 'probe_modelscope'),
+        'app/assistant_gpu_runtime.py': ('def model_vram(', 'memory.total'),
+        'app/local_assistant.py': ("'vram_fit'", "'estimated_bytes'"),
+        'desktop-workbench/src/local-assistant-downloads.js': ('function versionPicker(', 'showPopover(', 'window.confirm('),
+        'web/studio/local-assistant-downloads.js': ('function versionPicker(', 'showPopover(', 'window.confirm('),
+    },
+    'minimax-image-official-prompt-templates': {
+        'app/minimax_image_prompt.py': ('def messages(', 'def reference_ratios(', 'task_prompt.txt', '35603d4b63949afa12cb098227fffefedf081afa'),
+        'app/workflow_resources/minimax-image-pe/prompt/manifest.json': ('prompt/t2i/task_prompt.txt', 'prompt/edit/task_prompt.txt'),
+    },
     'original-image-clipboard': {
         'desktop-workbench/src/image-studio/index.html': ('id="copyImage"',),
         'desktop-workbench/src/image-studio/app.js': ('fetchOriginalImage(image.url)', 'navigator.clipboard.write([new ClipboardItem('),

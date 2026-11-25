@@ -1,0 +1,124 @@
+@import "./theme.css";
+:root[data-theme]{--surface:var(--studio-panel-soft);--panel:var(--studio-panel);--line:var(--studio-border);--muted:var(--studio-muted);--accent:var(--studio-accent);--ink:var(--studio-text);--input:var(--studio-control);--motion-accent:var(--studio-text);--dock-width:68px;--library-width:220px;--inspector-width:292px;color:var(--ink);background:var(--studio-bg)}
+html:root[data-theme] body{color:var(--ink);background:var(--studio-bg)}
+html:root[data-theme] header,html:root[data-theme] footer{background:var(--panel);border-color:var(--line);color:var(--ink)}
+html:root[data-theme] main{grid-template-columns:var(--dock-width) var(--library-width) minmax(160px,1fr) var(--inspector-width);gap:10px;padding:10px;background:var(--studio-bg)}
+html:root[data-theme] .library,html:root[data-theme] .inspector{border:1px solid var(--line);border-radius:16px;background:var(--panel);box-shadow:0 4px 14px var(--studio-shadow-color)}
+html:root[data-theme] .dock{background:transparent;border:0;padding:12px 3px;color:var(--muted)}
+html:root[data-theme] .dock>button{color:var(--muted);border-radius:13px}
+html:root[data-theme] .dock>button:hover,html:root[data-theme] .dock>button[aria-pressed=true]{color:var(--ink);background:var(--studio-accent-soft);box-shadow:0 2px 6px var(--studio-shadow-color)}
+html:root[data-theme] button,html:root[data-theme] input,html:root[data-theme] select,html:root[data-theme] textarea{border-color:var(--line);border-radius:10px;background:var(--input);color:var(--ink)}
+html:root[data-theme] button{box-shadow:0 1px 3px var(--studio-shadow-color),inset 0 1px 0 color-mix(in srgb,var(--studio-panel-raised) 70%,transparent);transition:border-color .15s,box-shadow .15s}
+html:root[data-theme] button:hover{background:var(--studio-control-hover);border-color:var(--studio-border-strong)}
+html:root[data-theme] button.active,html:root[data-theme] button[aria-pressed=true]{color:var(--ink);background:var(--studio-accent-soft);border-color:var(--studio-border-strong)}
+html:root[data-theme] button.primary{background:var(--studio-accent);color:var(--studio-accent-contrast);border-color:transparent;box-shadow:0 4px 10px var(--studio-shadow-color)}
+html:root[data-theme] button.primary:hover{background:color-mix(in srgb,var(--studio-accent) 86%,var(--studio-text));box-shadow:0 5px 14px var(--studio-shadow-color)}
+html:root[data-theme] input:focus,html:root[data-theme] textarea:focus,html:root[data-theme] select:focus,html:root[data-theme] button:focus-visible{border-color:var(--studio-border-strong);outline:2px solid color-mix(in srgb,var(--studio-text) 22%,transparent);outline-offset:1px}
+html:root[data-theme] input[type=range],html:root[data-theme] input[type=checkbox]{accent-color:var(--studio-text)}
+html:root[data-theme] button.subtle,html:root[data-theme] .ai-title button,html:root[data-theme] .dock button,html:root[data-theme] .object-list button,html:root[data-theme] #project-name{box-shadow:none}
+html:root[data-theme] .danger,html:root[data-theme] #status[data-error=true]{color:var(--studio-danger)}
+html:root[data-theme] .brand,html:root[data-theme] .brand b,html:root[data-theme] .empty h3,html:root[data-theme] .object-type{color:var(--ink)}
+html:root[data-theme] .stage{border:1px solid var(--line);border-radius:18px;background:var(--surface);overflow:hidden;box-shadow:inset 0 0 0 1px var(--line)}
+html:root[data-theme] .pill{border:1px solid var(--studio-border-strong);border-radius:12px;color:var(--ink);background:color-mix(in srgb,var(--studio-panel-raised) 94%,transparent);box-shadow:0 3px 10px var(--studio-shadow-color)}
+html:root[data-theme] .pill input{color:inherit;background:transparent;border:0;box-shadow:none;outline-offset:2px}
+html:root[data-theme] .hint{color:var(--studio-text-soft);background:color-mix(in srgb,var(--studio-panel-raised) 92%,transparent);border:1px solid var(--line);border-radius:9px;box-shadow:0 2px 8px var(--studio-shadow-color)}
+html:root[data-theme] .ai-bar{color:var(--ink);background:color-mix(in srgb,var(--studio-panel-raised) 96%,transparent);border-color:var(--studio-border-strong);border-radius:18px;box-shadow:var(--studio-shadow-raised)}
+html:root[data-theme] .ai-title>b,html:root[data-theme] .ai-input textarea{color:var(--ink)}
+html:root[data-theme] .ai-title>span,html:root[data-theme] .ai-title button,html:root[data-theme] #status,html:root[data-theme] #references{color:var(--muted)}
+html:root[data-theme] .ai-input textarea{background:var(--input);border:1px solid color-mix(in srgb,var(--studio-text) 55%,var(--panel));border-radius:10px;padding:10px 12px;box-shadow:none}
+html:root[data-theme] .ai-input textarea:focus{border-color:var(--studio-text);outline:2px solid color-mix(in srgb,var(--studio-text) 22%,transparent);outline-offset:1px}
+#ai-assistant-panel #draft-actions{flex-wrap:wrap;border-color:var(--line)}
+#ai-assistant-panel #draft-actions span{flex-basis:100%;color:var(--muted);line-height:1.6}
+#ai-assistant-panel #draft-actions button{margin-left:0;padding:7px 10px;font-size:11px;border:1px solid var(--studio-border-strong)}
+.assistant-progress{margin-top:8px;color:var(--muted);line-height:1.7}
+.assistant-progress>summary{cursor:pointer;font-size:10px}
+.assistant-progress .assistant-live-status{color:var(--ink);font-size:11px}
+.assistant-progress ol{margin:8px 0 0;padding-left:18px;max-height:180px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.assistant-progress li{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.assistant-message:has(.assistant-live-status:not([hidden])){border-color:var(--studio-border-strong)}
+.assistant-live-status::before{content:'';display:inline-block;width:6px;height:6px;margin-right:6px;border-radius:50%;background:currentColor;animation:assistant-pulse 1.4s ease-in-out infinite}
+@keyframes assistant-pulse{50%{opacity:.3}}
+@media(prefers-reduced-motion:reduce){.assistant-live-status::before{animation:none}}
+html:root[data-theme] .ai-input textarea::placeholder{color:var(--muted)}
+html:root[data-theme] #status,html:root[data-theme] #draft-actions{border-color:var(--line)}
+html:root[data-theme] .camera-key-card,html:root[data-theme] .inspector-tip,html:root[data-theme] .catalog button,html:root[data-theme] .asset-library-grid article{background:var(--studio-panel-raised);border:1px solid var(--line);border-radius:14px;box-shadow:0 3px 10px var(--studio-shadow-color)}
+html:root[data-theme] .catalog button:hover{background:var(--studio-control-hover);box-shadow:0 6px 18px var(--studio-shadow-color)}
+html:root[data-theme] .camera-key-rows li{background:var(--surface);border-radius:10px;box-shadow:inset 0 1px 0 var(--line)}
+html:root[data-theme] .camera-key-rows li.active{border-color:var(--studio-border-strong);background:var(--studio-accent-soft)}
+html:root[data-theme] .camera-map svg{color:var(--studio-text-soft)}
+html:root[data-theme] .camera-map circle{fill:var(--studio-panel-raised)}
+html:root[data-theme] .camera-key-card .wide.primary{border-radius:12px}
+html:root[data-theme] #camera-track{background:var(--studio-bg);border-top:1px solid var(--line);box-shadow:0 -2px 8px var(--studio-shadow-color)}
+html:root[data-theme] .motion-timeline{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 2px 7px var(--studio-shadow-color)}
+html:root[data-theme] .motion-toolbar{padding:0 8px}
+html:root[data-theme] .motion-lane{background:repeating-linear-gradient(90deg,transparent 0,transparent 39px,var(--studio-border) 39px,var(--studio-border) 40px)}
+html:root[data-theme] .motion-clip{border-color:var(--studio-border-strong);background:var(--surface);color:var(--ink);border-radius:7px}
+html:root[data-theme] .motion-clip.active{border-color:var(--studio-text-soft);background:var(--studio-accent-soft)}
+html:root[data-theme] .motion-key{color:var(--studio-text);background:transparent;border:0;box-shadow:none;border-radius:0}
+html:root[data-theme] .motion-playhead{background:var(--studio-text)}
+html:root[data-theme] .motion-playhead i{border-top-color:var(--studio-text)}
+html:root[data-theme] .motion-event,html:root[data-theme] .motion-actor-bar{color:var(--ink);background:var(--surface);border-color:var(--studio-border-strong);border-radius:7px}
+html:root[data-theme] .motion-label{background:var(--panel);border-radius:0;box-shadow:none}
+html:root[data-theme] .construction-drag-label{color:var(--ink);background:var(--studio-panel-raised);border-color:var(--studio-border-strong);border-radius:12px;box-shadow:var(--studio-shadow)}
+html:root[data-theme] dialog{background:var(--studio-panel-raised);color:var(--ink);border-color:var(--line);border-radius:20px;box-shadow:var(--studio-shadow-raised)}
+html:root[data-theme] .template-art{background:linear-gradient(145deg,var(--studio-panel-raised),var(--studio-panel-soft));color:var(--studio-text-soft)}
+html:root[data-theme] .asset-library-grid button,html:root[data-theme] .asset-library-grid small{color:var(--ink)}
+html:root[data-theme] .asset-library-grid small{color:var(--muted)}
+html[data-timeline-collapsed=true]{--timeline-height:38px!important}
+html[data-timeline-collapsed=true] .motion-timeline{display:none}
+html[data-inspector-collapsed=true]{--inspector-width:0px!important}
+html[data-inspector-collapsed=true] .inspector,html[data-inspector-collapsed=true] .inspector:has(#camera-key-panel){display:none!important}
+html:root[data-theme] .panel-title{padding:0 13px}
+html:root[data-theme] .panel-title .panel-collapse{padding:5px 8px;font-size:12px;box-shadow:none}
+html:root[data-theme] header .layout-toggle{padding:7px 9px;font-size:10px;white-space:nowrap}
+@media(max-width:1299px){:root{--dock-width:64px;--library-width:200px;--inspector-width:280px}}
+@media(max-width:1200px){:root{--dock-width:60px;--library-width:180px;--inspector-width:270px}header #saved{display:none}header{gap:5px;padding:0 10px}header #project-name{width:120px}header .brand{margin-right:4px}header>button{font-size:10px;padding:7px}}
+@media(max-width:900px){:root{--dock-width:54px;--library-width:160px;--inspector-width:0px}html:root[data-theme] .inspector{position:absolute;right:12px;top:135px;width:245px;max-height:calc(100vh - 420px);z-index:5}html:root[data-theme] header .layout-toggle{font-size:9px;padding:6px}header .brand{font-size:13px}header #project-name{width:86px}header>button[data-action=export-project]{display:none}}
+
+html:root[data-theme] .ai-bar button.primary{background:var(--studio-accent);color:var(--studio-accent-contrast)}html:root[data-theme] .dock button>span,html:root[data-theme] .catalog button>span{color:inherit}
+
+html:root[data-theme] main{grid-template-rows:minmax(0,1fr);min-height:0}html:root[data-theme] main>.stage,html:root[data-theme] .library,html:root[data-theme] .inspector,html:root[data-theme] .dock{min-height:0;min-width:0}html:root[data-theme] .dock{overflow-y:auto;overflow-x:hidden;scrollbar-width:thin}
+html:root[data-theme] .motion-key.selected{background:var(--studio-accent);color:var(--studio-accent-contrast);border-radius:5px;outline:2px solid var(--studio-text);outline-offset:-1px;box-shadow:none}
+
+html:root[data-theme] .ai-title button[data-action=toggle-assistant]{margin-left:0;display:grid;place-items:center;width:24px;height:24px;padding:3px}
+html:root[data-theme] .assistant-launcher{position:absolute;right:20px;bottom:19px;width:48px;height:48px;display:grid;place-items:center;padding:0;border-radius:50%;font-size:24px;background:var(--studio-accent);color:var(--studio-accent-contrast);border-color:var(--studio-border-strong);box-shadow:var(--studio-shadow-raised);z-index:3;opacity:.3}
+html:root[data-theme] .assistant-launcher:hover{filter:brightness(1.08)}
+html:root[data-theme] .assistant-launcher:focus-visible{outline:2px solid var(--studio-text);outline-offset:3px}
+
+html:root[data-theme].camera-preview-immersive:not(.camera-view-locked) .stage>:not(#viewport):not(#subtitle):not(.camera-view-lock),html:root[data-theme].camera-preview-immersive.camera-view-locked .stage>:not(#viewport):not(#subtitle):not(.camera-view-lock):not(.stage-controls){display:none!important}
+html:root[data-theme].camera-preview-immersive #subtitle{bottom:5%;z-index:1}
+
+/* 宝石双色：固定矢量形状与双色填充，亮色主题使用更深的分类色。 */
+:root{--dock-environment:#e8c580;--dock-scene:#9cd2b9;--dock-actor:#e7aeaf;--dock-scenes:#b9abeb;--dock-shoot:#97c7ee;--dock-assets:#8acdcb;--dock-timeline:#c3b3ef;--dock-collaboration:#a9cdb6}
+:root[data-theme=light],:root[data-theme=pure-white]{--dock-environment:#93631c;--dock-scene:#327455;--dock-actor:#a34f67;--dock-scenes:#7553ae;--dock-shoot:#346fa3;--dock-assets:#247777;--dock-timeline:#7b57ad;--dock-collaboration:#4a7652}
+.dock>button[data-mode=environment]{--dock-icon-color:var(--dock-environment)}
+.dock>button[data-mode=scene]{--dock-icon-color:var(--dock-scene)}
+.dock>button[data-mode=actor]{--dock-icon-color:var(--dock-actor)}
+.dock>button[data-mode=scenes]{--dock-icon-color:var(--dock-scenes)}
+.dock>button[data-mode=shoot]{--dock-icon-color:var(--dock-shoot)}
+.dock>button[data-mode=assets]{--dock-icon-color:var(--dock-assets)}
+.dock>button[data-mode=timeline]{--dock-icon-color:var(--dock-timeline)}
+.dock>button[data-mode=collaboration]{--dock-icon-color:var(--dock-collaboration)}
+html:root[data-theme] .dock>button .dock-icon{display:grid;place-items:center;width:28px;height:28px;flex:none;color:var(--dock-icon-color);line-height:0}
+.dock-icon svg{display:block;width:28px;height:28px;pointer-events:none}
+html:root[data-theme] .dock>button:focus-visible{outline:2px solid var(--studio-accent);outline-offset:2px}
+
+/* 摄影机视角锁定：只显示镜头设计控件，仍使用原有关键帧与保存流程。 */
+html:root[data-theme] .camera-view-lock{position:absolute;top:18px;right:18px;z-index:9;display:grid;place-items:center;width:36px;height:36px;padding:7px;border-radius:11px;background:var(--studio-panel);color:var(--studio-text);border:1px solid var(--studio-border-strong);box-shadow:var(--studio-shadow-raised)}
+.camera-view-lock[hidden]{display:none!important}.camera-view-lock svg{display:block;width:22px;height:22px;pointer-events:none}
+html:root[data-theme] .camera-view-lock[aria-pressed=true]{color:var(--studio-accent);background:var(--studio-accent-soft);border-color:var(--studio-accent)}
+html:root[data-theme] .camera-view-lock:focus-visible{outline:2px solid var(--studio-text);outline-offset:3px}
+html:root[data-theme].camera-preview-immersive.camera-view-locked .stage>.stage-controls{display:block!important;right:72px}
+.camera-preview-immersive.camera-view-locked .stage-top>:not(#navigation-mode):not(.lens-label),.camera-preview-immersive.camera-view-locked .stage-controls .hint{display:none!important}
+
+/* 低频变换参数放在关键帧面板底部，初次进入默认折叠。 */
+html:root[data-theme] .camera-settings-section{margin-top:14px;border:1px solid var(--studio-border);border-radius:12px;background:var(--studio-control)}
+.camera-settings-section>summary{padding:12px;cursor:pointer;font-weight:600;line-height:1.5;list-style-position:inside}
+.camera-settings-section>summary::marker{color:var(--muted)}
+.camera-settings-section>summary:focus-visible{outline:2px solid var(--studio-accent);outline-offset:2px;border-radius:10px}
+.camera-settings-content{padding:0 12px 12px}.camera-settings-section .camera-transform{margin-top:0}
+
+/* 说明气泡挂在页面根部，不占表单高度，也不会被右侧滚动面板裁切。 */
+html:root[data-theme] .camera-setting-help{position:fixed;z-index:2147483001;width:max-content;max-width:min(290px,calc(100vw - 20px));padding:10px 12px;border:1px solid var(--studio-border-strong);border-radius:10px;background:var(--studio-panel);color:var(--studio-text);box-shadow:var(--studio-shadow-raised);font-size:12px;font-weight:400;line-height:1.65;white-space:normal;overflow-wrap:anywhere;pointer-events:none}
+.camera-setting-help[hidden]{display:none!important}
+.camera-settings-section .camera-map{margin:0;padding-top:8px;border-top:0}

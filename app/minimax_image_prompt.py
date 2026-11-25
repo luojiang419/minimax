@@ -40,6 +40,7 @@ def messages(context, thumbnails, reference_ratios, vision, repair):
         'Preserve explicitly specified subjects, counts and exact visible text. '
         'Do not introduce text, brands or watermarks unless requested. Return only the required JSON object.'
     )
+    system += f' The workbench canvas is {context["wh_ratio"]}. Keep the caption compatible with that shape.'
     if context['transparent']:
         system += ' The selected output is transparent. Describe the isolated subject with no scenery.'
     if repair:

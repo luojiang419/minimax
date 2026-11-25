@@ -41,6 +41,14 @@ ASSETS = {
         "description": "已实测图片、视频提示词优化与长上下文；主模型约 5.7 GB。", "license": "Apache-2.0",
         "dependencies": ["qwen35-9b-mmproj"],
     },
+    "qwen35-9b-heretic": {
+        "name": "Qwen3.5-9B Heretic v2 · Q4_K_M", "filename": "Qwen3.5-9B-heretic-v2-Q4_K_M.gguf",
+        "remote_filename": "assistant-models/qwen35-9b-heretic-v2/Qwen3.5-9B-heretic-v2-Q4_K_M.gguf",
+        "size": 5629108960, "sha256": "3fb4ff4ec36d18760234a02235b261b2cae89efd36e5f769b65b4c1d6aa1fc44",
+        "modelscope": ("jiangjiang419/minimaxh3", "master"),
+        "description": "TPN 量化的 Heretic v2 助手模型，支持中文提示词与参考图片理解。", "license": "Apache-2.0",
+        "dependencies": ["qwen35-9b-heretic-mmproj"],
+    },
     "qwen35-9b-q8": {
         "name": "Qwen3.5 9B · Q8_0", "filename": "Qwen3.5-9B-Q8_0.gguf", "size": 9527501216,
         "sha256": "096a84703a334662086e4b46b6a4dd896bad10a46f67cd84a53cfe1420b24717",
@@ -75,6 +83,14 @@ ASSETS = {
         "sha256": "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f",
         "modelscope": ("unsloth/Qwen3.5-9B-GGUF", "ae90f0d1c1be2b9250b0ef68265615f6fe3c777b"),
         "description": "与 Qwen3.5 9B 配套，用于理解参考图片和视频抽帧。", "license": "Apache-2.0", "kind": "projector",
+    },
+    "qwen35-9b-heretic-mmproj": {
+        "name": "Qwen3.5-9B Heretic v2 视觉组件", "filename": "mmproj-Qwen3.5-9B-heretic-v2-F16.gguf",
+        "remote_filename": "assistant-models/qwen35-9b-heretic-v2/mmproj-Qwen3.5-9B-heretic-v2-F16.gguf",
+        "size": 918165440, "sha256": "43dad9495c42318f05f474fc704193d552eb462607de1d6e91359191aa4be739",
+        "modelscope": ("jiangjiang419/minimaxh3", "master"),
+        "description": "Heretic v2 配套 F16 视觉投影器，用于理解参考图片和视频抽帧。", "license": "Apache-2.0",
+        "kind": "projector",
     },
     "qwen3vl-4b-mmproj": {
         "name": "Qwen3-VL 4B 视觉组件", "filename": "mmproj-Qwen3-VL-4B-Instruct-F16.gguf",
@@ -403,10 +419,14 @@ def get_model(model_id):
 
 def _vision_identity(info, path):
     """匹配同一模型的语言权重与视觉投影器，量化方式可以不同。"""
-    values = [info.get("general.name", ""), info.get("general.base_model.0.name", ""), path.stem]
+    values = [info.get("general.name", ""), path.stem, info.get("general.base_model.0.name", "")]
+    normalized_values = [re.sub(r"[^a-z0-9]", "", str(value).lower()) for value in values]
+    for value in normalized_values[:2]:
+        variant = re.search(r"qwen359b.*?heretic(v\d+)?", value)
+        if variant:
+            return {"qwen359bheretic" + (variant[1] or "")}
     identities = set()
-    for value in values:
-        normalized = re.sub(r"[^a-z0-9]", "", str(value).lower())
+    for normalized in normalized_values:
         match = re.search(r"qwen(3vl|35|38)(\d+b)", normalized)
         if match:
             identities.add(match[0])
@@ -422,6 +442,10 @@ def _vision_identity(info, path):
 def vision_projector(row):
     """只从模型目录及已登记目录寻找身份匹配的投影器，不改动共享文件。"""
     path = Path(row["path"])
+    spec = ASSETS.get(row.get("id"), {})
+    for dependency in spec.get("dependencies", []):
+        if ASSETS[dependency].get("kind") == "projector" and _verified(dependency):
+            return str(_target(dependency))
     identity = _vision_identity(gguf_info(path), path)
     if not identity:
         raise ValueError("无法确认当前模型的视觉组件；请使用带有配套 mmproj 的视觉模型或支持视觉输入的 API")

@@ -405,6 +405,36 @@ def test_missing_runtime_and_remote_projector_filename(configured,monkeypatch):
     assert projector['filename']!='mmproj-F16.gguf'
 
 
+def test_heretic_download_catalog_and_projector_match(configured, monkeypatch):
+    model_id = 'qwen35-9b-heretic'
+    projector_id = 'qwen35-9b-heretic-mmproj'
+    standard_id = 'qwen35-9b-mmproj'
+    monkeypatch.setattr(models, 'runtime', lambda: {'gpu': True})
+    rows = {row['id']: row for row in models.catalog()['models']}
+    assert rows[model_id]['downloadable'] and rows[model_id]['supports_vision']
+    assert rows[model_id]['dependencies'] == [projector_id]
+    assert models.bundle_assets(model_id) == [model_id, projector_id]
+    for asset_id in (model_id, projector_id):
+        assert models.download_urls(models.ASSETS[asset_id])[0].startswith(
+            'https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/'
+        )
+    heretic = models._target(projector_id)
+    standard = models._target(standard_id)
+    heretic.parent.mkdir()
+    for projector in (heretic, standard):
+        projector.touch()
+    monkeypatch.setattr(models, 'gguf_info', lambda path: {
+        'general.architecture': 'clip' if 'mmproj' in path.name.lower() else 'qwen35',
+        'general.name': 'Qwen3.5 9B',
+    })
+    monkeypatch.setattr(models, '_verified', lambda asset_id: asset_id == standard_id)
+    assert models.vision_projector(rows[model_id]) == str(heretic)
+    assert models.vision_projector(rows['qwen35-9b-q4']) == str(standard)
+    heretic.unlink()
+    with pytest.raises(ValueError, match='未找到匹配'):
+        models.vision_projector(rows[model_id])
+
+
 def test_bundle_download_and_pause_only_affect_requested_models(configured, monkeypatch):
     monkeypatch.setattr(models, 'runtime', lambda: {'gpu': False})
     monkeypatch.setattr(models, '_tasks', {})

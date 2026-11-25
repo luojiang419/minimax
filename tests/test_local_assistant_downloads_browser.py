@@ -7,6 +7,47 @@ from tests.test_image_studio_viewer_browser import expect, OUT
 pytest_plugins=('tests.test_image_studio_viewer_browser',)
 
 
+def test_version_selector_only_downloads_chosen_asset(studio):
+    page, _, _, errors, _ = install(studio)
+    rows = [
+        {'id': 'heretic', 'name': 'Heretic Q4_K_M', 'version_group': 'heretic', 'version': 'Q4_K_M', 'recommended': True},
+        {'id': 'heretic-q6', 'name': 'Heretic Q6_K', 'version_group': 'heretic', 'version': 'Q6_K'},
+        {'id': 'other', 'name': 'Other Q4_K_M', 'version_group': 'other', 'version': 'Q4_K_M'},
+        {'id': 'other-q8', 'name': 'Other Q8_0', 'version_group': 'other', 'version': 'Q8_0'},
+    ]
+    for row in rows:
+        row.update(engine='llama', size=100, downloadable=True, state='not_downloaded', ready=False)
+    catalog = {'models': rows, 'families': {'heretic': 'Heretic', 'other': 'Other'},
+               'runtime': {'ready': True, 'source': '本地'}, 'config': {}, 'inference': {}}
+    downloads = []
+
+    def commands(route):
+        request = route.request.post_data_json['request']
+        if request['action'] == 'download':
+            downloads.append(request)
+            return route.fulfill(json={'accepted': True})
+        return route.fulfill(json=catalog)
+
+    page.route('**/api/workbench/command/local_assistant', commands)
+    page.locator('.dock [data-target="settings"]').click()
+    page.locator('[data-setting="assistant-models"]').click()
+    cards = page.locator('.lad-card')
+    expect(cards).to_have_count(2)
+    heretic = cards.first
+    selector = heretic.get_by_role('combobox')
+    expect(selector).to_have_value('heretic')
+    selector.select_option('heretic-q6')
+    expect(heretic.locator('h3')).to_have_text('Heretic')
+    expect(selector).to_have_value('heretic-q6')
+    assert not downloads
+    heretic.locator('[data-lad-action="download"]').click()
+    expect(page.locator('[data-lad-status]')).to_contain_text('下载已开始')
+    expect(selector).to_have_value('heretic-q6')
+    assert downloads == [{'action': 'download', 'id': 'heretic-q6', 'include_dependencies': True}]
+    expect(cards.last.get_by_role('combobox')).to_have_value('other')
+    assert not errors
+
+
 @pytest.mark.parametrize('width,theme',[(1280,'theme-graphite'),(540,'theme-ivory')])
 def test_model_download_page_and_use_after_verification(studio,width,theme):
     confirm_delete=False

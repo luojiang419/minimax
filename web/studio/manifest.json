@@ -226,12 +226,12 @@
   "workflow-guides.js": "44cea0f035e2f031248774fb32ace6105158c53480de342f3b76ba7ce22fe66b",
   "workflow-picker.css": "9440c9fda6799c40b0a571fc7b542fcb028e01665e79bf3eb9bbb558ba4ca518",
   "workflow-picker.js": "6842eeaa4de1794593fec5035ae8c8fa4885c175861de2485332fead3f373bc2",
-  "local-assistant.css": "71d45cb32ce06a040b3c8d9ee329c258ff0fdcfe8d1ffc81c65586090c735cfe",
+  "local-assistant.css": "946950a6f3e17c2b2b5b82a9f740acbc5e617a96a07f868cfe2deffd32866a6c",
   "local-assistant.js": "766812c0c85133b59e42a03eb5f6aa537fe7aecb7ef67ae4e35370b54c12659a",
-  "studio/local-assistant.css": "12b15b620d10ba7c8511437d4946707351f5497e1bb3213d4f14cd3dc75e5d79",
+  "studio/local-assistant.css": "946950a6f3e17c2b2b5b82a9f740acbc5e617a96a07f868cfe2deffd32866a6c",
   "studio/local-assistant.js": "766812c0c85133b59e42a03eb5f6aa537fe7aecb7ef67ae4e35370b54c12659a",
-  "local-assistant-downloads.js": "1545a936ef27ef5c3dae8a34c1058906fb3d0d31602300eba53f0ecaa0c01740",
-  "studio/local-assistant-downloads.js": "1545a936ef27ef5c3dae8a34c1058906fb3d0d31602300eba53f0ecaa0c01740",
+  "local-assistant-downloads.js": "543876f03943a3c62cfdd776a8e8c20e156b22907a99153a6a4f98b30802bffd",
+  "studio/local-assistant-downloads.js": "543876f03943a3c62cfdd776a8e8c20e156b22907a99153a6a4f98b30802bffd",
   "reference-image.js": "fb76526aa8050346465ab48d222f5f54439da67767b1655474a871f3fb67254b",
   "studio/reference-image.js": "fb76526aa8050346465ab48d222f5f54439da67767b1655474a871f3fb67254b"
 }

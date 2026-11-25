@@ -436,6 +436,51 @@ def test_heretic_download_catalog_and_projector_match(configured, monkeypatch):
         models.vision_projector(rows[model_id])
 
 
+@pytest.mark.parametrize('mirror_has_asset', [True, False])
+def test_variant_checks_mirror_only_on_download_and_uses_proxy_fallback(configured, monkeypatch, mirror_has_asset):
+    model_id = 'qwen35-9b-heretic-q6-k'
+    data = b'GGUF sample'
+    spec = {**models.ASSETS[model_id], 'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+    monkeypatch.setitem(models.ASSETS, model_id, spec)
+    monkeypatch.setattr(models, 'runtime', lambda: {'gpu': False})
+    monkeypatch.setattr(models, 'user_proxy', lambda _: 'http://127.0.0.1:7890')
+    clients = []
+    calls = []
+
+    def response(request):
+        calls.append(request.url)
+        if request.url.path.endswith('/repo/files'):
+            metadata = {'Path': spec['modelscope_filename'], 'Size': len(data), 'Sha256': spec['sha256']}
+            return httpx.Response(200, json={'Data': {'Files': [metadata] if mirror_has_asset else []}})
+        return httpx.Response(200, content=data)
+
+    client = httpx.Client
+
+    def make_client(**kwargs):
+        clients.append(dict(kwargs))
+        kwargs.pop('proxy', None)
+        return client(transport=httpx.MockTransport(response), **kwargs)
+
+    monkeypatch.setattr(models.httpx, 'Client', make_client)
+    catalog = models.catalog()
+    assert not calls
+    defaults = [row for row in catalog['models'] if row['id'] in catalog['families']]
+    assert len(defaults) == 6 and all(row['version'] for row in defaults)
+    task = {'cancel': threading.Event()}
+    models._download(model_id, task)
+    assert models._verified(model_id)
+    assert len(calls) == 2 and calls[0].path.endswith('/repo/files')
+    assert clients[0]['trust_env'] is False and 'proxy' not in clients[0]
+    if mirror_has_asset:
+        assert calls[1].host == 'modelscope.cn' and len(clients) == 1
+    else:
+        assert calls[1].host == 'huggingface.co'
+        assert clients[1]['proxy'] == 'http://127.0.0.1:7890'
+    for default in ('qwen35-9b-heretic', 'qwen35-9b-q4'):
+        assert len(models.download_urls(models.ASSETS[default])) == 1
+        assert models.download_urls(models.ASSETS[default])[0].startswith('https://modelscope.cn/')
+
+
 def test_bundle_download_and_pause_only_affect_requested_models(configured, monkeypatch):
     monkeypatch.setattr(models, 'runtime', lambda: {'gpu': False})
     monkeypatch.setattr(models, '_tasks', {})

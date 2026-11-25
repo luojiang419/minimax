@@ -10,11 +10,14 @@ import tempfile
 import threading
 import time
 import zipfile
+from urllib.parse import urlsplit
 
 import httpx
 
 from . import assistant_gpu_runtime as gpu_runtime
 from .config import ROOT_DIR
+from .local_assistant_variants import EXISTING, FAMILIES, PROJECTORS, SOURCES, VARIANTS
+from .model_download_network import user_proxy, valid_partial_response
 DATA_DIR = ROOT_DIR / "data"
 
 ROOT = Path(os.getenv("MINIMAX_ASSISTANT_MODEL_DIR") or DATA_DIR / "assistant-models")
@@ -115,6 +118,45 @@ ASSETS = {
     },
     gpu_runtime.ASSET_ID: gpu_runtime.ASSET,
 }
+
+for asset_id, (family_id, version) in EXISTING.items():
+    ASSETS[asset_id].update(version_group=family_id, version=version)
+
+# 已发布的两个 Qwen3.5 Q4 继续使用已验证的魔塔直连地址。
+for asset_id in ("qwen35-9b-q8", "qwen3vl-4b-q4", "qwen3vl-4b-q8", "glm46v-flash-q6",
+                 "qwen35-9b-mmproj", "qwen3vl-4b-mmproj", "glm46v-mmproj"):
+    spec = ASSETS[asset_id]
+    repo = spec["modelscope"][0]
+    spec.update(repo=repo, revision=SOURCES[repo])
+
+for family_id, id_prefix, filename_prefix, repo, projector, variants in VARIANTS:
+    for version, size, sha256, mirror_revision in variants:
+        asset_id = f"{id_prefix}-{version.lower().replace('_', '-')}"
+        filename = f"{filename_prefix}-{version}.gguf"
+        ASSETS[asset_id] = {
+            "name": f"{FAMILIES[family_id]} · {version}", "filename": filename,
+            "size": size, "sha256": sha256, "license": "MIT" if family_id.startswith("glm46v-") else "Apache-2.0",
+            "description": "支持文字提示词优化与参考图片理解。" if projector else "支持中文图片与视频提示词优化。",
+            "version_group": family_id, "version": version, "dependencies": [projector] if projector else [],
+            "repo": repo, "revision": SOURCES[repo], "modelscope": (repo, mirror_revision),
+            "probe_modelscope": mirror_revision == "master",
+        }
+        if family_id == "qwen35-9b-heretic":
+            ASSETS[asset_id].update(
+                modelscope=("jiangjiang419/minimaxh3", "master"),
+                modelscope_filename=f"assistant-models/qwen35-9b-heretic-v2/{filename}",
+                probe_modelscope=True,
+            )
+
+for asset_id, name, repo, remote_name, filename, license_name, size, sha256, mirror_revision in PROJECTORS:
+    ASSETS[asset_id] = {
+        "name": name, "filename": filename, "remote_filename": remote_name,
+        "size": size, "sha256": sha256, "license": license_name,
+        "description": "用于理解参考图片和视频抽帧。", "kind": "projector",
+        "repo": repo, "revision": SOURCES[repo], "modelscope": (repo, mirror_revision),
+        "probe_modelscope": mirror_revision == "master",
+    }
+
 _lock = threading.RLock()
 _tasks = {}
 _directory_cache = (0, [], [])
@@ -377,8 +419,11 @@ def catalog(refresh=False):
                 "received": saved.get("received", 0), "error": saved.get("error", ""),
                 "deletable": deletable, "managed_copy": True,
                 "recommended": spec.get("recommended", False),
-                "download_source": "魔搭" if spec.get("modelscope") or asset_id == gpu_runtime.ASSET_ID else "GitHub",
+                "version_group": spec.get("version_group"), "version": spec.get("version"),
+                "download_source": ("优先魔塔" if spec.get("probe_modelscope") else
+                                    "魔塔" if spec.get("modelscope") or asset_id == gpu_runtime.ASSET_ID else "GitHub"),
                 "source_url": (gpu_runtime.ASSET["urls"][0] if asset_id == gpu_runtime.ASSET_ID else
+                               "https://huggingface.co/" + spec["repo"] if spec.get("probe_modelscope") else
                                "https://modelscope.cn/models/" + spec["modelscope"][0] if spec.get("modelscope") else
                                "https://github.com/ggml-org/llama.cpp"),
                 "supports_vision": bool(spec.get('dependencies')), "dependencies": spec.get('dependencies', []),
@@ -401,7 +446,8 @@ def catalog(refresh=False):
     return {"models": rows, "runtime": {"ready": bool(engine), "source": source,
                                         "asset_id": needed_runtime, "preparing": bool(task),
                                         "device_name": (engine or {}).get("device_name")},
-            "directory": str(ROOT), "directories": directories()}
+            "directory": str(ROOT), "directories": directories(),
+            "families": FAMILIES}
 
 
 def ready_models():
@@ -494,11 +540,37 @@ def download_urls(spec):
     filename = spec.get('remote_filename', spec['filename'])
     if spec.get("modelscope"):
         repo, revision = spec["modelscope"]
-        urls.append(f"https://modelscope.cn/models/{repo}/resolve/{revision}/{filename}")
+        mirror_name = spec.get("modelscope_filename", filename)
+        urls.append(f"https://modelscope.cn/models/{repo}/resolve/{revision}/{mirror_name}")
     urls.extend(spec.get("urls") or [])
     if spec.get("repo"):
-        urls.extend(f"https://{host}/{spec['repo']}/resolve/{spec['revision']}/{filename}" for host in ("hf-mirror.com", "huggingface.co"))
+        urls.append(f"https://huggingface.co/{spec['repo']}/resolve/{spec['revision']}/{filename}")
     return list(dict.fromkeys(urls))
+
+
+def _download_client(url):
+    host = urlsplit(url).hostname or ""
+    if host == "modelscope.cn" or host.endswith(".modelscope.cn"):
+        return httpx.Client(timeout=45, follow_redirects=True, trust_env=False)
+    if host == "huggingface.co":
+        settings = _read(ROOT_DIR / "config/workflow-center.json").get("settings") or {}
+        proxy = user_proxy(settings) or "http://127.0.0.1:7890"
+        return httpx.Client(timeout=45, follow_redirects=True, trust_env=False, proxy=proxy)
+    return httpx.Client(timeout=45, follow_redirects=True)
+
+
+def _mirror_matches(client, spec):
+    repo, revision = spec["modelscope"]
+    filename = spec.get("modelscope_filename", spec.get("remote_filename", spec["filename"]))
+    parent = filename.rpartition("/")[0]
+    url = f"https://modelscope.cn/api/v1/models/{repo}/repo/files"
+    response = client.get(url, params={"Revision": revision, "Root": parent}, timeout=8)
+    if response.status_code in {403, 404, 410}:
+        return False
+    response.raise_for_status()
+    entries = (response.json().get("Data") or {}).get("Files") or []
+    return any(entry.get("Path") == filename and entry.get("Sha256") == spec["sha256"]
+               and entry.get("Size") == spec["size"] for entry in entries)
 
 
 def bundle_assets(asset_id):
@@ -633,15 +705,25 @@ def _download(asset_id, task):
                     if offset > spec["size"]:
                         partial.unlink()
                         offset = 0
-                    headers = {"Range": f"bytes={offset}-"} if offset else {}
-                    with httpx.Client(timeout=httpx.Timeout(45, read=45), follow_redirects=True) as client:
+                    headers = {"Accept-Encoding": "identity"}
+                    if offset:
+                        headers["Range"] = f"bytes={offset}-"
+                    with _download_client(url) as client:
+                        if spec.get("probe_modelscope") and url == urls[0] and not _mirror_matches(client, spec):
+                            continue
+                        check()
                         with client.stream("GET", url, headers=headers) as response:
                             response.raise_for_status()
-                            if offset and response.status_code == 206:
-                                if not response.headers.get("content-range", "").startswith(f"bytes {offset}-"):
-                                    raise ValueError("下载服务器返回了错误的续传位置")
+                            if offset and valid_partial_response(response.status_code, response.headers, offset, spec["size"]):
+                                pass
+                            elif response.status_code == 206 or (response.headers.get("Content-Range") and
+                                    not valid_partial_response(response.status_code, response.headers, 0, spec["size"])):
+                                raise ValueError("下载服务器返回了错误的续传范围")
                             else:
                                 offset = 0
+                                length = response.headers.get("Content-Length")
+                                if length and int(length) != spec["size"]:
+                                    raise ValueError("下载服务器返回的文件大小不匹配")
                             received, last_update = offset, 0
                             update("downloading", received)
                             with partial.open("ab" if offset else "wb") as file:

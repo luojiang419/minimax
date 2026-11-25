@@ -493,6 +493,46 @@ def test_variant_checks_mirror_only_on_download_and_uses_proxy_fallback(configur
         assert models.download_urls(models.ASSETS[default])[0].startswith('https://modelscope.cn/')
 
 
+@pytest.mark.parametrize('failure', ['metadata-forbidden', 'metadata-invalid', 'stream-unavailable', 'stream-missing'])
+def test_mirror_failure_keeps_partial_and_does_not_switch_to_proxy(configured, monkeypatch, failure):
+    model_id = 'qwen35-9b-q6-k'
+    payload = b'GGUF fixture'
+    spec = {**models.ASSETS[model_id], 'size': len(payload),
+            'sha256': hashlib.sha256(payload).hexdigest(),
+            'probe_modelscope': failure.startswith('metadata')}
+    monkeypatch.setitem(models.ASSETS, model_id, spec)
+    urls = []
+
+    def respond(request):
+        assert request.url.host == 'modelscope.cn'
+        if request.url.path.endswith('/repo/files'):
+            if failure == 'metadata-forbidden':
+                return httpx.Response(403)
+            if failure == 'metadata-invalid':
+                return httpx.Response(200, json={'Code': 500})
+            return httpx.Response(200, json={'Code': 200, 'Data': {'Files': [
+                {'Path': spec['filename'], 'Size': len(payload), 'Sha256': spec['sha256']}
+            ]}})
+        if failure == 'stream-unavailable':
+            raise httpx.ReadTimeout('fixture timeout', request=request)
+        return httpx.Response(404)
+
+    def client(url):
+        urls.append(url)
+        return httpx.Client(transport=httpx.MockTransport(respond))
+
+    monkeypatch.setattr(models, '_download_client', client)
+    partial = models._target(model_id).with_suffix('.gguf.part')
+    partial.parent.mkdir()
+    partial.write_bytes(payload[:4])
+    task = {'cancel': threading.Event()}
+    models._download(model_id, task)
+    assert urls == [models.download_urls(spec)[0]]
+    assert partial.read_bytes() == payload[:4]
+    assert task['status']['state'] == 'failed'
+    assert '从魔塔重试' in task['status']['error']
+
+
 def test_bundle_download_and_pause_only_affect_requested_models(configured, monkeypatch):
     monkeypatch.setattr(models, 'runtime', lambda: {'gpu': False})
     monkeypatch.setattr(models, '_tasks', {})

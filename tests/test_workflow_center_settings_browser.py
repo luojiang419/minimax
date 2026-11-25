@@ -61,6 +61,60 @@ def assert_pane_layout(pane, *, wide=False):
     }''', wide)
 
 
+def test_all_settings_use_available_width(tmp_path):
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel='msedge', headless=True)
+            page = browser.new_page(viewport={'width': 1920, 'height': 1017})
+            page.route('**/api/**', lambda route: route.fulfill(json={'items': []}))
+            page.goto(f'http://127.0.0.1:{server.server_port}/')
+            page.locator('.dock [data-target="settings"]').click()
+            nav = page.locator('.settings-nav')
+            expect(nav.locator('[data-setting="assistant-models"]')).to_be_attached()
+            nav.locator('summary').click()
+            groups = nav.locator('[data-setting]').evaluate_all(
+                'buttons => buttons.map(button => button.dataset.setting)'
+            )
+            assert len(groups) == 12
+            for width in (1920, 1440, 760, 420, 360):
+                page.set_viewport_size({'width': width, 'height': 1017})
+                for group in groups:
+                    button = nav.locator(f'[data-setting="{group}"]')
+                    button.click()
+                    expect(button).to_have_attribute('aria-current', 'page')
+                    if group == 'cluster':
+                        page.locator('.compute-node-dialog-cancel').click()
+                    panes = page.locator('.settings-content > .settings-pane.active:visible')
+                    assert panes.count() > 0, group
+                    for pane in panes.all():
+                        assert pane.evaluate('''pane => {
+                            const content = pane.parentElement;
+                            const layout = content.parentElement;
+                            return layout.getBoundingClientRect().right - pane.getBoundingClientRect().right <= 20 &&
+                                content.scrollWidth <= content.clientWidth + 1;
+                        }'''), (group, width, pane.get_attribute('data-setting-pane'))
+                    if group in ('generation', 'app') and width in (1920, 420):
+                        page.screenshot(path=str(tmp_path / f'settings-{group}-{width}.png'))
+
+                nav.locator('[data-setting="generation"]').click()
+                performance = page.locator('[data-setting-pane="performance"]')
+                sections = performance.locator(':scope > .settings-section')
+                assert sections.evaluate_all('''([first, second]) =>
+                    first.getBoundingClientRect().top === second.getBoundingClientRect().top
+                ''') == (width == 1920)
+            search = page.get_by_role('searchbox', name='搜索设置项')
+            search.fill('F11')
+            page.locator('.settings-search-results button').filter(has_text='F11').click()
+            expect(nav.locator('[data-setting="app"]')).to_have_attribute('aria-current', 'page')
+            expect(page.get_by_role('button', name='启用 F11 全屏')).to_be_in_viewport()
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def test_settings_shared_snapshot_and_inline_download_progress(tmp_path):
     server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
     Thread(target=server.serve_forever, daemon=True).start()
@@ -109,7 +163,7 @@ def test_settings_shared_snapshot_and_inline_download_progress(tmp_path):
                     page.screenshot(path=str(tmp_path/f'workflow-presets-{width}.png'))
             page.set_viewport_size({'width': 1920, 'height': 960})
             page.locator('[data-setting="generation"]').click()
-            expect(page.locator('.settings-content')).to_have_css('max-width', '1100px')
+            assert_pane_layout(page.locator('[data-setting-pane="engine"]'), wide=True)
             page.locator('[data-setting="workflows"]').click()
             button = presets.locator('[data-download-key="workflow:preset"]')
             button.click()

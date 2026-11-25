@@ -31,6 +31,8 @@
 #minimax-plan .lad-progress-label{margin:6px 0;font-size:12px!important}
 #minimax-plan .lad-parts{padding-left:18px;line-height:1.7;font-size:12px;opacity:.8;overflow-wrap:anywhere}
 #minimax-plan .lad-error{color:var(--mm-red)}
+#minimax-plan .lad-variant{display:grid;gap:5px;margin-top:auto;padding-top:8px;font-size:12px;min-width:0}
+#minimax-plan .lad-variant select{box-sizing:border-box;width:100%;min-width:0;padding:9px;border:1px solid var(--mm-line);border-radius:8px;background:var(--mm-field);color:inherit}
 #minimax-plan .lad-card .la-actions{margin-top:auto;padding-top:14px;align-items:center}
 #minimax-plan .lad-card a{font-size:12px;color:inherit;opacity:.8}
 #minimax-plan .lad-back{margin-top:20px}

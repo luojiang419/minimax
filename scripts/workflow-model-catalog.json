@@ -3576,6 +3576,21 @@
       "urls": [
         "https://modelscope.cn/models/Comfy-Org/MiniMax-H3-Image/resolve/master/vae/minimax_h3_image_vae_fp16.safetensors"
       ]
+    },
+    {
+      "id": "minimax-image-heretic-pe-model",
+      "name": "MiniMax Image Heretic PE · NVFP4",
+      "category": "文本编码器",
+      "family": "MiniMaxImage",
+      "category_dir": "text_encoders",
+      "filename": "minimax-h3-image-pe-t2i-abliterated-nvfp4.safetensors",
+      "bytes": 17916218947,
+      "sha256": "6681cfa840a23c2371a2ef3e3cc81d77e2f285444e9a7d572451da798f48e57a",
+      "version": "5d575fc74108abb24598f5fd359cc051a57f9a72",
+      "source": "Hugging Face · tuanlai001",
+      "urls": [
+        "https://huggingface.co/tuanlai001/H3-IMAGE-PE-HERETIC-NVFP4-COMFYUI/resolve/5d575fc74108abb24598f5fd359cc051a57f9a72/minimax-h3-image-pe-t2i-abliterated-nvfp4.safetensors"
+      ]
     }
   ],
   "presets": [
@@ -4050,6 +4065,24 @@
       "min_references": 0,
       "max_references": 16,
       "description": "本机16GB量化版本，复用H3编码器；支持文生图与参考图编辑。"
+    },
+    {
+      "id": "minimax-image-heretic-pe",
+      "name": "MiniMax Image · Heretic PE 本地扩写",
+      "type": "图片",
+      "family": "MiniMaxImage",
+      "builtin": true,
+      "supported": true,
+      "main": "minimax-image-main",
+      "encoder": "minimax-image-encoder",
+      "vae": "minimax-image-vae",
+      "steps": 6,
+      "cfg": 1,
+      "loras": [],
+      "min_references": 0,
+      "max_references": 0,
+      "dependencies": ["minimax-image-heretic-pe-model"],
+      "description": "先在本机扩写提示词，再使用原生 MiniMax Image 生成。仅支持文生图。"
     }
   ]
 }

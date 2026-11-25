@@ -21,6 +21,7 @@ H3 显存优化插件来自 https://github.com/Zironic/H3-Optimizations ，固�
 - AfterMidnight：https://huggingface.co/SexGod1979/AfterMidnight-MiniMax-H3-NSFW
 - NaughtyTimes：https://huggingface.co/SexGod1979/NaughtyTimes-MiniMax-H3
 - Heretic：https://huggingface.co/sakamakismile/Qwen3-VL-32B-Heretic-MiniMax-H3-NVFP4
+- MiniMax H3 Image Heretic PE：tuanlai001，固定来源 https://huggingface.co/tuanlai001/H3-IMAGE-PE-HERETIC-NVFP4-COMFYUI/tree/5d575fc74108abb24598f5fd359cc051a57f9a72 。适用 MiniMax-H3-Image Community License Agreement；上游许可证和 NOTICE 位于 `third_party/minimax-image-heretic-pe/`。
 
 上游模型说明与许可证副本放在 model-notices/。此文件是来源索引，不替代上游完整许可。
 

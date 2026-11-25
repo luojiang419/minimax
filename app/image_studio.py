@@ -36,6 +36,7 @@ from .image_local_edit import LocalCompositeRequest, LocalEditRequest, composite
 from .image_processing import apply_mask, pack_references, validate_mask
 from .image_prompt_optimizer import available as image_optimizer_available
 from .image_prompt_optimizer import optimize_image_prompt
+from . import minimax_image_pe
 from .qwen_keys import QwenKeys, QwenPrincipal, assert_visible
 from .external_models import apply_models, load_settings as load_external_settings
 from .krea_workflow import comfy_prompt as krea_prompt
@@ -518,6 +519,8 @@ class ImageStudio:
             family = workflow['family'] if workflow else model_family(request.model)
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
+        if workflow and minimax_image_pe.selected(workflow['settings']) and (values or local_edit or request.mask):
+            raise HTTPException(422, 'MiniMax Heretic PE 工作流仅支持文生图，请移除参考图或蒙版')
         from .minimax_image_workflow import REFERENCE_MAX_SHORT_EDGE
         max_short_edge = REFERENCE_MAX_SHORT_EDGE if family == 'minimax-image' else None
         references = [decode_reference(value, max_short_edge=max_short_edge) for value in values]
@@ -759,6 +762,8 @@ class ImageStudio:
                 if family == 'minimax-image':
                     from .minimax_image_workflow import generation_size as minimax_size
                     sample_w, sample_h = minimax_size(width, height)
+                    if minimax_image_pe.selected(external_settings):
+                        minimax_image_pe.expand(self, job, sample_w, sample_h)
                 if family == 'moss':
                     if external_settings.get('recipe') == 'moss-hd':
                         sample_w, sample_h = generation_size(width, height, max_pixels=1024*1024, max_edge=1536)
@@ -941,7 +946,7 @@ class ImageStudio:
             item = json.load(response)
         return "/".join(filter(None, [item.get("subfolder"), item["name"]]))
 
-    def execute(self, graph, job):
+    def execute(self, graph, job, *, text_output=False):
         from websockets.sync.client import connect
 
         client_id = uuid.uuid4().hex
@@ -973,8 +978,8 @@ class ImageStudio:
                 self._executions[job['id']] = (self.comfy, prompt_id)
             job.update(
                 prompt_id=prompt_id,
-                phase="running",
-                message="ComfyUI 正在生成图片",
+                phase="prompt" if text_output else "running",
+                message="ComfyUI 正在扩写提示词" if text_output else "ComfyUI 正在生成图片",
                 sample_step=None,
                 sample_total=None,
             )
@@ -987,7 +992,7 @@ class ImageStudio:
                         raw = ws.recv(timeout=0.3)
                         event = json.loads(raw) if isinstance(raw, str) else {}
                         data = event.get("data", {})
-                        if data.get("prompt_id") == prompt_id:
+                        if data.get("prompt_id") == prompt_id and not text_output:
                             if (
                                 event.get("type") == "progress"
                                 and data.get("max", 0) > 0
@@ -1038,9 +1043,15 @@ class ImageStudio:
                             if kind == "execution_error"
                         ]
                         raise RuntimeError(
-                            "ComfyUI 图片生成失败：" + str(errors or status)[:1200]
+                            ("ComfyUI 扩写失败：" if text_output else "ComfyUI 图片生成失败：") + str(errors or status)[:1200]
                         )
-                    images = history.get("outputs", {}).get("8", {}).get("images", [])
+                    output = history.get("outputs", {}).get("8", {})
+                    if text_output:
+                        texts = output.get("text", [])
+                        if not texts or not isinstance(texts[0], str):
+                            raise RuntimeError("ComfyUI 任务完成但没有扩写文本")
+                        return texts[0]
+                    images = output.get("images", [])
                     if not images:
                         raise RuntimeError("ComfyUI 任务完成但没有图片输出")
                     params = urllib.parse.urlencode(

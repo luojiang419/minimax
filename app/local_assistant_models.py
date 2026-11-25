@@ -34,13 +34,7 @@ ASSETS = {
         "modelscope": ("unsloth/Qwen3-8B-GGUF", "c2f559f08ee5632ae0584b99606fd90a4922a805"),
         "description": "较大剧本与复杂情节；约 5 GB，推理时需要更多内存。", "license": "Apache-2.0",
     },
-    "qwen35-9b-q4": {
-        "name": "Qwen3.5 9B · Q4_K_M · 推荐", "filename": "Qwen3.5-9B-Q4_K_M.gguf", "size": 5680522464,
-        "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
-        "modelscope": ("unsloth/Qwen3.5-9B-GGUF", "ae90f0d1c1be2b9250b0ef68265615f6fe3c777b"),
-        "description": "已实测图片、视频提示词优化与长上下文；主模型约 5.7 GB。", "license": "Apache-2.0",
-        "dependencies": ["qwen35-9b-mmproj"],
-    },
+    # 推荐模型沿用目录中的相对顺序。
     "qwen35-9b-heretic": {
         "name": "Qwen3.5-9B Heretic v2 · Q4_K_M", "filename": "Qwen3.5-9B-heretic-v2-Q4_K_M.gguf",
         "remote_filename": "assistant-models/qwen35-9b-heretic-v2/Qwen3.5-9B-heretic-v2-Q4_K_M.gguf",
@@ -48,6 +42,15 @@ ASSETS = {
         "modelscope": ("jiangjiang419/minimaxh3", "master"),
         "description": "TPN 量化的 Heretic v2 助手模型，支持中文提示词与参考图片理解。", "license": "Apache-2.0",
         "dependencies": ["qwen35-9b-heretic-mmproj"],
+        "recommended": True,
+    },
+    "qwen35-9b-q4": {
+        "name": "Qwen3.5 9B · Q4_K_M · 推荐", "filename": "Qwen3.5-9B-Q4_K_M.gguf", "size": 5680522464,
+        "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+        "modelscope": ("unsloth/Qwen3.5-9B-GGUF", "ae90f0d1c1be2b9250b0ef68265615f6fe3c777b"),
+        "description": "已实测图片、视频提示词优化与长上下文；主模型约 5.7 GB。", "license": "Apache-2.0",
+        "dependencies": ["qwen35-9b-mmproj"],
+        "recommended": True,
     },
     "qwen35-9b-q8": {
         "name": "Qwen3.5 9B · Q8_0", "filename": "Qwen3.5-9B-Q8_0.gguf", "size": 9527501216,
@@ -373,7 +376,7 @@ def catalog(refresh=False):
                 "state": state, "download_requested": asset_id in active_downloads,
                 "received": saved.get("received", 0), "error": saved.get("error", ""),
                 "deletable": deletable, "managed_copy": True,
-                "recommended": asset_id == "qwen35-9b-q4",
+                "recommended": spec.get("recommended", False),
                 "download_source": "魔搭" if spec.get("modelscope") or asset_id == gpu_runtime.ASSET_ID else "GitHub",
                 "source_url": (gpu_runtime.ASSET["urls"][0] if asset_id == gpu_runtime.ASSET_ID else
                                "https://modelscope.cn/models/" + spec["modelscope"][0] if spec.get("modelscope") else

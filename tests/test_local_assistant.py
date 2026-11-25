@@ -412,6 +412,7 @@ def test_heretic_download_catalog_and_projector_match(configured, monkeypatch):
     monkeypatch.setattr(models, 'runtime', lambda: {'gpu': True})
     rows = {row['id']: row for row in models.catalog()['models']}
     assert rows[model_id]['downloadable'] and rows[model_id]['supports_vision']
+    assert [row['id'] for row in rows.values() if row['recommended']][:2] == [model_id, 'qwen35-9b-q4']
     assert rows[model_id]['dependencies'] == [projector_id]
     assert models.bundle_assets(model_id) == [model_id, projector_id]
     for asset_id in (model_id, projector_id):

@@ -115,6 +115,12 @@ FEATURES = {
         'web/studio/video-comparison.js': ("fetch(source.url,{cache:'no-store'})", '/comparison'),
         'app/browser_workbench.py': ("@router.post('/api/workbench/video/{task_id}/comparison')", 'export_comparison(source, generated, destination'),
     },
+    'video-upscale-automatic-comparison': {
+        'desktop-workbench/src/demo-runtime.js': ('function taskUpscaledWork(', 'upscaledWork:taskUpscaledWork', 'downloadWork(selectedTaskWork(job))'),
+        'desktop-workbench/src/video-comparison.js': ('automatic?{url:originalUrl}:sources[selected]', '原片 · 未超分'),
+        'web/studio/demo-runtime.js': ('function taskUpscaledWork(', 'upscaledWork:taskUpscaledWork', 'downloadWork(selectedTaskWork(job))'),
+        'web/studio/video-comparison.js': ('automatic?{url:originalUrl}:sources[selected]', '原片 · 未超分'),
+    },
     'selected-image-workflow-auto-preparation': {
         'app/workflow_center.py': ("kind in {'图片', '视频'}", "w['style'] = 'krea-style'"),
         'app/image_model_api.py': ("'图片', mode=mode, prepare_missing=True",),

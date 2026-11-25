@@ -6,7 +6,33 @@ LOCAL_BASE = 'local://assistant'
 
 
 def catalog(refresh=False):
-    return {**models.catalog(refresh), 'config': runtime.settings(), 'inference': runtime.status()}
+    result = models.catalog(refresh)
+    config = runtime.settings()
+    device = result['runtime'].get('device_name')
+    gpu = result['runtime']
+    vram = models.gpu_runtime.model_vram(device) if device or not gpu['ready'] else None
+    if vram:
+        context = config['context_tokens'] or runtime.CONTEXT
+        assets = {row['id']: row for row in result['models']}
+        groups = {}
+        for row in result['models']:
+            family = row.get('version_group')
+            if not family:
+                continue
+            weights = row['size'] + sum(assets[key]['size'] for key in row['dependencies'])
+            # GGUF 权重、配套投影器、上下文和推理缓冲的保守估算。
+            estimate = weights + max(1024**3, weights // 10) + context * 64 * 1024
+            total = vram['total_bytes']
+            status = 'insufficient' if estimate > total else 'tight' if estimate + 512 * 1024**2 > total else 'fits'
+            row['vram_fit'] = {'status': status, 'estimated_bytes': estimate}
+            if status == 'fits':
+                groups.setdefault(family, []).append(row)
+        for family, candidates in groups.items():
+            recommended = next((row for row in candidates if row['id'] == family), None)
+            if recommended is None:
+                recommended = max(candidates, key=lambda row: row['size'])
+            recommended['vram_fit']['status'] = 'recommended'
+    return {**result, 'config': config, 'inference': runtime.status(), 'vram': vram}
 
 
 def chat(request):

@@ -27,14 +27,27 @@ let referenceSerial=0;
 const referenceId=()=>`image-ref-${Date.now()}-${++referenceSerial}`;
 const uploadPanel = createUploadPanel($('previewStage'));
 const draftKey = 'minimax-image-studio-draft-v1';
-const maxReferences = () => imageWorkflows.find(w=>w.id===selectedWorkflowId())?.max_references??($('imageModel').value==='minimax-image'?16:$('imageModel').value==='zimage'?1:$('imageModel').value==='krea2'?3:20);
+const nativeMinimaxWorkflow = 'minimax-image-default';
+const minimaxExpansionWorkflow = 'minimax-image-heretic-pe';
+const minimaxExpansion = $('minimaxExpansion');
+const maxReferences = () => imageWorkflows.find(w=>w.id===imageWorkflowPicker.id())?.max_references??($('imageModel').value==='minimax-image'?16:$('imageModel').value==='zimage'?1:$('imageModel').value==='krea2'?3:20);
 let imageWorkflows=[];
 const imageWorkflowPicker=bindImageWorkflowSelector($('imageWorkflow'),$('imageModel'),$('steps'),{onUseExample:useImageWorkflowExample});
-const selectedWorkflowId=()=>imageWorkflowPicker.id();
+function hasMinimaxExpansion() {
+  return imageWorkflowPicker.id() === nativeMinimaxWorkflow &&
+    imageWorkflows.some(workflow => workflow.id === minimaxExpansionWorkflow && workflow.supported);
+}
+function selectedWorkflowId() {
+  return hasMinimaxExpansion() && minimaxExpansion.checked
+    ? minimaxExpansionWorkflow : imageWorkflowPicker.id();
+}
 async function refreshWorkflows(){
   try{
     const data=await api('/api/image-studio/workflows');imageWorkflows=(data.workflows||[]).filter(w=>w.type==='图片');
-    imageWorkflowPicker.update(data);applyImageWorkflow();checkBackend();
+    const workflows = (data.workflows || []).filter(workflow => workflow.id !== minimaxExpansionWorkflow);
+    const defaults = {...data.defaults};
+    if (defaults['图片'] === minimaxExpansionWorkflow) defaults['图片'] = nativeMinimaxWorkflow;
+    imageWorkflowPicker.update({...data, workflows, defaults});applyImageWorkflow();checkBackend();
   }catch{}
 }
 function applyImageWorkflow(reset=false){
@@ -43,6 +56,7 @@ function applyImageWorkflow(reset=false){
   renderReferences();
 }
 $('imageWorkflow').addEventListener('change',()=>{applyImageWorkflow(true);updateFields();checkBackend();prepareSelectedModel();});
+minimaxExpansion.addEventListener('change',()=>{updateFields();checkBackend();});
 window.addEventListener('message',event=>{if(event.source===parent&&event.data?.type==='workflow-center-changed')refreshWorkflows();});
 window.addEventListener('focus',refreshWorkflows);const initialWorkflowsReady=new Promise(resolve=>setTimeout(()=>refreshWorkflows().finally(resolve),0));
 async function prepareSelectedModel(){
@@ -91,8 +105,11 @@ async function api(path, options={}) {
   }
   return data;
 }
-function saveDraft() { const draft=Object.fromEntries(['prompt','size','resolution','steps','count','seed','imageModel'].map(key=>[key,$(key).value])); try{localStorage.setItem(draftKey,JSON.stringify({...draft,imageWorkflow:imageWorkflowPicker.selection(),transparent:$('transparent').checked,currentJob:state.currentJob}));}catch{} }
-try { const draft=JSON.parse(localStorage.getItem(draftKey)||'{}'); for(const key of ['prompt','size','steps','count','seed','imageModel']) if(draft[key]!=null) $(key).value=draft[key]; $('transparent').checked=draft.transparent===true;state.currentJob=draft.currentJob||''; draftResolution=draft.resolution;imageWorkflowPicker.restore(draft.imageWorkflow,draft.imageModel,draft.steps); }catch{}
+function pickerWorkflowId(workflowId) {
+  return workflowId === minimaxExpansionWorkflow ? nativeMinimaxWorkflow : workflowId;
+}
+function saveDraft() { const draft=Object.fromEntries(['prompt','size','resolution','steps','count','seed','imageModel'].map(key=>[key,$(key).value])); try{localStorage.setItem(draftKey,JSON.stringify({...draft,imageWorkflow:imageWorkflowPicker.selection(),minimaxExpansion:minimaxExpansion.checked,transparent:$('transparent').checked,currentJob:state.currentJob}));}catch{} }
+try { const draft=JSON.parse(localStorage.getItem(draftKey)||'{}'); for(const key of ['prompt','size','steps','count','seed','imageModel']) if(draft[key]!=null) $(key).value=draft[key]; minimaxExpansion.checked=draft.minimaxExpansion!==false; $('transparent').checked=draft.transparent===true;state.currentJob=draft.currentJob||''; draftResolution=draft.resolution;imageWorkflowPicker.restore(pickerWorkflowId(draft.imageWorkflow),draft.imageModel,draft.steps); }catch{}
 if(!$('imageModel').value)$('imageModel').value='qwen-image-2.1';
 state.progressVisible=Boolean(state.currentJob);
 const sizeSelectors = bindImageSizeSelectors({size:$('size'), aspect:$('aspectRatio'), resolution:$('resolution'),
@@ -151,6 +168,7 @@ function updateReferenceLoading(delta) {
   $('referenceHint').textContent=referencesLoading?'正在准备参考图片…':'添加或拖入图片 · 输入 @ 或点击图片名称引用';
 }
 function renderReferences() {
+  $('minimaxExpansionSetting').hidden = !hasMinimaxExpansion();
   const upload=document.querySelector('[aria-label="参考图片上传区"]');if(upload)upload.hidden=maxReferences()===0&&!state.references.length;
   for(const ref of state.references) ref.id ||= referenceId();
   const current=imageReferenceEntries();
@@ -777,7 +795,7 @@ async function restoreSelectedImage(){
     state.references=references.map(ref=>({...ref,id:referenceId()}));previousReferences=imageReferenceEntries();
     $('prompt').value=job.raw_prompt??job.prompt??image.raw_prompt??image.prompt??'';
     const previousWorkflow=job.workflow?.id||image.workflow?.id;
-    imageWorkflowPicker.restore(previousWorkflow&&imageWorkflows.some(w=>w.id===previousWorkflow)?previousWorkflow:'__legacy__',job.model??image.model??'qwen-image-2.1');
+    imageWorkflowPicker.restore(previousWorkflow&&imageWorkflows.some(w=>w.id===previousWorkflow)?pickerWorkflowId(previousWorkflow):'__legacy__',job.model??image.model??'qwen-image-2.1');
     sizeSelectors.setSize(size);$('imageModel').value=['krea2','zimage','moss','minimax-image'].includes(job.model??image.model)?(job.model??image.model):'qwen-image-2.1';applyImageWorkflow();$('steps').value=job.steps??image.steps??20;
     $('count').value=count;$('seed').value=job.id ? (job.seed??'') : (image.seed??'');
     $('transparent').checked=(job.transparent??image.transparent)===true;

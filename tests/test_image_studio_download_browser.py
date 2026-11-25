@@ -90,6 +90,52 @@ def test_no_image_disables_original_download(studio):
     data['images'] = []
     page.goto(base + '/image-studio/')
     expect(page.locator('#download')).to_be_disabled()
+
+
+def test_minimax_expansion_defaults_on_for_text_and_multiple_references(studio):
+    page, _, data, errors = studio
+    native = 'minimax-image-default'
+    expanded = 'minimax-image-heretic-pe'
+    workflows = [
+        {'id': name, 'name': name, 'type': '图片', 'family': 'MiniMaxImage',
+         'supported': True, 'ready': True, 'steps': 6, 'max_references': 16}
+        for name in (native, expanded)
+    ]
+    page.route('**/api/image-studio/workflows', lambda route: route.fulfill(
+        json={'defaults': {'图片': native}, 'workflows': workflows},
+    ))
+    page.route('**/api/image-studio/minimax-image/prepare', lambda route: route.fulfill(json={'state': 'ready'}))
+    page, frame, _, _ = open_page(studio)
+    switch = frame.get_by_role('checkbox', name='Heretic PE 本地扩写', exact=False)
+    expect(switch).to_be_checked()
+    frame.get_by_role('textbox', name='创作需求').fill('一个红杯')
+    frame.locator('#generate').click()
+    frame.wait_for_function('document.querySelector("#generate").disabled === false')
+    assert data['submitted'][-1]['workflow_id'] == expanded
+    assert data['submitted'][-1]['image'] == []
+
+    output = io.BytesIO()
+    Image.new('RGB', (64, 64), 'blue').save(output, format='PNG')
+    frame.locator('#references').set_input_files([
+        {'name': f'reference-{index}.png', 'mimeType': 'image/png', 'buffer': output.getvalue()}
+        for index in (1, 2)
+    ])
+    expect(frame.locator('#referenceCount')).to_have_text('2 / 16')
+    frame.get_by_role('textbox', name='创作需求').fill('结合参考图1和参考图2')
+    expect(switch).to_be_enabled()
+    frame.locator('#generate').click()
+    frame.wait_for_function('document.querySelector("#generate").disabled === false')
+    assert data['submitted'][-1]['workflow_id'] == expanded
+    assert len(data['submitted'][-1]['image']) == 2
+
+    switch.uncheck()
+    page.reload()
+    expect(switch).not_to_be_checked()
+    frame.get_by_role('textbox', name='创作需求').fill('一个红杯')
+    frame.locator('#generate').click()
+    frame.wait_for_function('document.querySelector("#generate").disabled === false')
+    assert data['submitted'][-1]['workflow_id'] == native
+    assert not errors, errors
     expect(page.locator('#copyImage')).to_be_disabled()
     assert not errors, errors
 

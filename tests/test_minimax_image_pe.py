@@ -18,7 +18,7 @@ def test_workflow_routes_pe_as_dependency_not_conditioning_encoder(tmp_path, mon
     catalog = center.catalog()
     workflow = next(w for w in catalog['presets'] if w['id'] == pe.WORKFLOW_ID)
     resource = next(r for r in catalog['resources'] if r['id'] == pe.RESOURCE_ID)
-    assert reference_limits(workflow) == (0, 0)
+    assert reference_limits(workflow) == (0, 16)
     assert workflow['encoder'] == 'minimax-image-encoder'
     assert workflow['dependencies'] == [pe.RESOURCE_ID]
     assert resource['bytes'] == pe.SIZE and resource['sha256'] == pe.SHA256
@@ -35,7 +35,7 @@ def test_workflow_routes_pe_as_dependency_not_conditioning_encoder(tmp_path, mon
     assert pe.RESOURCE_ID in result['settings']['pending_workflow_resources']
 
 
-def test_pe_reference_requests_fail_before_queueing(tmp_path, monkeypatch):
+def test_pe_reference_requests_keep_upload_order(tmp_path, monkeypatch):
     import app.image_studio as mod
     import app.image_model_api as api
     monkeypatch.setattr(mod, 'ROOT_DIR', tmp_path)
@@ -43,14 +43,14 @@ def test_pe_reference_requests_fail_before_queueing(tmp_path, monkeypatch):
         'id': pe.WORKFLOW_ID, 'name': 'PE', 'family': 'minimax-image',
         'settings': {'workflow_id': pe.WORKFLOW_ID}, 'steps': 6, 'cfg': 1,
     })
-    monkeypatch.setattr(mod, 'decode_reference', lambda *a, **kw: b'valid-image')
+    monkeypatch.setattr(mod, 'decode_reference', lambda value, **kwargs: value.encode())
     monkeypatch.setattr(Center, 'check_family', lambda *a: None)
     studio = ImageStudio(Mock(), tmp_path / 'studio')
     try:
-        from fastapi import HTTPException
-        with pytest.raises(HTTPException, match='仅支持文生图'):
-            studio.create(ImageRequest(prompt='edit this', workflow_id=pe.WORKFLOW_ID, image=['test']))
-        assert not studio._futures
+        studio.executor.submit = Mock()
+        job = studio.create(ImageRequest(prompt='edit these', workflow_id=pe.WORKFLOW_ID, image=['first','second']))
+        assert job['reference_count'] == 2
+        assert studio.executor.submit.call_args.args[2] == [b'first', b'second']
     finally:
         studio.executor.shutdown(wait=True)
 
@@ -82,6 +82,20 @@ def test_expansion_records_result_and_releases_gpu_even_on_failure(monkeypatch, 
 def test_invalid_pe_output_never_reaches_image_generation(result):
     with pytest.raises(ValueError):
         pe.validate_result(result, 'A sign with text "OPEN"')
+
+
+def test_reference_expansion_reads_images_in_order_and_validates_roles():
+    prompt = '使用参考图1的杯子和参考图2的背景'
+    nodes = pe.graph(prompt, 2048, 2048, reference_names=['first.png', 'second.png'])
+    assert nodes['21']['inputs']['image'] == 'first.png'
+    assert nodes['22']['inputs']['image'] == 'second.png'
+    assert nodes['42']['inputs'] == {'image1': ['21', 0], 'image2': ['22', 0]}
+    assert nodes['10']['inputs']['image'] == ['42', 0]
+    assert '<Picture 1>' in nodes['10']['inputs']['prompt']
+    assert pe.validate_result('Use <image1> and <Picture 2>.', prompt, 2) == 'Use <Picture 1> and <Picture 2>.'
+    for result in ('Use <Picture 1>.', 'Use <Picture 1>, <Picture 2>, and <Picture 3>.'):
+        with pytest.raises(ValueError, match='参考图编号'):
+            pe.validate_result(result, prompt, 2)
 
 
 @pytest.mark.parametrize('preview', [{'text': ['A red cup on a wooden table.']}, {}])

@@ -519,8 +519,8 @@ class ImageStudio:
             family = workflow['family'] if workflow else model_family(request.model)
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
-        if workflow and minimax_image_pe.selected(workflow['settings']) and (values or local_edit or request.mask):
-            raise HTTPException(422, 'MiniMax Heretic PE 工作流仅支持文生图，请移除参考图或蒙版')
+        if workflow and minimax_image_pe.selected(workflow['settings']) and local_edit:
+            raise HTTPException(422, 'MiniMax Heretic PE 扩写支持普通参考图创作，局部修改请使用原生工作流')
         from .minimax_image_workflow import REFERENCE_MAX_SHORT_EDGE
         max_short_edge = REFERENCE_MAX_SHORT_EDGE if family == 'minimax-image' else None
         references = [decode_reference(value, max_short_edge=max_short_edge) for value in values]
@@ -763,7 +763,7 @@ class ImageStudio:
                     from .minimax_image_workflow import generation_size as minimax_size
                     sample_w, sample_h = minimax_size(width, height)
                     if minimax_image_pe.selected(external_settings):
-                        minimax_image_pe.expand(self, job, sample_w, sample_h)
+                        minimax_image_pe.expand(self, job, sample_w, sample_h, references)
                 if family == 'moss':
                     if external_settings.get('recipe') == 'moss-hd':
                         sample_w, sample_h = generation_size(width, height, max_pixels=1024*1024, max_edge=1536)

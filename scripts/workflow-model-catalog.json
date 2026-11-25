@@ -4080,9 +4080,9 @@
       "cfg": 1,
       "loras": [],
       "min_references": 0,
-      "max_references": 0,
+      "max_references": 16,
       "dependencies": ["minimax-image-heretic-pe-model"],
-      "description": "先在本机扩写提示词，再使用原生 MiniMax Image 生成。仅支持文生图。"
+      "description": "先在本机根据文字和可选参考图扩写提示词，再使用原生 MiniMax Image 生成。"
     }
   ]
 }

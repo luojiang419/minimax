@@ -4,7 +4,7 @@ import zipfile
 
 import pytest
 
-from scripts.build_linux_update import validate_cluster_capabilities
+from scripts.build_linux_update import build as build_update, validate_cluster_capabilities
 from scripts.build_portable_linux import build
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -32,3 +32,14 @@ def test_portable_installer_version_mismatch_is_rejected_before_writing(tmp_path
     with pytest.raises(ValueError,match='便携安装器不一致'):
         build(application,tmp_path,output)
     assert not output.exists()
+
+
+def test_update_packages_repair_under_a_path_supported_by_linux_013(tmp_path):
+    output = tmp_path / 'update'
+    manifest = build_update(output, '0.1.22', '测试升级包')
+    with zipfile.ZipFile(output / manifest['asset']['name']) as archive:
+        assert 'deployment/repair-node.py' not in archive.namelist()
+        assert archive.read('scripts/repair-node.py') == (
+            ROOT / 'deploy/compute-node/runtime/repair-node.py'
+        ).read_bytes()
+        assert '"$ROOT/scripts/repair-node.py"' in archive.read('deployment/start-node.sh').decode()

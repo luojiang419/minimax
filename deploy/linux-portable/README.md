@@ -9,8 +9,8 @@
 可以将 Windows 的 ComfyUI `models` 文件夹复制到目标机，也可以使用空目录，后续生成时自动补齐。保留 `diffusion_models`、`text_encoders`、`vae`、`loras` 等类别目录与文件名。以下示例使用 `/srv/minimax-models`；目录不存在时安装器自动创建，空目录会赋予 `minimax` 服务账号写入权限。已有模型目录保留原文件及其权限，需要允许服务账号读取；后续自动下载还需写入权限。省略 `--model-dir` 则使用安装目录内、由安装器创建的可写模型目录。
 
 ```bash
-tar -xzf MiniMax-H3-Linux-Portable-0.1.21.tar.gz
-cd MiniMax-H3-Linux-Portable-0.1.21
+tar -xzf MiniMax-H3-Linux-Portable-0.1.22.tar.gz
+cd MiniMax-H3-Linux-Portable-0.1.22
 sudo bash install.sh --model-dir /srv/minimax-models
 ```
 
@@ -37,7 +37,7 @@ sudo /opt/minimax-workbench/venv/bin/python /opt/minimax-workbench/deployment/ch
 
 安装完成后服务随 systemd 开机启动。GPU 模式下无卡开机可先使用网页，租卡后按 GPU 模式开机由 Supervisor 启动可见显卡的 worker。实际 A100 上用五条标准 H3 任务验证四条同时执行、余下一条排队。
 
-## 0.1.21 的全局顺序与镜像修复
+## 0.1.22 的全局顺序与镜像修复
 
 图片和标准H3视频可跨机分配到空闲显卡；每卡一次执行一项。任务列表按生成中、排队、历史分组，活动任务优先按提交序号显示。
 

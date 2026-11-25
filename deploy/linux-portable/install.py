@@ -30,7 +30,7 @@ SYSTEM_PACKAGES = (
     'libgomp1', 'libsndfile1',
 )
 PORT = 7890
-VERSION = '0.1.21'
+VERSION = '0.1.22'
 
 
 def run(*args, **kwargs):

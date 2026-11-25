@@ -243,13 +243,16 @@ def test_public_status_polling_and_download_route(tmp_path):
     (tmp_path / 'config').mkdir()
     (tmp_path / 'config/cluster.json').write_text(json.dumps(config()), encoding='utf-8')
     app = FastAPI()
-    runtime = install_cluster(app, FakeJobs(), root=tmp_path, archive=None, prepare=None)
+    runtime = install_cluster(app, FakeJobs(), root=tmp_path, archive=None, prepare=None, service_uptime=lambda: 123.5)
     identifier = runtime.store.submit(str(uuid.uuid4()), {'prompt': 'test'})['id']
     runtime.store.assign(identifier, 'B')
     record = json.loads(runtime.store.get(identifier)['record'])
     runtime.store.update(identifier, dict(record, status='done', output='/outputs/test.mp4'))
     # 不启动协调线程：该用例只验证真实 ASGI 的读与媒体路由。
     with TestClient(app) as client:
+        status = client.get('/api/status')
+        assert status.status_code == 200
+        assert status.json()['uptime_seconds'] == 123.5
         result = client.get('/api/jobs/' + identifier)
         assert result.status_code == 200
         assert result.json()['source_node'] == 'B'

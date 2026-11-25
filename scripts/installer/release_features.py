@@ -88,7 +88,7 @@ FEATURES = {
     'responsive-model-download-progress': {
         'app/workflow_center.py': ('def download_status(', 'def queue_downloads(', "min(downloaded, item['bytes'])"),
         'desktop-workbench/src/workflow-center.js': ('download_status', 'queue_downloads', '--wc-progress'),
-        'desktop-workbench/src/workflow-center.css': ('@container (max-width:880px)', '--wc-progress'),
+        'desktop-workbench/src/workflow-center.css': ('@container (max-width: 980px)', '[data-setting-pane="model-downloads"] .wc-table-wrap tbody tr', '--wc-progress'),
         'web/studio/workflow-center.js': ('download_status', 'queue_downloads', '--wc-progress'),
     },
     'verified-model-reference-recovery': {
@@ -120,6 +120,25 @@ FEATURES = {
         'desktop-workbench/src/video-comparison.js': ('automatic?{url:originalUrl}:sources[selected]', '原片 · 未超分'),
         'web/studio/demo-runtime.js': ('function taskUpscaledWork(', 'upscaledWork:taskUpscaledWork', 'downloadWork(selectedTaskWork(job))'),
         'web/studio/video-comparison.js': ('automatic?{url:originalUrl}:sources[selected]', '原片 · 未超分'),
+    },
+    'video-automatic-upscale-after-generation': {
+        'app/server.py': ('def _submit_upscale(', 'JobManager(queue_upscale='),
+        'app/jobs.py': ("settings.get('auto_upscale') is True",),
+        'app/upscale_settings.py': ('"auto_upscale": False',),
+        'desktop-workbench/src/upscale-settings.js': ('settings.auto_upscale === true', 'auto_upscale:'),
+        'web/studio/upscale-settings.js': ('settings.auto_upscale === true', 'auto_upscale:'),
+    },
+    'workflow-settings-wide-layout': {
+        'desktop-workbench/src/workflow-center.js': ('wc-model-components', 'wc-sampling', "toolbarGroup('fields'"),
+        'desktop-workbench/src/workflow-center.css': ('.wc-toolbar-fields', '.wc-model-components'),
+        'web/studio/workflow-center.js': ('wc-model-components', 'wc-sampling', "toolbarGroup('fields'"),
+        'web/studio/workflow-center.css': ('.wc-toolbar-fields', '.wc-model-components'),
+    },
+    'service-process-uptime': {
+        'app/server.py': ('def service_uptime(', '"uptime_seconds": service_uptime()'),
+        'app/cluster.py': ("view['uptime_seconds'] = service_uptime()",),
+        'desktop-workbench/src/demo-runtime.js': ('function renderServiceUptime(', 'apiStatus?.uptime_seconds'),
+        'web/studio/demo-runtime.js': ('function renderServiceUptime(', 'apiStatus?.uptime_seconds'),
     },
     'selected-image-workflow-auto-preparation': {
         'app/workflow_center.py': ("kind in {'图片', '视频'}", "w['style'] = 'krea-style'"),

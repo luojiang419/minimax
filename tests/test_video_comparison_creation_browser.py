@@ -90,7 +90,7 @@ def test_video_card_comparison_and_export(tmp_path, monkeypatch):
                 download.value.save_as(tmp_path/'upscale-comparison.mp4')
                 assert (tmp_path/'upscale-comparison.mp4').stat().st_size>1000
                 page.set_viewport_size({'width':640,'height':720});assert dialog.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
-                out=ROOT/'outputs/video-batch297';out.mkdir(exist_ok=True);page.screenshot(path=str(out/'upscale-comparison-mobile.png'));page.set_viewport_size({'width':1440,'height':900});page.screenshot(path=str(out/'upscale-comparison.png'))
+                out=ROOT/'outputs/video-batch297';out.mkdir(parents=True,exist_ok=True);page.screenshot(path=str(out/'upscale-comparison-mobile.png'));page.set_viewport_size({'width':1440,'height':900});page.screenshot(path=str(out/'upscale-comparison.png'))
                 page.keyboard.press('Escape');expect(dialog).not_to_be_visible();assert not errors,errors
                 browser.close()
         finally:server.shutdown()

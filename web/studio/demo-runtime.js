@@ -649,6 +649,10 @@ window.addEventListener('message',async event=>{
 window.addEventListener('message', async event => {
   const frame = qs('.image-studio-frame');
   if (!frame?.hasAttribute('src') || event.source !== frame.contentWindow || event.origin !== new URL(frame.src).origin) return;
+  if (event.data?.type === 'image-studio-settings') {
+    if(window.MinimaxBrowser?.canManage===false){notifyError('请联系服务管理员配置 AI 助手');return;}
+    showPage('settings');showSettingsGroup('assistant');return;
+  }
   if (event.data?.type === 'image-studio-ready') { root.classList.remove('image-viewer-open'); sendImageStudioTheme(); return; }
   if (event.data?.type === 'image-studio-edit-received') { runtime.imageEditId = null; return; }
   if (event.data?.type === 'image-studio-viewer-state') {
@@ -4435,6 +4439,9 @@ taskStartup.then(()=>pollers.forEach((poller) => poller.wake()))
 
 qsa('[data-quick-mode]').forEach(button => button.addEventListener('click', () => assetPicker.setMode(button.dataset.quickMode)));
 intercept(qs('.quick-open-output'), () => isNode() ? showPage('works') : invoke('open_generated_directory'));
+if(new URLSearchParams(location.search).get('settings')==='assistant'&&window.MinimaxBrowser?.canManage!==false){
+  showPage('settings');showSettingsGroup('assistant');
+}
 intercept(qs('.quick-performance'), () => { showPage('settings'); showSettingsGroup('generation', qs('[data-setting-pane="performance"]')); });
 for (const selector of ['.work-prompt', '.duration-input', '.steps-input', '.seed-input', '.resolution-select']) {
   qs(selector).addEventListener('input', saveDraft);

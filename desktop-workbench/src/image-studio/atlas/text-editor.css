@@ -1,0 +1,31 @@
+/* 真实 Atlas 页面中的文本演示，继承现有主题、工具栏和图层样式。 */
+#atlasTextCanvas{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none}
+#atlasTextRegions{position:absolute;inset:0;z-index:12;pointer-events:none}
+.atlas-text-region{position:absolute;border:1.5px solid var(--sy-accent,#d8dee9);pointer-events:auto;cursor:move;background:#b6cbb209}
+.atlas-text-region:not(.selected){border-style:dashed;opacity:.65}
+.atlas-text-region.selected{outline:1px solid #15181588}
+.atlas-text-label{position:absolute;left:-1px;bottom:100%;padding:3px 6px;background:var(--sy-accent,#e5e9f0);color:var(--sy-accent-text,#10131a);font-size:10px;white-space:nowrap;pointer-events:none;border-radius:4px 4px 0 0}
+.atlas-text-region:not(.selected) .atlas-text-label{display:none}
+.atlas-text-region i{position:absolute;width:8px;height:8px;background:var(--sy-accent,#e5e9f0);border:1px solid var(--sy-panel,#222);z-index:1}
+.atlas-text-region i[data-corner=nw]{left:-5px;top:-5px;cursor:nwse-resize}.atlas-text-region i[data-corner=ne]{right:-5px;top:-5px;cursor:nesw-resize}.atlas-text-region i[data-corner=sw]{left:-5px;bottom:-5px;cursor:nesw-resize}.atlas-text-region i[data-corner=se]{right:-5px;bottom:-5px;cursor:nwse-resize}
+#canvasArea.atlas-text-drawing{cursor:crosshair}#canvasArea.atlas-text-drawing .hotspot,#canvasArea.atlas-text-drawing .hotspot *{pointer-events:none!important}#canvasArea.atlas-text-editing #annotationLayer{pointer-events:none}#canvasArea.atlas-text-editing .hotspot{pointer-events:none}
+/* 与标定局部编辑器保持相同的面板尺寸、输入区和两列操作布局。 */
+#atlasTextPanel{display:flex;flex-direction:column;position:fixed;z-index:1100;width:320px;max-width:calc(100vw - 24px);padding:10px;border:1px solid var(--sy-line-strong,#4a503d);border-radius:10px;background:var(--sy-panel,#252720);color:var(--sy-text,#edf0e6);box-shadow:0 12px 34px #0005;font-size:11px;line-height:1.5;max-height:360px;overflow:hidden}
+#atlasTextPanel[hidden],#atlasTextPanel [hidden],#atlasTextCanvas[hidden],#atlasTextRegions[hidden]{display:none!important}
+#atlasTextPanel header{flex-shrink:0;display:flex;align-items:center;gap:6px;cursor:grab;touch-action:none;user-select:none;margin-bottom:7px}#atlasTextPanel header:active{cursor:grabbing}#atlasTextPanel header b{font-size:11px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#atlasTextSaveStatus{font-size:9px;color:var(--sy-muted)}
+#atlasTextClose{border:0;background:transparent;color:var(--sy-muted,#b4baa9);cursor:pointer;font-size:11px;padding:0}
+#atlasTextContent{font:inherit;flex-shrink:0;display:block;resize:vertical;width:100%;min-height:54px;max-height:120px;padding:7px;border:1px solid var(--sy-line-strong,#4d5740);border-radius:5px;background:var(--sy-control,#2d3226);color:var(--sy-text,#edf1e6);line-height:1.5;margin:0 0 7px}
+#atlasTextPanel .atlas-text-options{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin-bottom:6px;flex-shrink:0}
+#atlasTextFont{font:inherit;width:100%;min-width:0;padding:5px 7px;border-radius:5px;border:1px solid var(--sy-line-strong);background:var(--sy-control);color:var(--sy-text)}
+#atlasTextPanel .atlas-local-submit{flex-shrink:0}
+#atlasTextPanel button[aria-pressed=true]{background:var(--sy-accent);color:var(--sy-accent-text)}#atlasTextPanel button:disabled{opacity:.35;cursor:default}
+#atlasTextParameters{min-height:0;overflow:auto;flex-shrink:1;border-top:1px solid var(--sy-line);padding-top:10px;margin-top:10px}
+#atlasTextParameters label{color:var(--sy-muted);font-size:10px}#atlasTextParameters input[type=number]{font:inherit;color:var(--sy-text);background:var(--sy-control);border:1px solid var(--sy-line-strong);border-radius:5px}
+#atlasTextPanel .atlas-text-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:10px}#atlasTextPanel .atlas-text-grid input{width:100%;height:29px;padding:3px 7px;margin-top:4px}
+#atlasTextPanel .atlas-text-format{display:flex;gap:6px;align-items:center;margin-bottom:10px}#atlasTextPanel input[type=color]{width:32px;height:28px;padding:2px;background:var(--sy-control);border:1px solid var(--sy-line-strong);border-radius:5px}#atlasTextPanel input[type=checkbox]{accent-color:var(--sy-accent)}
+#atlasTextPanel .atlas-text-fit{display:flex;gap:6px;align-items:center;margin:8px 0 12px}#atlasTextPanel .atlas-text-fit output{margin-left:auto;font-size:9px}
+#atlasTextPanel .atlas-text-extra-actions{display:flex;gap:5px;flex-wrap:wrap}
+#atlasTextLayerList .atlas-text-type{width:32px;height:34px;display:grid;place-items:center;background:var(--sy-control);border:1px solid var(--sy-line-strong);border-radius:5px;font:23px Georgia;color:var(--sy-accent)}
+#atlasTextLayerList .atlas-edit-layer{padding:8px;cursor:pointer}#atlasTextLayerList .layer-row{display:flex;gap:7px;align-items:center}#atlasTextLayerList .layer-copy{flex:1;min-width:0}#atlasTextLayerList .layer-copy b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}#atlasTextLayerList .layer-copy small{display:block;font-size:9px;color:var(--sy-muted);margin-top:4px}#atlasTextLayerList .layer-edit{display:flex;gap:5px;margin-top:6px}#atlasLayers:has(#atlasTextLayerList article)>.atlas-layers-empty{display:none}
+#atlasTextDemoBadge{font-size:9px;color:var(--sy-muted);border:1px solid var(--sy-line);border-radius:5px;padding:3px 6px;white-space:nowrap;align-self:center}
+@media(max-width:700px){#atlasTextDemoBadge{display:none}}

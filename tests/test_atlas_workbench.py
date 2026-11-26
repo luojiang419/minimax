@@ -1,0 +1,139 @@
+"""原版编辑器的真实接口、作品合成与图片用户隔离。"""
+import io
+import time
+from unittest.mock import Mock
+
+import pytest
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+from fastapi.testclient import TestClient
+from PIL import Image
+
+import app.image_studio as module
+from app.atlas_workbench import PREFIX
+from app.qwen_keys import QwenPrincipal
+from tests.test_image_studio import studio
+
+SOURCE_ID = 'a' * 32
+
+
+def make_app(studio, monkeypatch):
+    image = Image.new('RGB', (800, 600), '#587d69')
+    image.save(studio.directory / f'{SOURCE_ID}.png')
+    studio.save('images', {'id': SOURCE_ID, 'prompt': '原图', 'width': 800, 'height': 600,
+                          'created_at': 1, 'url': f'/api/image-studio/images/{SOURCE_ID}/file'})
+    monkeypatch.setattr(module, 'ImageStudio', lambda _: studio)
+    monkeypatch.setenv('MINIMAX_IMAGE_STUDIO_DIR', str(studio.directory))
+    app = FastAPI()
+    module.install_routes(app, Mock())
+    from app.browser_assets import asset_prefix
+    app.mount(asset_prefix(module.WEB_DIR), StaticFiles(directory=str(module.WEB_DIR)))
+    return app
+
+
+def wait_job(client, url):
+    deadline = time.monotonic() + 12
+    while time.monotonic() < deadline:
+        response = client.get(url)
+        assert response.status_code == 200, response.text
+        value = response.json()
+        if value['status'] not in {'queued', 'running'}:
+            assert value['status'] == 'succeeded', value
+            return value
+        time.sleep(.03)
+    raise AssertionError('原版编辑任务超时')
+
+
+def test_upstream_edit_generate_layers_versions_and_gallery(studio, monkeypatch):
+    app = make_app(studio, monkeypatch)
+    generated = []
+
+    def create(request, principal):
+        generated.append((request, principal))
+        identifier = 'b' * 32
+        Image.new('RGB', tuple(map(int, request.size.split('x'))), '#c13f56').save(studio.directory / f'{identifier}.png')
+        studio.save('images', {'id': identifier, 'atlas_internal': True})
+        return {'id': 'c' * 32, 'status': 'completed', 'images': [{'id': identifier}]}
+
+    monkeypatch.setattr(studio, 'create', create)
+    with TestClient(app) as client:
+        response = client.post(PREFIX + '/sources/' + SOURCE_ID)
+        assert response.status_code == 200, response.text
+        document = response.json()
+        assert document['slots'] == []
+        assert client.post(PREFIX + '/sources/' + SOURCE_ID).json()['document_id'] == document['document_id']
+        identifier = document['document_id']
+        base = PREFIX + '/documents/' + identifier
+        document['slots'] = [{'slot_id': 'SLOT_01', 'name': '手工标定', 'bbox': [80, 90, 220, 190]}]
+        saved = client.put(base, json=document)
+        assert saved.status_code == 200, saved.text
+        draft = client.put(base + '/local/drafts/SLOT_01', json={
+            'prompt': '只改变标定范围的颜色', 'provider_id': 'minimax', 'model': 'minimax-image',
+            'target': 'region', 'feather': 0, 'expected_revision': 0,
+        })
+        assert draft.status_code == 200, draft.text
+        mask = client.post(base + '/local/masks', json={'slot_id': 'SLOT_01', 'draft_revision': draft.json()['revision']})
+        assert mask.status_code == 200, mask.text
+        mask = wait_job(client, base + '/local/masks/' + mask.json()['id'])
+        candidate = client.post(base + '/local/candidates', json={'slot_id': 'SLOT_01',
+            'draft_revision': draft.json()['revision'], 'mask_id': mask['id'], 'auto_apply': True})
+        assert candidate.status_code == 200, candidate.text
+        candidate = wait_job(client, base + '/local/candidates/' + candidate.json()['id'])
+        state = client.get(base + '/local').json()
+        assert state['active'] == {'SLOT_01': candidate['id']}
+        image_response = client.get(state['output_url'])
+        assert image_response.status_code == 200
+        result = Image.open(io.BytesIO(image_response.content)).convert('RGB')
+        assert result.size == (800, 600)
+        assert result.getpixel((10, 10)) == (88, 125, 105)
+        assert result.getpixel((160, 160)) == (193, 63, 86)
+        work = client.post(base + '/save-work').json()
+        assert studio.get('images', work['id'])['atlas_document_id'] == identifier
+        assert client.get(work['url']).status_code == 200
+        assert client.post(PREFIX + '/sources/' + work['id']).json()['document_id'] == identifier
+        assert all(not item.get('atlas_internal') for item in studio.list('images'))
+        request, principal = generated[0]
+        assert request.model == 'minimax-image' and len(request.image) == 2
+        assert '<Picture 1>' in request.prompt and '粉色轮廓' in request.prompt
+        assert principal.role == 'admin'
+        hidden = client.put(base + '/local/layers', json={'expected_revision': state['revision'], 'layers': [
+            {'slot_id': 'SLOT_01', 'visible': False, 'opacity': 100, 'mask_kind': 'candidate'}]})
+        assert hidden.status_code == 200, hidden.text
+        undone = client.post(base + '/local/history/undo', json={'expected_revision': hidden.json()['revision']})
+        assert undone.status_code == 200, undone.text
+        assert client.get(PREFIX + '/history/settings').json()['retention'] == 'forever'
+        assert len(client.get(base + '/local').json()['candidates']) == 1
+
+
+def test_atlas_records_and_artifacts_are_scoped_to_image_key(studio, monkeypatch):
+    app = make_app(studio, monkeypatch)
+    principal = {'value': QwenPrincipal(id='user-a', role='api')}
+    monkeypatch.setattr(studio.keys, 'principal', lambda request: principal['value'])
+    source = studio.get('images', SOURCE_ID); source['key_id'] = 'user-a'; studio.save('images', source)
+    with TestClient(app) as client:
+        response = client.post(PREFIX + '/sources/' + SOURCE_ID)
+        assert response.status_code == 200, response.text
+        document = response.json()
+        principal['value'] = QwenPrincipal(id='user-b', role='api')
+        assert client.post(PREFIX + '/sources/' + SOURCE_ID).status_code == 404
+        assert client.get(PREFIX + '/documents/' + document['document_id']).status_code == 404
+        assert client.get(document['base_url']).status_code == 404
+        assert client.get(PREFIX + '/history/tasks').json()['tasks'] == []
+
+
+def test_release_guard_accepts_upstream_geometry_and_rejects_missing_resize(tmp_path, monkeypatch):
+    from pathlib import Path
+    import shutil
+    import scripts.installer.release_features as release
+    root = Path(__file__).resolve().parents[1]
+    feature = 'local-image-edit-resize-and-focus'
+    for relative in set(release.FEATURE_FILES) | {'web/studio/workflow-center.js'}:
+        destination = tmp_path / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(root / relative, destination)
+    monkeypatch.setattr(release, 'FEATURES', {feature: release.FEATURES[feature]})
+    assert feature in release.validate_features(tmp_path)
+    path = tmp_path / 'web/image-studio/atlas/index.html'
+    path.write_text(path.read_text(encoding='utf-8').replace('function moveHotspot(', 'function removedMove('), encoding='utf-8')
+    with pytest.raises(ValueError, match='累计功能回退'):
+        release.validate_features(tmp_path)

@@ -308,15 +308,19 @@ def prepare_package(
             images.append(out / "annotated.png")
             roles.append("Image 3: LOCATOR，图1的同坐标编号定位副本，仅用于绑定要求，不是参考成品。编号框只是定位锚点，不是物体裁切边界。")
         policies = []
+        reference_indices_by_slot = {}
         for slot in group:
             sx, sy, sw, sh = slot.bbox
+            reference_indices = []
             # 编号定位统一由同视野标定图提供，不额外塞入逐框定位裁片。
             for ref_index, reference_path in enumerate(references[slot.slot_id]):
                 dest = out / (f"{slot.slot_id}-reference.png" if ref_index == 0 else f"{slot.slot_id}-{ref_index + 1}-reference.png")
                 with Image.open(reference_path) as reference:
                     reference.convert("RGB").save(dest)
                 images.append(dest)
+                reference_indices.append(len(images))
                 roles.append(f"Image {len(images)}: REF_{slot.slot_id}_{ref_index+1}，仅作为 {slot.slot_id} 的新内容来源。")
+            reference_indices_by_slot[slot.slot_id] = reference_indices
             policies.append(
                 {
                     "slot_id": slot.slot_id,
@@ -368,6 +372,9 @@ background=template_design 时保留/重建原设计背景，不复制参考拍�
                 "aspect_ratio": aspect,
                 "images": [str(p.relative_to(folder)) for p in images],
                 "roles": roles,
+                "edit_contract": {"version": 1, "canvas": transform["size"],
+                                  "edits": [{**policy, 'reference_indices': reference_indices_by_slot[policy['slot_id']]} for policy in policies],
+                                  "coherent": coherent},
                 "status": "prepared",
                 "attempt": 0,
                 **({"reconstruction_envelopes": {s.slot_id: context for s in group},

@@ -10,6 +10,12 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'image-output-reuse-and-background-preparation': {
+        'desktop-workbench/src/image-studio/index.html': ('id="reuseImages"', 'id="modelPreparation"'),
+        'desktop-workbench/src/image-studio/app.js': ("$('reuseImages').onclick", "modelPreparing===base", 'referencesLoading>0||Boolean(error)'),
+        'web/image-studio/index.html': ('id="reuseImages"', 'id="modelPreparation"'),
+        'web/image-studio/app.js': ("$('reuseImages').onclick", "modelPreparing===base", 'referencesLoading>0||Boolean(error)'),
+    },
     'assistant-model-variants-and-vram': {
         'app/local_assistant_variants.py': ('FAMILIES = {', 'VARIANTS = (', 'PROJECTORS = ('),
         'app/local_assistant_models.py': ('def _mirror_matches(', 'def _is_modelscope(', 'probe_modelscope'),

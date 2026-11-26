@@ -187,6 +187,8 @@ def locator_prompt(target: str) -> str:
         '"negative_points":[[x,y],[x,y]],"confidence":0.95}. '
         "Coordinates MUST be normalized integers from 0 to 1000 in this cropped image. "
         "box_2d is the tight bounding rectangle of the entire target including its edges. "
+        "Every positive point [x,y] must satisfy xmin < x < xmax and ymin < y < ymax. "
+        "Expand the box to include ALL visible target parts before choosing points; never put a point on or outside its box. "
         "Positive points MUST be well inside target fabric, on separate parts (both legs for pants). "
         "Negative points are OPTIONAL: prefer [] over an uncertain point. Use only confidently non-target background or skin, NOT within target. "
         "Return a single JSON OBJECT, not a list. Use at most 8 positive and 8 negative points. "
@@ -217,6 +219,13 @@ def validate_locator(value: dict) -> dict:
     y1, x1, y2, x2 = box
     if x2-x1 < 8 or y2-y1 < 8:
         raise LocatorError("目标框无效或过小")
+    # 视觉定位的归一化整数可能相差一两个实际像素；仅容忍 0.8% 内的框边量化误差。
+    px1, py1 = positive.min(axis=0)
+    px2, py2 = positive.max(axis=0)
+    if max(x1-px1, y1-py1, px2-x2, py2-y2) <= 8:
+        x1, y1 = max(0, min(x1, px1-1)), max(0, min(y1, py1-1))
+        x2, y2 = min(1000, max(x2, px2+1)), min(1000, max(y2, py2+1))
+        box = np.asarray([y1, x1, y2, x2])
     if any(not (x1 < x < x2 and y1 < y < y2) for x,y in positive):
         raise LocatorError("服装定位点落在目标框外")
     return {"box_2d": box.tolist(), "positive_points": positive.tolist(), "negative_points": negative.tolist(), "confidence": confidence}

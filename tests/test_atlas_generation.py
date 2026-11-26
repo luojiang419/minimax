@@ -29,6 +29,15 @@ def test_generic_clothes_and_shoes_get_object_masks_instead_of_rectangles():
     validate_mask_target({'target': 'region', 'manual': True}, {'target': 'auto', 'prompt': '衣服改为红色'})
 
 
+def test_locator_allows_small_rounding_error_but_rejects_wrong_points():
+    from app.atlas_upstream.local_masks import validate_locator, LocatorError
+    value = {'box_2d': [490, 225, 786, 869], 'positive_points': [[660, 790], [267, 705]], 'negative_points': [], 'confidence': .97}
+    assert validate_locator(value)['box_2d'][2] > 790
+    value['positive_points'] = [[660, 950]]
+    with pytest.raises(LocatorError):
+        validate_locator(value)
+
+
 def test_recolor_retains_connected_background_but_applies_object_color():
     from PIL import ImageDraw
     from app.atlas_generation import preserve_neutral_background, locks_neutral_background

@@ -56,6 +56,7 @@ Source: "{#ProjectRoot}\scripts\start_compute_node.ps1"; DestDir: "{app}\scripts
 Source: "{#ProjectRoot}\scripts\configure_hardware.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 #include "h3-bootstrap-files.iss"
 Source: "{#ProjectRoot}\app\*.py"; DestDir: "{app}\app"; Excludes: "h3_models.py,h3_dependencies.py,clone_depth_runtime.py,process_lock.py"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\atlas_upstream\*"; DestDir: "{app}\app\atlas_upstream"; Excludes: "__pycache__\*,*.pyc,*.pyo"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
 Source: "{#ProjectRoot}\app\dlss5_vendor\*"; DestDir: "{app}\app\dlss5_vendor"; Excludes: "*.pyc"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\install_dlss5_runtime.py"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\dlss5-runtime.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall

@@ -137,3 +137,15 @@ def test_release_guard_accepts_upstream_geometry_and_rejects_missing_resize(tmp_
     path.write_text(path.read_text(encoding='utf-8').replace('function moveHotspot(', 'function removedMove('), encoding='utf-8')
     with pytest.raises(ValueError, match='累计功能回退'):
         release.validate_features(tmp_path)
+
+
+def test_installer_payload_includes_the_complete_upstream_package():
+    from pathlib import Path
+    from scripts.installer.release_features import payload_snapshot
+    root = Path(__file__).resolve().parents[1]
+    payload = payload_snapshot(root)
+    package = root / 'app/atlas_upstream'
+    required = [p.relative_to(root).as_posix() for p in package.rglob('*')
+                if p.is_file() and '__pycache__' not in p.parts]
+    assert required and all(name in payload for name in required)
+    assert not any('__pycache__' in name or name.endswith('.pyc') for name in payload)

@@ -103,8 +103,13 @@ def component_runtime_root(manager) -> Path:
     return root
 
 
+def _download_progress(progress):
+    # 上游蒙版任务使用单参数阶段回调，工作台下载器使用百分比与说明双参数。
+    return lambda percent, message: progress('loading_model' if percent >= 100 else 'preparing_component') if progress else None
+
+
 def _runtime(download: bool = False, progress=None):
-    # 工作台沿用现有 Python 依赖补齐；权重按原版固定 revision 首用缓存。
+    # 复用完整 Python 依赖；模型由固定魔塔清单补齐，不依赖 HF 网络。
     if download:
         import importlib.util
         from ..config import ROOT_DIR
@@ -115,7 +120,7 @@ def _runtime(download: bool = False, progress=None):
                 sys.path.insert(0, str(packages))
         if importlib.util.find_spec('transformers') is None:
             from ..image_background_runtime import prepare_dependencies
-            packages = prepare_dependencies(ROOT_DIR)
+            packages = prepare_dependencies(ROOT_DIR, _download_progress(progress))
             if str(packages) not in sys.path:
                 sys.path.insert(0, str(packages))
     return None
@@ -129,9 +134,9 @@ def model_path(download: bool = False, progress=None) -> Path:
         if not all((root / name).is_file() for name in ("config.json", "model.safetensors", "preprocessor_config.json")):
             raise ValueError("自动蒙版模型不完整，请重新安装组件")
         return root
-    hub = importlib.import_module("huggingface_hub")
-    return Path(hub.snapshot_download(repo_id=MODEL_ID, revision=MODEL_REVISION,
-        allow_patterns=["config.json", "model.safetensors", "preprocessor_config.json"], local_files_only=not download))
+    from ..config import ROOT_DIR
+    from ..creative_resources import sam_path
+    return sam_path(ROOT_DIR, download=download, emit=_download_progress(progress))
 
 
 def availability() -> dict:

@@ -112,6 +112,8 @@ ASSETS = {
     },
     "llama-runtime": {
         "name": "本地推理组件", "filename": "llama-b12559-bin-win-cpu-x64.zip", "size": 24876565,
+        "modelscope": ("jiangjiang419/minimaxh3", "master"),
+        "remote_filename": "assistant-deps/b12559-win-cpu-x64-1/llama-b12559-bin-win-cpu-x64.zip",
         "sha256": "2f3dcb3aea4f52bf734f52040d2a688bdd76c2f762ae200a159646b37d84e393",
         "urls": ["https://github.com/ggml-org/llama.cpp/releases/download/b12559/llama-b12559-bin-win-cpu-x64.zip"],
         "description": "下载此独立组件即可使用 CPU 解析，无需其他工作台。", "license": "MIT", "kind": "runtime",

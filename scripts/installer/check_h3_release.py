@@ -63,6 +63,9 @@ BOOTSTRAP_FILES = (
     "third_party/qwen-image21/prompt_rewrite/system_prompt_edit.txt",
     "third_party/qwen-image21/prompt_rewrite/LICENSE",
 ) + BACKGROUND_FILES + VOSR_FILES + VOSR_SOURCE_FILES + EXTERNAL_MODEL_FILES + H3_MODEL_FILES + SHOT_FILES + PROMPT_INTENT_FILES
+CREATIVE_FILES = ('app/creative_resources.py', 'scripts/creative-tools-resources.json',
+                  'third_party/sam/LICENSE', 'third_party/sam/NOTICE')
+BOOTSTRAP_FILES += CREATIVE_FILES
 NODE_REQUIRED = {
     "custom_nodes/ComfyUI-KJNodes/__init__.py",
     "custom_nodes/ComfyUI-KJNodes/nodes/model_optimization_nodes.py",
@@ -212,6 +215,14 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
             raise ValueError('缺少跨版本自动补齐文件：' + name)
     from scripts.installer.release_features import validate_features, payload_snapshot
     features = validate_features(root)
+    from app.creative_resources import load_manifest as load_creative, valid_tree as creative_valid
+    creative = load_creative(root)
+    if not creative_valid(root / 'web', creative['resources']['web']):
+        raise ValueError('局部编辑或 AI 片场完整资源与清单不一致')
+    creative_bootstrap = (root / 'scripts/installer/h3-bootstrap-files.iss').read_text(encoding='utf-8')
+    for name in CREATIVE_FILES[:2]:
+        if '{#ProjectRoot}\\' + name.replace('/', '\\') not in creative_bootstrap:
+            raise ValueError('升级包遗漏创作资源自动补齐文件：' + name)
     validate_image_reference_routing(root)
     manifest = json.loads(manifest_path(root).read_text(encoding="utf-8"))
     validate_manifest(manifest)

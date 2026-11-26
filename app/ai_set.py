@@ -88,6 +88,8 @@ class AISetStore:
 def install_ai_set(app, *, data_root, web_root, owner, assistant, video_root=None):
     if getattr(app.state, "ai_set_service", None):
         return
+    from .creative_resources import install_web_recovery
+    install_web_recovery(app, Path(__file__).resolve().parents[1], Path(web_root))
     store = AISetStore(data_root)
     app.state.ai_set_service = store
     router = APIRouter(prefix="/api/ai-set")

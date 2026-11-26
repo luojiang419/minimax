@@ -1,0 +1,7 @@
+SAM (Segment Anything), Meta Platforms, Inc. and affiliates.
+License: Apache License 2.0; see LICENSE.
+Original model: https://huggingface.co/facebook/sam-vit-base
+Model revision: 70c1a07f894ebb5b307fd9eaaee97b9dfc16068f
+Original implementation: https://github.com/facebookresearch/segment-anything
+Model weights, config.json and preprocessor_config.json are mirrored unchanged.
+Used by MiniMax H3 Workbench for local image editing masks on CPU.

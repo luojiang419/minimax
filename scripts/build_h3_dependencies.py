@@ -286,6 +286,9 @@ if __name__ == "__main__":
     parser.add_argument("--additional-package-site", type=Path, action="append", help="补充依赖来源，按固定版本选择")
     parser.add_argument('--profile', type=Path, help='已验证的新核心完整节点和Python版本配置')
     parser.add_argument('--background-only', action='store_true', help='构建透明背景独立 Python 完整依赖，不替换 PyTorch')
+    parser.add_argument('--creative-tools', action='store_true', help='构建局部编辑 SAM 与 AI 片场完整资源')
+    parser.add_argument('--sam-model', type=Path, help='固定 revision 的 SAM ViT base 缓存目录')
+    parser.add_argument('--reuse-creative-manifest', type=Path, help='复用内容不变的既有 SAM 资源版本')
     parser.add_argument('--vsa', action='store_true', default=True, help='完整 Windows 快照持续包含 FastH3 VSA')
     parser.add_argument('--launcher-only', action='store_true')
     parser.add_argument('--sam-archive', type=Path)
@@ -300,7 +303,13 @@ if __name__ == "__main__":
         base_version = base_version or json.loads((ROOT/'scripts/h3-dependencies.json').read_text(encoding='utf-8'))['version']
         if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}', base_version):
             parser.error('核心依赖版本无效')
-    if args.workflow_source:
+    if args.creative_tools:
+        if not args.sam_model or not args.version:
+            parser.error('--creative-tools 需要 --sam-model 和不可覆盖的 --version')
+        from scripts.build_creative_resources import build
+        build(ROOT, args.output.resolve(), args.manifest or ROOT/'scripts/creative-tools-resources.json',
+              args.version, args.repo, args.sam_model.resolve(), args.reuse_creative_manifest)
+    elif args.workflow_source:
         build_workflow(args.output.resolve(), (args.manifest or ROOT / 'scripts/workflow-dependencies.json').resolve(),
                        args.version or '20261031-workflow-2', args.repo, args.workflow_source.resolve(), base_version)
     elif args.moss:

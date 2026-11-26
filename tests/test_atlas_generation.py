@@ -15,6 +15,20 @@ def test_color_edits_preserve_geometry_without_restricting_shape_changes():
     assert not is_color_edit('衣服改为红色，版型改成宽松长款')
 
 
+def test_recolor_retains_connected_background_but_applies_object_color():
+    from PIL import ImageDraw
+    from app.atlas_generation import preserve_neutral_background, locks_neutral_background
+    source = Image.new('RGB', (200, 200), '#d6d6d6')
+    ImageDraw.Draw(source).rectangle((50, 50, 150, 150), fill='green')
+    generated = Image.new('RGB', (200, 200), 'white')
+    ImageDraw.Draw(generated).rectangle((50, 50, 150, 150), fill='red')
+    result = preserve_neutral_background(source, generated)
+    assert result.getpixel((0, 0)) == (214, 214, 214)
+    assert result.getpixel((100, 100)) == (255, 0, 0)
+    assert locks_neutral_background({'edits': [{'instruction': '衣服改为红色'}]})
+    assert not locks_neutral_background({'edits': [{'instruction': '衣服改为白色'}]})
+
+
 def test_context_blend_preserves_pixels_outside_crop_and_keeps_edit_strength():
     from app.atlas_generation import restore_focus
     source = Image.new('RGB', (300, 200), 'green')

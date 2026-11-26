@@ -1,0 +1,81 @@
+"""旧超分历史与原片/超分菜单定位回归；全部使用隔离页面和模拟原生调用。"""
+import json
+from http.server import ThreadingHTTPServer
+from threading import Thread
+
+import pytest
+
+from tests.test_cloud_h3_browser import Handler, ROOT, sync_playwright
+from playwright.sync_api import expect
+
+
+@pytest.mark.parametrize('online', [True, False])
+def test_old_upscale_history_and_selected_version_path(online):
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    filename = '本地H3-385-LWai-20261125-205225.mp4'
+    upscaled = filename.replace('.mp4', '-dlss5-4x.mp4')
+    original = {'id': 'original', 'status': 'done', 'created_at': 100, 'mode': 'references',
+                'output': '/outputs/' + filename, 'prompt': '测试生成提示词',
+                'resolution': '0.4MP 16:9 - 864x480', 'duration': 10, 'steps': 35}
+    phantom = {'id': 'file:' + upscaled, 'status': 'done', 'created_at': 200,
+               'output': '/outputs/' + upscaled, 'duration': 0, 'steps': 0}
+    pending = {'id': 'pending', 'status': 'queued', 'created_at': 300, 'steps': 20}
+    rows = [pending, phantom, original]
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel='msedge', headless=True)
+            page = browser.new_page(viewport={'width': 1440, 'height': 960})
+            errors, dialogs = [], []
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            page.on('dialog', lambda dialog: (dialogs.append(dialog.message), dialog.accept()))
+            page.route('**/api/**', lambda route: route.fulfill(json={'items': [], 'total': 0}))
+            page.route('**/api/jobs', lambda route: route.fulfill(json={'items': [pending]}))
+            page.route('**/api/job-history?**', lambda route: route.fulfill(json={'items': rows, 'total': 3}))
+            page.route(f'http://127.0.0.1:{server.server_port}/', lambda route: route.fulfill(
+                response=(response := route.fetch()), body=response.text().replace('</head>', '''
+                <script>
+                const fixtureInvoke = window.__TAURI__.core.invoke;
+                window.__fixtureOnline = ONLINE;
+                window.__openedPaths = [];
+                window.__TAURI__.core.invoke = async (command,args) => {
+                  if(command === 'service_status') return {running:window.__fixtureOnline,web_url:location.origin};
+                  if(command === 'list_local_works') return {items:ROWS.filter(row=>row.output),total:2};
+                  if(command === 'open_work_video_path') {window.__openedPaths.push(args.sourceFilename);return;}
+                  return fixtureInvoke(command,args);
+                };
+                localStorage.setItem('minimax-upscale-records',JSON.stringify([{
+                  sourceId:'original',status:'done',name:UPSCALED,output:'/outputs/'+UPSCALED,
+                  path:'C:/fixture/'+UPSCALED
+                }]));
+                </script></head>'''.replace('ONLINE', json.dumps(online))
+                .replace('ROWS', json.dumps(rows)).replace('UPSCALED', json.dumps(upscaled)), 1)))
+            page.goto(f'http://127.0.0.1:{server.server_port}/')
+            page.locator('.dock [data-target="workbench"]').click()
+            card = page.locator('.task-card[data-job-id="original"]')
+            expect(card).to_be_visible()
+            expect(card).to_contain_text('35 Steps')
+            expect(page.locator('.task-card')).to_have_count(2 if online else 1)
+            expect(page.locator('.task-card[data-job-id^="file:"]')).to_have_count(0)
+            card.locator('.task-menu-trigger').click()
+            if online:
+                screenshot = ROOT / '.tmp/video-task-history-path/task-menu.png'
+                screenshot.parent.mkdir(parents=True, exist_ok=True)
+                expect(page.get_by_role('menuitem', name='打开路径', exact=True)).to_be_visible()
+                page.screenshot(path=str(screenshot), animations='disabled')
+            page.get_by_role('menuitem', name='打开路径', exact=True).click()
+            page.wait_for_function('window.__openedPaths.length === 1')
+            assert page.evaluate('window.__openedPaths') == [filename]
+            card.get_by_role('button', name='DLSS 5 4× 超分', exact=True).click()
+            card.locator('.task-menu-trigger').click()
+            page.get_by_role('menuitem', name='打开路径', exact=True).click()
+            page.wait_for_function('window.__openedPaths.length === 2')
+            assert page.evaluate('window.__openedPaths') == [filename, upscaled]
+            if online:
+                page.locator('.task-card[data-job-id="pending"] .task-menu-trigger').click()
+                expect(page.get_by_role('menuitem', name='打开路径', exact=True)).to_be_disabled()
+            assert not errors and not dialogs, (errors, dialogs)
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()

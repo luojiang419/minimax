@@ -1856,7 +1856,9 @@ const remoteArchive = new RemoteTaskArchive(invoke, async (base,path) => {
 window.addEventListener('task-persistence-error', event => {qs('.workbench-subtitle').textContent=`任务记录保存失败：${event.detail}。请暂时保持工作台运行。`;});
 function cachedTaskItems(){
   const rows=[...visiblePendingTasks().filter(row=>!row.clone&&(!isPlatform()||row.cloud)),...savedCloudTasks(true),...(!isPlatform()?[...remoteArchive.rows().filter(row=>row.kind!=='image'),...(runtime.visibleLocalTasks||[])]:[])];
-  return [...new Map(rows.map(row=>[taskKey(row),row])).values()].sort((a,b)=>(b.created_at||0)-(a.created_at||0)).slice(0,100);
+  // 兼容旧服务和已保存的远端历史：超分文件只作为原任务的可选版本。
+  const tasks=rows.filter(row=>!row.isUpscaleVariant && !(String(row.id).startsWith('file:')&&isUpscaleVideo(taskVideoName(row))));
+  return [...new Map(tasks.map(row=>[taskKey(row),row])).values()].sort((a,b)=>(b.created_at||0)-(a.created_at||0)).slice(0,100);
 }
 function renderCachedTasks(){renderTaskItems(cachedTaskItems());}
 function scheduleCloudSave(row){
@@ -2701,6 +2703,11 @@ function openPromptDialog(prompt, title = '作品提示词') {
   qs('.prompt-modal').classList.add('open');
 }
 
+async function openWorkPath(work) {
+  if (!work.localPath && (work.cloud || work.remoteNode || isNode())) return downloadWork(work);
+  await invoke('open_work_video_path', { sourceFilename: work.filename || taskVideoName(work) });
+}
+
 function openTaskMenu(job, trigger) {
   const layer = qs(".task-menu-layer");
   if (!layer) return;
@@ -2713,6 +2720,7 @@ function openTaskMenu(job, trigger) {
     { label: "重新编辑", run: () => editWork(job) },
     { label: "查看生成提示词", disabled: !job.prompt, run: () => openPromptDialog(job.prompt, '实际生成提示词') },
     { label: "复制提示词", run: async (button) => { await navigator.clipboard.writeText(job.prompt || ""); button.textContent = "已复制"; } },
+    { label: "打开路径", disabled: !outputAvailable, run: () => openWorkPath(selectedTaskWork(job)) },
     { label: "下载视频", disabled: !outputAvailable, run: () => downloadWork(selectedTaskWork(job)) },
     { label: "删除视频", disabled: !outputAvailable || job.archivedDeleted, danger: true, run: () => deleteTaskVideo(job) },
   ];
@@ -3174,10 +3182,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
         button.addEventListener("click", async (event) => {
           event.stopPropagation();
           try {
-            if (action === "open-path") {
-              if (isNode() && !work.cloud && !work.localPath) await downloadWork(work);
-              else await invoke('open_work_video_path', { sourceFilename: work.filename });
-            }
+            if (action === "open-path") await openWorkPath(work);
             if (action === "download") await downloadWork(work);
             if (action === "reference") await attachWhitebox(work);
             if (action === 'upscale') await upscaleWork(work);

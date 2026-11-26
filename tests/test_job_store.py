@@ -3,6 +3,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from urllib.parse import quote
 
 from app.job_store import JobStore
 
@@ -135,6 +136,40 @@ class JobStoreTests(unittest.TestCase):
             self.store.list(limit=101)
         with self.assertRaises(ValueError):
             self.store.list(status="unknown")
+
+    def test_legacy_import_keeps_originals_and_skips_upscale_files(self) -> None:
+        original = {"id": "original", "output": "/outputs/原片.mp4", "steps": 20}
+        variants = [
+            {"id": f"file:variant-{i}", "output": "/outputs/" + quote("原片" + suffix)}
+            for i, suffix in enumerate(("-dlss5-4x.mp4", "-dlss-1.5x.mp4", "-2x.mp4",
+                                        "-topaz-prob-4-2x.mp4", "-vosr2-2x.mp4", "-seedvr2-2x.mp4"))
+        ]
+        variants.append({"id": "flagged", "output": "/outputs/custom.mp4", "isUpscaleVariant": True})
+        self.assertEqual(self.store.import_completed([original, *variants]), 1)
+        self.assertEqual(self.store.import_completed([original, *variants]), 0)
+        self.assertEqual(self.store.list()["total"], 1)
+        self.assertEqual(self.store.get("original")["steps"], 20)
+
+    def test_existing_legacy_upscales_do_not_consume_history_pages(self) -> None:
+        for i, output in enumerate(("/outputs/原片-dlss5-4x.mp4", "/outputs/" + quote("原片-topaz-prob-4-2x.mp4"))):
+            self.store.save(sample_job(f"file:derived-{i}", status="done", output=output,
+                                       created_at=400 + i), source="legacy")
+        self.store.save(sample_job("file:original.mp4", status="done", output="/outputs/original.mp4",
+                                   created_at=100), source="legacy")
+        # 真实任务即使文件名带后缀也不能按文件迁移记录排除。
+        self.store.save(sample_job("real-job", status="done", output="/outputs/real-2x.mp4", created_at=200))
+        self.store.save(sample_job("active", created_at=300))
+        first = self.store.list(limit=1)
+        self.assertEqual(first["total"], 3)
+        self.assertEqual(first["items"][0]["id"], "active")
+        self.assertTrue(first["has_more"])
+        second = self.store.list(offset=first["next_offset"], limit=1)
+        self.assertEqual(second["items"][0]["id"], "real-job")
+        completed = self.store.list(status="done", order="asc")
+        self.assertEqual(completed["total"], 2)
+        self.assertEqual([row["id"] for row in completed["items"]], ["file:original.mp4", "real-job"])
+        # 只调整展示，不删除旧记录。
+        self.assertIsNotNone(self.store.get("file:derived-0"))
 
 
 if __name__ == "__main__":

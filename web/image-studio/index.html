@@ -24,6 +24,7 @@
           <div class="size-selectors"><label for="aspectRatio">画幅<select id="aspectRatio"></select></label><label for="resolution">分辨率<select id="resolution"></select></label></div>
           <div id="customSize" class="custom-size" hidden><label for="imageWidth">宽度<input id="imageWidth" type="number" min="64" max="4096" step="1" required disabled></label><span aria-hidden="true">×</span><label for="imageHeight">高度<input id="imageHeight" type="number" min="64" max="4096" step="1" required disabled></label></div>
           <p id="sizeHint" class="size-hint"></p>
+          <p id="modelPreparation" class="size-hint" role="status" hidden></p>
         </div>
         <div class="field-grid"><label>采样步数<input id="steps" type="number" min="1" max="80" value="20" required></label><label>图片数量<select id="count"><option>1</option><option>2</option><option>4</option><option>8</option></select></label><label>Seed<input id="seed" type="text" inputmode="numeric" placeholder="随机" title="输入整数以复现画面，留空为随机"></label></div>
         <label class="transparent-setting" for="transparent"><input id="transparent" type="checkbox"><span>透明背景 <small>去除背景，保存透明 PNG</small></span></label>
@@ -158,6 +159,6 @@
       <button id="localEditRun" type="button" class="primary" disabled>执行修改</button>
     </footer>
   </dialog>
-  <script type="module" src="./app.js?v=20261126-reuse-images"></script>
+  <script type="module" src="./app.js?v=20261126-background-prepare"></script>
 </body>
 </html>

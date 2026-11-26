@@ -132,6 +132,43 @@ def open_page(studio, embedded=False):
     return page, frame, data, errors
 
 
+@pytest.mark.parametrize('embedded', [False, True], ids=['web', 'desktop'])
+def test_minimax_image_can_submit_during_model_preparation(studio, embedded):
+    page, _, _, _ = studio
+    requests = []
+    preparation = {'state': 'preparing', 'progress': 28, 'message': '正在下载 MiniMax Image 模型'}
+
+    def prepare(route):
+        requests.append(route.request.method)
+        route.fulfill(json=preparation)
+
+    page.route('**/api/image-studio/minimax-image/prepare', prepare)
+    page, frame, data, errors = open_page(studio, embedded)
+    picker = frame.locator('.workflow-picker-trigger')
+    picker.click()
+    frame.locator('[data-workflow-value="__native__:minimax-image"] .workflow-picker-choice').click()
+    panel = frame.locator('#modelPreparation')
+    expect(panel).to_contain_text('28%')
+    expect(panel).to_contain_text('可以先提交生成')
+    frame.locator('#prompt-editor').fill('雪地里的一间木屋')
+    expect(frame.locator('#generate')).to_be_enabled()
+
+    with page.expect_response(lambda response: response.url.endswith('/api/image-studio/jobs')
+                              and response.request.method == 'POST'):
+        frame.locator('#generate').click()
+    assert requests.count('POST') == 1
+    assert data['submitted'][0]['model'] == 'minimax-image'
+    assert data['submitted'][0]['steps'] == 6
+
+    preparation.update(state='failed', message='测试下载失败')
+    expect(panel).to_contain_text('测试下载失败')
+    expect(frame.locator('#generate')).to_be_enabled()
+    picker.click()
+    frame.locator('[data-workflow-value="__native__:qwen-image-2.1"] .workflow-picker-choice').click()
+    expect(panel).to_be_hidden()
+    assert not errors, errors
+
+
 @pytest.mark.parametrize('entry', ['web', 'desktop', 'cloud'])
 def test_generated_images_can_be_reused_as_references(studio, entry):
     if entry == 'cloud':

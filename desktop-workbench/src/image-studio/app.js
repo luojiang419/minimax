@@ -17,6 +17,7 @@ const $ = id => document.getElementById(id);
 const embedded = new URLSearchParams(location.search).get('embedded') === '1';
 document.body.classList.toggle('embedded', embedded);
 const state = {references:[], images:[], jobs:[], selected:null, selection:new Set(), currentJob:'', submitting:false, progressVisible:false};
+let modelPreparing=null,modelPrepareToken=0;
 let reusingImages=false;
 let referenceQueue=Promise.resolve(), referencesLoading=0, referenceEpoch=0;
 let imageExampleRequest=0;
@@ -39,12 +40,50 @@ async function refreshWorkflows(){
 }
 function applyImageWorkflow(reset=false){
   const previousModel=$('imageModel').value;imageWorkflowPicker.apply(reset);
-  if(previousModel!==$('imageModel').value)$('resolution').dispatchEvent(new Event('change'));
+  if(previousModel!==$('imageModel').value){
+    $('resolution').dispatchEvent(new Event('change'));
+    prepareSelectedModel();
+  }
   renderReferences();
 }
-$('imageWorkflow').addEventListener('change',()=>{applyImageWorkflow(true);updateFields();checkBackend();});
+$('imageWorkflow').addEventListener('change',()=>{applyImageWorkflow(true);updateFields();checkBackend();prepareSelectedModel();});
 window.addEventListener('message',event=>{if(event.source===parent&&event.data?.type==='workflow-center-changed')refreshWorkflows();});
 window.addEventListener('focus',refreshWorkflows);const initialWorkflowsReady=new Promise(resolve=>setTimeout(()=>refreshWorkflows().finally(resolve),0));
+async function prepareSelectedModel(){
+  const panel=$('modelPreparation');
+  if($('imageModel').value!=='minimax-image'){
+    modelPrepareToken++;
+    modelPreparing=null;
+    panel.hidden=true;
+    return;
+  }
+  const base=API;
+  if(modelPreparing===base)return;
+  modelPreparing=base;
+  const token=++modelPrepareToken;
+  const isCurrent=()=>token===modelPrepareToken&&API===base;
+  const path='/api/image-studio/minimax-image/prepare';
+  panel.hidden=false;
+  panel.textContent='正在后台检查 MiniMax Image 模型和依赖，可以先提交生成';
+  try{
+    let status=await api(path,{method:'POST'});
+    while(isCurrent()&&status.state==='preparing'){
+      panel.textContent=`${status.message||'正在后台准备模型'} · ${Math.round(status.progress||0)}% · 可以先提交生成`;
+      await new Promise(resolve=>setTimeout(resolve,1500));
+      if(!isCurrent())return;
+      status=await api(path);
+    }
+    if(!isCurrent())return;
+    if(status.state==='failed')throw new Error(status.message||'模型准备失败');
+    panel.hidden=true;
+    if(status.state==='ready')checkBackend();
+  }catch(error){
+    if(isCurrent())panel.textContent=`模型预准备失败：${error.message}。提交生成时会重新检查资源。`;
+  }finally{
+    if(token===modelPrepareToken)modelPreparing=null;
+  }
+}
+initialWorkflowsReady.then(prepareSelectedModel);
 let noticeTimer;
 let editorRevision = 0;
 let useWorkbenchServiceCheck = embedded && ['local','node'].includes(new URLSearchParams(location.search).get('endpointMode'));

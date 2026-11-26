@@ -62,6 +62,15 @@ def test_missing_reference_and_old_protocol_fail_before_generation(inputs):
         compile_request('minimax-image', inputs, contract)
 
 
+def test_long_coat_reconstruction_keeps_original_extended_context(inputs, tmp_path):
+    from app.atlas_generation import focus_canvas
+    contract = {'version': 1, 'canvas': [800, 600], 'coherent': True, 'edits': [
+        {'bbox_in_input_canvas': [400, 150, 160, 180], 'instruction': '将上衣换成及膝大衣'},
+    ]}
+    paths, _, box = focus_canvas(inputs, contract, tmp_path)
+    assert paths == inputs and box is None
+
+
 def test_batch_package_carries_frozen_prompt_bindings_without_rendering_controls(inputs, tmp_path):
     from app.atlas_upstream.edit_contracts import EditDocument, EditSlot
     from app.atlas_upstream.submission import prepare_package

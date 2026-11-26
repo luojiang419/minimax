@@ -59,9 +59,10 @@ def open_editor(atlas_browser, embedded=False):
     page.goto(base + ('/test-parent' if embedded else '/image-studio/'))
     outer = page.frames[1] if embedded else page.main_frame
     expect(outer.locator('#localEdit')).to_be_enabled()
-    outer.locator('#localEdit').click()
+    with page.expect_event('framenavigated', predicate=lambda frame: '/atlas/index.html' in frame.url) as opened:
+        outer.locator('#localEdit').click()
     expect(outer.locator('#localEditFrame')).to_be_visible()
-    frame = next(frame for frame in page.frames if '/atlas/index.html' in frame.url)
+    frame = opened.value
     frame.wait_for_function('window.atlasLocalHost?.getDocument()?.width === 800')
     expect(frame.locator('#artboard > img')).to_be_visible()
     return page, outer, frame, errors

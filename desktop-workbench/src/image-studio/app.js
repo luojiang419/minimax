@@ -8,7 +8,7 @@ import {fetchApiResource,requestGenerationService} from '../generation-service.j
 import {normalizeApiBase,submissionBase,rebaseServiceUrl,rebaseServiceMedia} from '../service-endpoint.js';
 import {prepareReferenceImage, IMAGE_STUDIO_REFERENCE_BYTES} from '../reference-image.js';
 import {ImageViewer} from './image-viewer.js?v=0.4.141';
-import {LocalImageEditor} from './local-edit.js?v=resize-handles';
+import {LocalImageEditor} from './local-edit.js?v=atlas-upstream';
 import {ImageConnection} from './browser-connection.js';
 import {bindImageSizeSelectors} from './size-selectors.js';
 import {enhanceReferenceInput, referenceEntries, remapReferences, normalizeUserReferences, validateReferences} from './references.js';
@@ -266,6 +266,11 @@ const recentSubmissions = new Map();
 const viewer = new ImageViewer({images:()=>state.images, selected:()=>state.selected, select:selectImage, error:notice,
   onOpen:()=>{state.progressVisible=false;$('progress').hidden=true;renderGallery();}});
 const localEditor = new LocalImageEditor({
+  apiBase:()=>API,
+  onSettings:()=>{
+    if(embedded)parent.postMessage({type:'image-studio-settings'},'*');
+    else window.open(new URL('/?settings=assistant',API).href,'_blank','noopener');
+  },
   submit:submitLocalEdit,
   cancelJob:taskAction,
   readReference:file=>dataUrl(file,3*1024*1024),
@@ -294,7 +299,7 @@ const localEditor = new LocalImageEditor({
     if(embedded)parent.postMessage({type:'image-studio-viewer-state',open},'*');
   },
   onResult:image=>{
-    if(new URL(image.url).origin===API)selectImage(image);
+    if(new URL(image.url).origin===API){selectImage(image);refresh().catch(()=>{});}
   },
 });
 $('localEdit').onclick=()=>localEditor.open(state.selected);

@@ -365,7 +365,29 @@ FEATURES = {
         'scripts/workflow-model-catalog.json': ('h3-ref-turbo4-flow', 'https://modelscope.cn/models/lightx2v/Minimax-h3-Turbo/resolve/'),
     },
 }
-FEATURE_FILES = tuple(sorted({name for files in FEATURES.values() for name in files}))
+# 累计能力保留原检查；整体移植时可用同等能力的原版实现验收。
+FEATURE_ALTERNATIVES = {
+    'local-image-edit-resize-and-focus': {
+        **{f'{prefix}/image-studio/local-edit.js': ('export class LocalImageEditor', 'atlas/index.html', 'minimax-atlas-visible')
+           for prefix in ('desktop-workbench/src', 'web')},
+        **{f'{prefix}/image-studio/index.html': ('id="localEditFrame"',)
+           for prefix in ('desktop-workbench/src', 'web')},
+        **{f'{prefix}/image-studio/atlas/minimax-bootstrap.js': ('openDocument(data.document_id)', '/save-work', 'atlas-local-updated')
+           for prefix in ('desktop-workbench/src', 'web')},
+        **{f'{prefix}/image-studio/atlas/index.html': ('function dragHotspot(', 'function moveHotspot(', 'resize-handle', 'data-corner="se"')
+           for prefix in ('desktop-workbench/src', 'web')},
+        **{f'{prefix}/image-studio/atlas/workspace.js': ('focusSlotFromCard=function', 'fitSlotFromCard(', 'animateView(')
+           for prefix in ('desktop-workbench/src', 'web')},
+        **{f'{prefix}/image-studio/atlas/ai.js': ("event.key!=='Delete'", 'deleteSlot(', 'atlas-history-restored')
+           for prefix in ('desktop-workbench/src', 'web')},
+        'app/atlas_workbench.py': ('class AtlasWorkbench:', 'CONTEXT = ContextVar(', 'install_routes('),
+        'app/image_studio.py': ('install_atlas_routes(app, studio, browser_session)', 'atlas_internal'),
+        'app/atlas_upstream/local_edits.py': ('def generation_worker(', 'def commit_active('),
+        'app/atlas_upstream/layer_edits.py': ('def update_layers(', 'def upload_mask('),
+        'app/atlas_upstream/local_masks.py': ('def source_mask(',),
+    },
+}
+FEATURE_FILES = tuple(sorted({name for files in [*FEATURES.values(), *FEATURE_ALTERNATIVES.values()] for name in files}))
 
 
 def digest(path: Path) -> str:
@@ -382,14 +404,27 @@ def validate_features(root: Path) -> dict:
     result = {}
     for feature, files in FEATURES.items():
         evidence = {}
+        failure = None
         for name, required in files.items():
             path = root / name
             if not path.is_file():
-                raise ValueError(f'累计功能缺失：{feature} / {name}')
+                failure = f'累计功能缺失：{feature} / {name}'
+                break
             text = path.read_text(encoding='utf-8-sig')
             if any(token not in text for token in required):
-                raise ValueError(f'累计功能回退：{feature} / {name}')
+                failure = f'累计功能回退：{feature} / {name}'
+                break
             evidence[name] = digest(path)
+        if failure:
+            alternative = FEATURE_ALTERNATIVES.get(feature)
+            if not alternative:
+                raise ValueError(failure)
+            evidence = {}
+            for name, required in alternative.items():
+                path = root / name
+                if not path.is_file() or any(token not in path.read_text(encoding='utf-8-sig') for token in required):
+                    raise ValueError(f'累计功能回退：{feature} / {name}')
+                evidence[name] = digest(path)
         result[feature] = evidence
     for name in ('desktop-workbench/src/workflow-center.js', 'web/studio/workflow-center.js'):
         selector = (root/name).read_text(encoding='utf-8').split('export function bindVideoWorkflowSelector', 1)[1]

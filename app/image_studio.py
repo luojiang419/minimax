@@ -250,6 +250,7 @@ class ImageStudio:
         assert table in {"jobs", "images"}
         with closing(self.db()) as db:
             where = " WHERE json_extract(data,'$.key_id')=?" if key_id is not None else ''
+            where += (' AND ' if where else ' WHERE ') + "COALESCE(json_extract(data,'$.atlas_internal'),0)=0"
             if table == 'jobs':
                 where += (' AND ' if where else ' WHERE ') + "COALESCE(json_extract(data,'$.abnormal_cleared'),0)=0"
             params = (key_id, limit) if key_id is not None else (limit,)
@@ -309,9 +310,10 @@ class ImageStudio:
         return [
             {**item, "media_type": "image", "filename": f"{item['id']}.png",
              "output": item["url"], "resolution": f"{item['width']}x{item['height']}",
-             "mode": "局部编辑" if item.get("local_edit") else "图片创作", "has_metadata": True}
+             "mode": "局部编辑" if item.get("local_edit") or item.get('atlas_document_id') else "图片创作", "has_metadata": True}
             for item in images
             if len(item["id"]) == 32 and all(char in "0123456789abcdef" for char in item["id"])
+            and not item.get('atlas_internal')
             and (self.directory / f"{item['id']}.png").is_file()
         ]
 
@@ -631,6 +633,7 @@ class ImageStudio:
             "reference_count": len(references),
             "generation_mode": "参考图生成" if references else "文本生成",
             "references": saved_references,
+            "atlas_internal": request.extra_body.get('atlas_internal') is True,
             "mask": bool(mask),
             "transparent": bool(request.transparent or request.extra_body.get("transparent")),
             "key_id": principal.id if principal and principal.role == 'api' else None,
@@ -863,6 +866,8 @@ class ImageStudio:
                     }
                     if local_edit:
                         item.update(local_edit=local_edit, masked=True, sampling_size=None, native_resolution=False)
+                    if job.get('atlas_internal'):
+                        item['atlas_internal'] = True
                     with self._control:
                         self.check_canceled(job)
                         image.save(self.directory / f"{image_id}.png")
@@ -1395,4 +1400,6 @@ def install_routes(app, jobs):
     app.mount('/image-studio', StaticFiles(directory=str(WEB_DIR / 'image-studio')), name='image-studio-assets')
     from .qwen_api import install_qwen_api
     install_qwen_api(app, studio, ImageRequest, generate, edit, models)
+    from .atlas_workbench import install_routes as install_atlas_routes
+    install_atlas_routes(app, studio, browser_session)
     return studio

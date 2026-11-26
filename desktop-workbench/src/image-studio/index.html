@@ -5,7 +5,7 @@
   <title>图片创作 · MiniMax Studio</title>
   <link rel="stylesheet" href="./styles.css?v=20261124-image-copy">
   <link rel="stylesheet" href="./references.css?v=20261021-external-models">
-  <link rel="stylesheet" href="./local-edit.css?v=resize-handles">
+  <link rel="stylesheet" href="./local-edit.css?v=atlas-upstream">
 <link rel="stylesheet" href="../motion.css?v=20261018-web-navigation"><script src="../motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script></head>
 <body>
   <main class="studio">
@@ -48,117 +48,9 @@
   </main>
   <dialog id="imageDialog" class="image-dialog" aria-label="全屏图片浏览"><header class="viewer-toolbar"><span class="viewer-title">图片浏览</span><div class="viewer-nav"><button id="previousImage" type="button" aria-label="上一张图片" title="上一张（←）">←</button><span id="viewerPosition" aria-live="polite"></span><button id="nextImage" type="button" aria-label="下一张图片" title="下一张（→）">→</button></div><div class="viewer-tools"><button id="viewerZoomOut" type="button" aria-label="缩小图片">−</button><span id="viewerScale">100%</span><button id="viewerZoomIn" type="button" aria-label="放大图片">＋</button><button id="viewerReset" type="button">适应窗口</button><button id="closeDialog" type="button" aria-label="退出全屏浏览" title="退出全屏（Esc）">×</button></div></header><div id="viewerStage" class="viewer-stage"><img id="largeImage" alt="生成图片原图" draggable="false"></div><footer class="viewer-hint">滚轮缩放 · 左键或中键拖动平移 · ← → 切换图片 · Esc 返回</footer></dialog>
   <dialog id="promptDialog" class="prompt-dialog" aria-label="本次图片提示词"><header><h2>本次提示词</h2><button type="button" id="closePromptDialog" aria-label="关闭提示词">×</button></header><p id="optimizerInfo"></p><div class="prompt-field-heading"><label for="rawPromptView">原始需求</label><button type="button" data-copy-prompt="rawPromptView">复制</button></div><textarea id="rawPromptView" readonly></textarea><div class="prompt-field-heading"><label for="optimizedPromptView">AI 优化结果</label><button type="button" data-copy-prompt="optimizedPromptView">复制</button></div><textarea id="optimizedPromptView" readonly></textarea><details><summary>实际提交给图片模型的提示词</summary><button type="button" data-copy-prompt="generationPromptView">复制实际提示词</button><textarea id="generationPromptView" readonly aria-label="实际生成提示词"></textarea></details></dialog>
-  <dialog id="localEditDialog" class="local-edit" aria-labelledby="localEditTitle">
-    <header class="local-edit-head">
-      <div><h2 id="localEditTitle">局部编辑</h2><span id="localEditSize"></span></div>
-      <div class="local-edit-actions">
-        <button id="localEditCompare" type="button" aria-pressed="false" hidden>查看原图</button>
-        <button id="localEditContinue" type="button" hidden>在结果上继续编辑</button>
-        <label class="local-edit-model">模型
-          <select id="localEditModel">
-            <option value="minimax-image">MiniMax Image</option>
-            <option value="qwen-image-2.1">Qwen2.1</option>
-            <option value="zimage">Z-Image Turbo</option>
-          </select>
-        </label>
-        <button id="localEditBack" type="button" autofocus>返回工作台</button>
-      </div>
-    </header>
-    <div class="local-edit-layout">
-      <nav id="localEditToolbar" class="local-edit-toolbar" aria-label="左侧画布工具">
-        <button type="button" data-edit-tool="select" aria-label="选择" title="选择" aria-pressed="false" aria-keyshortcuts="V"><span class="local-edit-tool-icon" aria-hidden="true">↖</span><span class="local-edit-tool-name">选择</span><kbd aria-hidden="true">V</kbd></button>
-        <button type="button" data-edit-tool="rect" aria-label="矩形框选" title="矩形框选" aria-pressed="true" aria-keyshortcuts="M"><span class="local-edit-tool-icon" aria-hidden="true">▭</span><span class="local-edit-tool-name">矩形框选</span><kbd aria-hidden="true">M</kbd></button>
-        <button type="button" data-edit-tool="ellipse" aria-label="椭圆选区" title="椭圆选区" aria-pressed="false" aria-keyshortcuts="O"><span class="local-edit-tool-icon local-edit-ellipse-icon" aria-hidden="true"></span><span class="local-edit-tool-name">椭圆选区</span><kbd aria-hidden="true">O</kbd></button>
-        <button type="button" data-edit-tool="lasso" aria-label="套索" title="套索" aria-pressed="false" aria-keyshortcuts="L"><span class="local-edit-tool-icon" aria-hidden="true">♧</span><span class="local-edit-tool-name">套索</span><kbd aria-hidden="true">L</kbd></button>
-        <button type="button" data-edit-tool="paint" aria-label="画笔加选" title="画笔加选" aria-pressed="false" aria-keyshortcuts="B"><span class="local-edit-tool-icon" aria-hidden="true">＋</span><span class="local-edit-tool-name">画笔加选</span><kbd aria-hidden="true">B</kbd></button>
-        <button type="button" data-edit-tool="erase" aria-label="画笔减选" title="画笔减选" aria-pressed="false" aria-keyshortcuts="E"><span class="local-edit-tool-icon" aria-hidden="true">−</span><span class="local-edit-tool-name">画笔减选</span><kbd aria-hidden="true">E</kbd></button>
-        <button type="button" data-edit-tool="pan" aria-label="抓手" title="抓手" aria-pressed="false" aria-keyshortcuts="H"><span class="local-edit-tool-icon" aria-hidden="true">✋</span><span class="local-edit-tool-name">抓手</span><kbd aria-hidden="true">H</kbd></button>
-        <button type="button" data-edit-tool="zoom" aria-label="缩放" aria-pressed="false" aria-keyshortcuts="Z" title="点击放大，Alt+点击缩小"><span class="local-edit-tool-icon" aria-hidden="true">⊕</span><span class="local-edit-tool-name">缩放</span><kbd aria-hidden="true">Z</kbd></button>
-        <button id="localEditFit" type="button" aria-label="适应窗口" title="适应窗口" aria-keyshortcuts="F"><span class="local-edit-tool-icon" aria-hidden="true">⤢</span><span class="local-edit-tool-name">适应窗口</span><kbd aria-hidden="true">F</kbd></button>
-        <button id="localEditUndo" type="button" aria-label="撤销选区操作" title="撤销 Ctrl+Z"><span class="local-edit-tool-icon" aria-hidden="true">↶</span><span class="local-edit-tool-name">撤销</span></button>
-        <button id="localEditRedo" type="button" aria-label="重做选区操作" title="重做 Ctrl+Shift+Z"><span class="local-edit-tool-icon" aria-hidden="true">↷</span><span class="local-edit-tool-name">重做</span></button>
-      </nav>
-      <section class="local-edit-workspace" aria-label="局部编辑画布">
-        <div class="local-edit-tools" aria-label="画布显示设置">
-          <label>画笔 <input id="localEditBrush" type="range" min="2" max="160" value="32"> <output id="localEditBrushSize">32 px</output></label>
-          <label><input id="localEditShowNumbers" type="checkbox" checked> 显示编号</label>
-          <label><input id="localEditShowMask" type="checkbox" checked> 显示选区</label>
-        </div>
-        <div id="localEditStage" class="local-edit-stage" data-tool="rect">
-          <div class="local-edit-pan-surface" aria-hidden="true"></div>
-          <div id="localEditArt" class="local-edit-art">
-            <img id="localEditImage" alt="待局部编辑的图片" draggable="false">
-            <canvas id="localEditMask" aria-hidden="true"></canvas>
-            <canvas id="localEditFade" aria-hidden="true" hidden></canvas>
-            <div id="localEditLabels"></div>
-            <div id="localEditHandles" aria-label="调整选区尺寸" hidden></div>
-          </div>
-          <svg id="localEditConnector" aria-hidden="true" hidden><path></path></svg>
-          <section id="localEditDetails" class="local-edit-details is-anchored" aria-labelledby="localEditPromptLabel" hidden>
-            <header class="local-edit-details-head">
-              <label for="localEditPrompt" id="localEditPromptLabel">修改要求</label>
-              <button id="localEditFold" type="button" title="收起修改要求（Esc）">收起</button>
-            </header>
-            <textarea id="localEditPrompt" maxlength="1200" placeholder="例如，把外套改成深蓝色，保留布料纹理"></textarea>
-            <div class="local-edit-region-options">
-              <label>向内羽化<select id="localEditFeather"><option value="0">0 px</option><option value="1">1 px</option><option value="2">2 px</option><option value="4">4 px</option><option value="8">8 px</option><option value="16">16 px</option></select></label>
-              <button id="localEditAddReference" type="button">添加参考图</button>
-              <input id="localEditReference" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
-            </div>
-            <div id="localEditReferences" class="local-edit-references" aria-label="选区参考图"></div>
-            <button id="localEditDelete" class="local-edit-delete" type="button">移除此修改点</button>
-          </section>
-        </div>
-        <div class="local-edit-view" aria-label="画布显示">
-          <button id="localEditZoomOut" type="button" aria-label="缩小画布">−</button><output id="localEditScale">100%</output><button id="localEditZoomIn" type="button" aria-label="放大画布">＋</button>
-          <button id="localEditNative" type="button">1:1</button>
-        </div>
-      </section>
-      <aside id="localEditSidebar" class="local-edit-inspector" aria-label="右侧管理面板">
-        <div id="localEditSidebarBody" class="local-edit-inspector-body">
-          <header class="local-edit-inspector-head">
-            <h3 id="localEditSidebarTitle">修改点</h3>
-            <div><button id="localEditPin" type="button" aria-pressed="true" title="固定右侧面板">已固定</button>
-            <button id="localEditCollapse" type="button" aria-label="收起右侧面板">›</button></div>
-          </header>
-          <section id="localEditPaneRegions" aria-labelledby="localEditTabRegions">
-            <div class="local-edit-pane-actions"><span id="localEditCount"></span><button id="localEditAdd" type="button">＋ 添加修改点</button></div>
-            <div id="localEditRegions" class="local-edit-regions"></div>
-          </section>
-          <section id="localEditPaneLayers" aria-labelledby="localEditTabLayers" hidden>
-            <div class="local-edit-pane-actions">
-              <button id="localEditLayerVisibility" type="button">全部隐藏</button>
-              <button id="localEditResetLayers" type="button" hidden>恢复此版本</button>
-            </div>
-            <div id="localEditLayerList" class="local-edit-layer-list"></div>
-            <p class="local-edit-base-layer">▧　原始底图 · 锁定</p>
-            <div class="local-edit-pane-actions">
-              <button id="localEditExportLayers" type="button">导出 PNG</button>
-              <button id="localEditSaveLayers" type="button">保存为版本</button>
-            </div>
-          </section>
-          <section id="localEditPaneVersions" aria-labelledby="localEditTabVersions" hidden>
-            <div class="local-edit-pane-actions">
-              <button id="localEditReturnDraft" type="button" hidden>返回当前编辑</button>
-              <button id="localEditRefreshVersions" type="button">刷新</button>
-            </div>
-            <p id="localEditVersionStatus" role="status"></p>
-            <div id="localEditVersionJobs" class="local-edit-version-jobs"></div>
-            <div id="localEditVersionList" class="local-edit-version-list"></div>
-          </section>
-        </div>
-        <nav class="local-edit-panel-rail" aria-label="右侧工具">
-          <button id="localEditTabRegions" type="button" data-edit-pane="Regions" aria-controls="localEditPaneRegions" aria-pressed="true"><span aria-hidden="true">▧</span>修改点</button>
-          <button id="localEditTabLayers" type="button" data-edit-pane="Layers" aria-controls="localEditPaneLayers" aria-pressed="false"><span aria-hidden="true">▱</span>图层</button>
-          <button id="localEditTabVersions" type="button" data-edit-pane="Versions" aria-controls="localEditPaneVersions" aria-pressed="false"><span aria-hidden="true">◴</span>生成版本</button>
-        </nav>
-      </aside>
-    </div>
-    <footer class="local-edit-footer">
-      <p id="localEditStatus" role="status"></p>
-      <button id="localEditRun" type="button" class="primary" disabled>执行修改</button>
-    </footer>
+  <dialog id="localEditDialog" class="local-edit" aria-label="局部编辑">
+    <iframe id="localEditFrame" title="局部编辑 · 重构视界"></iframe>
   </dialog>
-  <script type="module" src="./app.js?v=20261126-background-prepare"></script>
+  <script type="module" src="./app.js?v=20261126-atlas-upstream"></script>
 </body>
 </html>

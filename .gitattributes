@@ -60,3 +60,7 @@ desktop-workbench/ai-set/third_party/** text eol=lf -whitespace
 desktop-workbench/src/ai-set/** text eol=lf
 web/ai-set/** text eol=lf
 **/ai-set/*.wasm binary
+
+# 原版局部编辑前端与 Web 清单使用固定 LF。
+**/image-studio/atlas/** text eol=lf
+**/image-studio/index.html text eol=lf

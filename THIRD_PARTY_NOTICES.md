@@ -52,3 +52,5 @@ quality 分割所需 Python 依赖由魔塔的版本化压缩包按需补齐，�
 - DaSiWa-H3-Director：原仓库 https://github.com/darksidewalker/ComfyUI-DaSiWa-Nodes ，固定提交 `9d739d01f95667504bf0b4c9a3f010b7f24a06ac`，GPL-3.0。独立依赖包保留源文件与 LICENSE，入口仅注册 Director/Guide，原始入口保留为 UPSTREAM_INIT.py。
 - KJ-H3-Memory：ComfyUI-KJNodes 的 minimax_nodes.py 原始文件，仅注册 MiniMaxLowVRAMAttention 与 MiniMaxChunkFeedForward；许可证随独立依赖包保存。
 - Slop 原始 UI 图来自 Civitai 原示例视频的内嵌 workflow 元数据，仅作为资源数据；工作台用自身输入、队列、作品导出代替声音通知与全局清理。
+
+重构视界局部编辑页面、蒙版、图层、版本、历史及配套后端来自 luojiang419/SHIYIN-AI（2026-11-26 快照）。原始文件来源与 SHA-256 记录于 app/atlas_upstream/UPSTREAM.json；原项目完整许可保留于 app/atlas_upstream/LICENSE-SHIYIN-AI 和前端 atlas/LICENSE-SHIYIN-AI。宿主适配说明见 app/atlas_upstream/README.md。SAM ViT Base（facebook/sam-vit-base）采用 Apache-2.0，固定模型 revision 为 70c1a07f894ebb5b307fd9eaaee97b9dfc16068f，首用补齐，不随轻量升级包携带。

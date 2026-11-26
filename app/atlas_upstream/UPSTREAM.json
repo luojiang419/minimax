@@ -1,0 +1,174 @@
+{
+  "source": "luojiang419/SHIYIN-AI",
+  "snapshot": "2026-11-26",
+  "files": {
+    "canvas_core/atlas/__init__.py": {
+      "destination": "app/atlas_upstream/__init__.py",
+      "sha256": "1088ffb94fd9335c243bf7c6f3f57408cf2d72366eefe3ca2a856f8df2b91636"
+    },
+    "canvas_core/atlas/ai_provider.py": {
+      "destination": "app/atlas_upstream/ai_provider.py",
+      "sha256": "0e2eb8866bf602f615c24ee4fe9594d62494a509cfe885dfc85c4de2f6ee3d31"
+    },
+    "canvas_core/atlas/analysis_response.py": {
+      "destination": "app/atlas_upstream/analysis_response.py",
+      "sha256": "435eaa379f085bfd6f8e4808a92d684a4f83e09bda52a47fe6810d6c419d5d9f"
+    },
+    "canvas_core/atlas/edit_contracts.py": {
+      "destination": "app/atlas_upstream/edit_contracts.py",
+      "sha256": "e5ee65a87af2e9bac1a3af7401a071b41e4fe001717911a8eebf20a276f8dbe7"
+    },
+    "canvas_core/atlas/edit_jobs.py": {
+      "destination": "app/atlas_upstream/edit_jobs.py",
+      "sha256": "ae6bbcd97666f4c82f61601da2ee7ee39e22a528fcef17865643e738b233e660"
+    },
+    "canvas_core/atlas/layer_edits.py": {
+      "destination": "app/atlas_upstream/layer_edits.py",
+      "sha256": "f1a2d1f02268808b765db209bc2fb1bead449f33bcc93ca233c0ab23d2a4f94c"
+    },
+    "canvas_core/atlas/local_edits.py": {
+      "destination": "app/atlas_upstream/local_edits.py",
+      "sha256": "ebc69c817108d9317449b6ce2028339e1e4bfa3f79bdbe85d1fa41a27c19d1d5"
+    },
+    "canvas_core/atlas/local_masks.py": {
+      "destination": "app/atlas_upstream/local_masks.py",
+      "sha256": "15d272efe15b096c8ef137d4e9fdf2160de5a9a5e88876eaa0a5630bbd077afd"
+    },
+    "canvas_core/atlas/scene.py": {
+      "destination": "app/atlas_upstream/scene.py",
+      "sha256": "cabcfd417e98ff10bb0ec441b1c25af57adec167f76e46531cd74b8022b0b0ce"
+    },
+    "canvas_core/atlas/schemas.py": {
+      "destination": "app/atlas_upstream/schemas.py",
+      "sha256": "696f9a7a583641bf8eacd7f7e46e3b4d563414e8ad4e2e51bad10045731e8b5b"
+    },
+    "canvas_core/atlas/submission.py": {
+      "destination": "app/atlas_upstream/submission.py",
+      "sha256": "43439a3a271b31ef22e27dda6ba6c0fc42ba5251f5910299aa9acac8d2e40d56"
+    },
+    "canvas_core/atlas/task_history.py": {
+      "destination": "app/atlas_upstream/task_history.py",
+      "sha256": "3311f2b8702de2637791f2fd9027218fa858a2416517bfd49e8d8a779f1246f0"
+    },
+    "canvas_core/cutout_engine.py": {
+      "destination": "app/atlas_upstream/cutout_engine.py",
+      "sha256": "5ff189b26fc7aaf7b379453534ee2b55be3320ae419d8912ad2a28bc28f24e14"
+    },
+    "static/atlas/ai.js": {
+      "destination": "desktop-workbench/src/image-studio/atlas/ai.js",
+      "sha256": "8d9f304a80dd7b4d15e0df70fba741a45a70ade98e96b5e6118872048d860938"
+    },
+    "static/atlas/history.js": {
+      "destination": "desktop-workbench/src/image-studio/atlas/history.js",
+      "sha256": "27aa1e7261aff430ee635ea59f068578fd2bad44b20d7db111c78e4ef3544c60"
+    },
+    "static/atlas/index.html": {
+      "destination": "desktop-workbench/src/image-studio/atlas/index.html",
+      "sha256": "c2702d587c72584554151c0d06ac8515666ad97dbe7447c4fc3002df0a7c61a3"
+    },
+    "static/atlas/layer-preview.js": {
+      "destination": "desktop-workbench/src/image-studio/atlas/layer-preview.js",
+      "sha256": "17dffb349969cb6d00f65efa052f28be20e908119ecb231a3b3c18ec1bed7e99"
+    },
+    "static/atlas/layers.js": {
+      "destination": "desktop-workbench/src/image-studio/atlas/layers.js",
+      "sha256": "387c4ab789863bffc10dc9fb402c87346df0ca741ca2d45b5d0346044621d597"
+    },
+    "static/atlas/library-motion.css": {
+      "destination": "desktop-workbench/src/image-studio/atlas/library-motion.css",
+      "sha256": "21ee809dd6c1bf10ecd059d54ba89dd4ec8ce916de5b0224b2e02fa0361dc432"
+    },
+    "static/atlas/library-motion.js": {
+      "destination": "desktop-workbench/src/image-studio/atlas/library-motion.js",
+      "sha256": "d2be5277fad4bf601076fd4cec24dcee392ea0145aacb4ea25f6c678db03e495"
+    },
+    "static/atlas/local-edit.css": {
+      "destination": "desktop-workbench/src/image-studio/atlas/local-edit.css",
+      "sha256": "b9e6789a94505b310c4d340fd79f3e5db1aaaf35ac65868abc82f1af1b7b39ac"
+    },
+    "static/atlas/local-edit.js": {
+      "destination": "desktop-workbench/src/image-studio/atlas/local-edit.js",
+      "sha256": "471440adaba0dea26fb5ad0464b384471e7ef3df87cb59ae5a3f0d3435e04314"
+    },
+    "static/atlas/mask-editor.css": {
+      "destination": "desktop-workbench/src/image-studio/atlas/mask-editor.css",
+      "sha256": "2db8fbbfc83361afc0e80d722d27c39e5c1b93cb4c5316fa1185a13d1162d589"
+    },
+    "static/atlas/mask-editor.js": {
+      "destination": "desktop-workbench/src/image-studio/atlas/mask-editor.js",
+      "sha256": "7b25e1a254992b642f33da0cf6ff0f00b90c3d6ca7f072ad4fb0497bec934473"
+    },
+    "static/atlas/queue.js": {
+      "destination": "desktop-workbench/src/image-studio/atlas/queue.js",
+      "sha256": "513b47128647fa2b7708fdb7d17c0968b14f9835e1e469ec3761feb3232349d9"
+    },
+    "static/atlas/shortcuts.js": {
+      "destination": "desktop-workbench/src/image-studio/atlas/shortcuts.js",
+      "sha256": "33e65cb839c7b9587ded71ac89667cef5527e5bdc66dd4192f1653835800860e"
+    },
+    "static/atlas/sidebar.css": {
+      "destination": "desktop-workbench/src/image-studio/atlas/sidebar.css",
+      "sha256": "7e8ef380305a53f7f97dafeecf89ef501356d184d5ffbcbc6811dbbac31f9c32"
+    },
+    "static/atlas/task-history.js": {
+      "destination": "desktop-workbench/src/image-studio/atlas/task-history.js",
+      "sha256": "712d8520f4a3f944742104eda5483ed56dd939f85246000ebbeb3fb26c23ecb8"
+    },
+    "static/atlas/text-editor.css": {
+      "destination": "desktop-workbench/src/image-studio/atlas/text-editor.css",
+      "sha256": "f63b67f5b4c946422e1feb690a3ae15c79241d14fe42e773f9599984f212635c"
+    },
+    "static/atlas/text-editor.js": {
+      "destination": "desktop-workbench/src/image-studio/atlas/text-editor.js",
+      "sha256": "29a2a525f0a4c8408ba91120db8d5a0114ceb47855d9293d2efd518361efa6a5"
+    },
+    "static/atlas/text-renderer.js": {
+      "destination": "desktop-workbench/src/image-studio/atlas/text-renderer.js",
+      "sha256": "1f055892ff510947ef4f50f52b8864aee483902bc1779885ee8586d0fdcde3c5"
+    },
+    "static/atlas/versions.css": {
+      "destination": "desktop-workbench/src/image-studio/atlas/versions.css",
+      "sha256": "748bdb2748d1baa71260e299460d9c894eccce2ff5b4185cc854c7396298f118"
+    },
+    "static/atlas/versions.js": {
+      "destination": "desktop-workbench/src/image-studio/atlas/versions.js",
+      "sha256": "5946a9fee39026c4872b71b80c68941465182d56032f82f279f1a02a4ddc03d2"
+    },
+    "static/atlas/workspace.css": {
+      "destination": "desktop-workbench/src/image-studio/atlas/workspace.css",
+      "sha256": "5a0f18aba2c62ed92acd702fd5cab833d7e7784c77f0ab9a47676d864d191e74"
+    },
+    "static/atlas/workspace.js": {
+      "destination": "desktop-workbench/src/image-studio/atlas/workspace.js",
+      "sha256": "a6e5be9f417e6ca4f63a597896ac8d40fbddae1121fa5adafabebf8847d4e0b7"
+    },
+    "static/js/app-settings-client.js": {
+      "destination": "desktop-workbench/src/image-studio/atlas/shared/app-settings-client.js",
+      "sha256": "76eaf70413a7354a8fffe277642c365b58b0268c665a33444a4e85ab99ef641d"
+    },
+    "static/js/route-activity.js": {
+      "destination": "desktop-workbench/src/image-studio/atlas/shared/route-activity.js",
+      "sha256": "3681b3c89c1dcd9d4b81474c8188199ea845bc8b4ebf4f65972812a3aa4e2a90"
+    },
+    "static/js/shortcut-actions.js": {
+      "destination": "desktop-workbench/src/image-studio/atlas/shared/shortcut-actions.js",
+      "sha256": "77e7a3c7f99ccc38097a628709aa9b5276db848bb1cbd5ebfc8eff6366d6e51c"
+    },
+    "static/js/text-focus-editor.js": {
+      "destination": "desktop-workbench/src/image-studio/atlas/shared/text-focus-editor.js",
+      "sha256": "93dc97023b06b0387229a16e95725773be3085e0fb6617de973ff1410dbd2901"
+    },
+    "static/css/text-focus-editor.css": {
+      "destination": "desktop-workbench/src/image-studio/atlas/shared/text-focus-editor.css",
+      "sha256": "ae3a5b18785b9112cdb6c0eeefadcd915bcb00508b0f2fb49a26ff96cf4d0900"
+    }
+  },
+  "adaptations": [
+    "原版实际运行静态资源与配套 canvas_core/atlas 后端整体移植。",
+    "API 路由归入图片鉴权路径，工程及素材按图片用户隔离。",
+    "模型与助手委托工作台现有配置和 GPU 生成队列；MiniMax 使用粉色轮廓定位。",
+    "合成结果自动写入作品库，内部裁片任务保持可追踪并从主图库隐藏。",
+    "MiniMax 输入输出永久保留；自动 SAM 蒙版用 CPU，避免占用生成显存。",
+    "共享设置与浏览器缓存适配宿主，操作实现沿用原版。"
+  ]
+}

@@ -75,6 +75,62 @@ def draw_mark(page, frame, start, end):
     page.mouse.up()
 
 
+def test_space_drag_pans_without_changing_marks_or_tools(atlas_browser):
+    page, _, frame, errors = open_editor(atlas_browser)
+    frame.locator('#cutBtn').click()
+    draw_mark(page, frame, (.18, .18), (.44, .43))
+    page.keyboard.press('Enter')
+    frame.locator('.hotspot').first.click()
+    frame.locator('#atlasLocalPrompt').fill('保留空格')
+    page.keyboard.press('Space')
+    expect(frame.locator('#atlasLocalPrompt')).to_have_value('保留空格 ')
+    # 富文本编辑器同样保留空格输入，不能被画布快捷键吞掉。
+    frame.evaluate('''() => {
+      const input = document.createElement('div'); input.id = 'spaceTextInput';
+      input.contentEditable = 'true'; input.textContent = 'text';
+      document.body.append(input); input.focus();
+    }''')
+    page.keyboard.press('End')
+    page.keyboard.press('Space')
+    assert frame.locator('#spaceTextInput').inner_text().replace('\u00a0', ' ') == 'text '
+    frame.locator('#spaceTextInput').evaluate('el => el.remove()')
+    marks = frame.evaluate('window.atlasLocalHost.getSlots()')
+    for tool in ['select', 'rect', 'ellipse', 'lasso', 'zoom']:
+        frame.locator(f'#atlasToolRail [data-tool="{tool}"]').click()
+        before = frame.evaluate('({x:state.panX,y:state.panY,cut:state.cutMode})')
+        page.keyboard.down('Space')
+        assert frame.evaluate('state.spaceDown') is True
+        assert frame.locator('#artboard').evaluate('el => getComputedStyle(el).cursor') == 'grab'
+        box = frame.locator('#artboard').bounding_box()
+        x, y = box['x'] + box['width']*.3, box['y'] + box['height']*.3
+        page.mouse.move(x, y)
+        page.mouse.down()
+        assert frame.locator('#artboard').evaluate('el => getComputedStyle(el).cursor') == 'grabbing'
+        page.mouse.move(x+42, y+28, steps=6)
+        page.mouse.up()
+        page.keyboard.up('Space')
+        after = frame.evaluate('({x:state.panX,y:state.panY,cut:state.cutMode,space:state.spaceDown,panning:state.panning})')
+        assert abs(after['x']-before['x']-42) < 1
+        assert abs(after['y']-before['y']-28) < 1
+        assert after['cut'] == before['cut'] and not after['space'] and not after['panning']
+        assert frame.evaluate('window.atlasLocalHost.getSlots()') == marks
+    frame.locator('#atlasToolRail [data-tool=select]').click()
+    frame.locator('.hotspot').first.focus()
+    before = frame.evaluate('({x:state.panX,y:state.panY})')
+    page.keyboard.down('Space')
+    assert frame.evaluate('({x:state.panX,y:state.panY})') == before
+    box = frame.locator('#artboard').bounding_box()
+    page.mouse.move(box['x'] + box['width']*.3, box['y'] + box['height']*.3)
+    page.mouse.down()
+    assert frame.evaluate('state.panning') is True
+    frame.evaluate('window.dispatchEvent(new Event("blur"))')
+    assert frame.evaluate('state.spaceDown') is False
+    assert frame.evaluate('state.panning') is False
+    page.mouse.up()
+    page.keyboard.up('Space')
+    assert not errors, errors
+
+
 def test_desktop_origin_upload_reference_and_submit(atlas_browser, studio, monkeypatch):
     from urllib.parse import unquote, urlsplit
     from app.image_studio import WEB_DIR
@@ -145,8 +201,9 @@ def test_selected_images_open_as_tabs_and_results_return_to_gallery(atlas_browse
     first_card.click()
     second_card.click(modifiers=['Control'])
     expect(outer.locator('#selectionCount')).to_have_text('已选 2 张')
-    outer.locator('#localEdit').click()
-    frame = next(frame for frame in page.frames if '/atlas/index.html' in frame.url)
+    with page.expect_event('framenavigated', predicate=lambda frame: '/atlas/index.html' in frame.url) as opened:
+        outer.locator('#localEdit').click()
+    frame = opened.value
     frame.wait_for_function('window.atlasLocalHost?.getDocuments().length === 2 && window.atlasLocalHost.getDocument()?.width === 640')
     expect(frame.locator('#designTabs [role=tab]')).to_have_count(2)
     documents = frame.evaluate('window.atlasLocalHost.getDocuments()')
@@ -172,8 +229,9 @@ def test_selected_images_open_as_tabs_and_results_return_to_gallery(atlas_browse
     for work in works:
         expect(outer.locator(f'[data-image-id="{work["id"]}"]')).to_be_visible()
     # 回传结果可直接再次编辑，仍打开原工程和已生成的修改。
-    outer.locator('#localEdit').click()
-    frame = next(frame for frame in page.frames if '/atlas/index.html' in frame.url)
+    with page.expect_event('framenavigated', predicate=lambda frame: '/atlas/index.html' in frame.url) as reopened:
+        outer.locator('#localEdit').click()
+    frame = reopened.value
     frame.wait_for_function('window.atlasLocalHost?.getDocument()?.slots.length === 1')
     expect(frame.locator('#designTabs [role=tab]')).to_have_count(1)
     assert frame.evaluate('window.atlasLocalHost.getDocument().document_id') in {item['id'] for item in documents}

@@ -8,8 +8,18 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterable, Iterator
+from urllib.parse import unquote
 
 from .config import JOB_DATABASE_FILE
+from .video_names import upscaled_source_stem
+
+
+def _is_upscaled_output(output: str | None) -> bool:
+    return upscaled_source_stem(Path(unquote(output or "")).stem) is not None
+
+
+# 旧版启动迁移曾将超分文件当成独立任务；保留记录和文件，分页时排除派生项。
+_HISTORY_FILTER = "NOT (source = 'legacy' AND substr(id, 1, 5) = 'file:' AND is_upscaled_output(output))"
 
 JOB_STATUSES = {"queued", "running", "done", "error", "canceled"}
 JOB_COLUMNS = (
@@ -130,7 +140,7 @@ class JobStore:
         if order not in {"asc", "desc"}:
             raise ValueError("任务排序只支持 asc 或 desc")
 
-        where = " WHERE status = ?" if status else ""
+        where = f" WHERE {_HISTORY_FILTER}" + (" AND status = ?" if status else "")
         parameters: list[object] = [status] if status else []
         direction = "ASC" if order == "asc" else "DESC"
         with self._connection() as connection:
@@ -213,6 +223,8 @@ class JobStore:
                 job_id = str(item.get("id") or "").strip()
                 output = str(item.get("output") or "").strip()
                 if not job_id or not output:
+                    continue
+                if item.get("isUpscaleVariant") or _is_upscaled_output(output):
                     continue
                 created_at = _number(item.get("created_at"), time.time())
                 completed_at = _number(item.get("completed_at"), created_at)
@@ -335,6 +347,7 @@ class JobStore:
     def _connection(self) -> Iterator[sqlite3.Connection]:
         connection = sqlite3.connect(self.path, timeout=30)
         try:
+            connection.create_function("is_upscaled_output", 1, _is_upscaled_output, deterministic=True)
             connection.row_factory = sqlite3.Row
             connection.execute("PRAGMA journal_mode=WAL")
             connection.execute("PRAGMA synchronous=NORMAL")

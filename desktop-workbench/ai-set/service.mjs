@@ -4,7 +4,11 @@ export function setServiceBase(base) {
   serviceBase = base || location.origin;
 }
 
-export function studioFetch(path, options) {
+export function studioUrl(path) {
   const base = path.startsWith('/ai-set/public/') ? location.origin : serviceBase;
-  return fetch(new URL(path, base), options);
+  return new URL(path, base).href;
+}
+
+export function studioFetch(path, options) {
+  return fetch(studioUrl(path), options);
 }

@@ -45,8 +45,11 @@ class StageAssistant:
                 or not all(isinstance(packet.get(k), str) and len(packet[k]) <= 2_000_000
                            for k in ('system_prompt','message'))):
             raise HTTPException(422, '片场助手消息格式无效')
+        content = packet['message']
+        if packet.get('image_parts'):
+            content = [{'type':'text','text':content}, *packet['image_parts']]
         messages = [{'role':'system','content':packet['system_prompt']}, *history,
-                    {'role':'user','content':packet['message']}]
+                    {'role':'user','content':content}]
         if provider['baseUrl']=='local://assistant':
             from .local_assistant_runtime import complete
             try:
@@ -60,7 +63,19 @@ class StageAssistant:
 async def stream_completion(provider, key, model, messages, publish):
     responses = provider.get('apiType') == 'OpenAI Responses API'
     url = _normalize_provider_base_url(provider['baseUrl']) + ('/responses' if responses else '/chat/completions')
-    body = {'model':model, 'stream':True, 'input' if responses else 'messages':messages}
+    if responses:
+        inputs = []
+        for message in messages:
+            content = message['content']
+            if isinstance(content, list):
+                content = [
+                    {'type':'input_image','image_url':part['image_url']['url']} if part['type']=='image_url'
+                    else {'type':'input_text','text':part['text']} for part in content
+                ]
+            inputs.append({**message,'content':content})
+        body = {'model':model, 'stream':True, 'input':inputs}
+    else:
+        body = {'model':model, 'stream':True, 'messages':messages}
     headers = {'Authorization': 'Bearer ' + key} if key else {}
     pieces, size = [], 0
     try:

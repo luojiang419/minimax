@@ -130,10 +130,14 @@ def sam_path(root: Path, download=False, emit=lambda *_: None) -> Path:
                         source = Path(cached) if isinstance(cached, str) else None
                     except (ImportError, OSError):
                         source = None
-                if source is not None and matches(source, digest):
+                license_text = name in {'LICENSE', 'NOTICE'}
+                if source is not None and matches(source, digest, text_newlines=license_text):
                     destination.parent.mkdir(parents=True, exist_ok=True)
                     temporary = destination.with_name(destination.name + '.creative-installing')
-                    shutil.copyfile(source, temporary)
+                    if license_text:
+                        temporary.write_bytes(source.read_bytes().replace(b'\r\n', b'\n'))
+                    else:
+                        shutil.copyfile(source, temporary)
                     temporary.replace(destination)
         return _install(root, 'sam', target, manifest, emit)
     raise FileNotFoundError('自动蒙版模型未就绪，使用时将从魔塔自动补齐')

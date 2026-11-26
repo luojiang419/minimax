@@ -158,39 +158,58 @@ class AtlasWorkbench:
 
     def save_work(self, identifier, state=None):
         state = state or local_edits.read_state(identifier)
-        if not state['active']:
+        records = local_edits.root(identifier) / 'minimax-works.json'
+        if not state['active'] and not records.exists():
             return None
         path = local_edits.root(identifier) / f'composite-{state["revision"]}.png'
         if not path.is_file():
             return None
-        records = local_edits.root(identifier) / 'minimax-works.json'
         known = edit_jobs.read(records) if records.exists() else {}
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        if digest in known:
+        source_path = edit_jobs.folder('documents', identifier) / 'minimax-source.json'
+        source = edit_jobs.read(source_path) if source_path.exists() else {}
+        principal = current()['principal']
+        work_key = f'minimax-atlas:{principal.id or "local"}:{identifier}'
+        image_id = source.get('id') or next(iter(known.values()), None) or uuid.uuid5(uuid.NAMESPACE_URL, work_key).hex
+        job_id = uuid.uuid5(uuid.NAMESPACE_URL, work_key + ':job').hex
+        previous = source
+        try:
+            previous = self.studio.get('images', image_id)
+        except HTTPException as error:
+            if error.status_code != 404:
+                raise
+        # 旧版每步创建的记录退出最近任务，文件和工程历史继续保留。
+        for old_id in set(known.values()) - {image_id}:
             try:
-                return self.studio.get('images', known[digest])
+                old = self.studio.get('images', old_id)
+                old['atlas_internal'] = True
+                self.studio.save('images', old)
+                old_job = self.studio.get('jobs', old['job_id'])
+                old_job['atlas_internal'] = True
+                self.studio.save('jobs', old_job)
             except HTTPException as error:
                 if error.status_code != 404:
                     raise
-        source_path = edit_jobs.folder('documents', identifier) / 'minimax-source.json'
-        source = edit_jobs.read(source_path) if source_path.exists() else {}
-        image_id, job_id = uuid.uuid4().hex, uuid.uuid4().hex
-        principal = current()['principal']
         with Image.open(path) as image:
             width, height = image.size
-        item = {**source, 'id': image_id, 'job_id': job_id, 'filename': f'{image_id}.png',
-                'url': f'/api/image-studio/images/{image_id}/file', 'width': width, 'height': height,
+        item = {**previous, 'id': image_id, 'job_id': job_id, 'filename': f'{image_id}.png',
+                'url': f'/api/image-studio/images/{image_id}/file?atlas_revision={state["revision"]}', 'width': width, 'height': height,
                 'prompt': '；'.join(draft['prompt'] for draft in state['drafts'].values() if draft.get('prompt')) or '局部编辑',
-                'created_at': time.time(), 'generation_mode': '局部编辑', 'atlas_document_id': identifier,
+                'created_at': previous.get('created_at', time.time()), 'updated_at': time.time(),
+                'generation_mode': '局部编辑', 'atlas_document_id': identifier,
                 'atlas_revision': state['revision'], 'key_id': principal.id if principal.role == 'api' else None,
-                'key_name': principal.name if principal.role == 'api' else None, 'favorite': False, 'atlas_internal': False}
+                'key_name': principal.name if principal.role == 'api' else None,
+                'favorite': previous.get('favorite', False), 'atlas_internal': False}
         item.pop('local_edit', None)
-        shutil.copyfile(path, self.studio.directory / item['filename'])
+        temporary = self.studio.directory / (item['filename'] + '.atlas-saving')
+        shutil.copyfile(path, temporary)
+        temporary.replace(self.studio.directory / item['filename'])
         self.studio.save('images', item)
         self.studio.save('jobs', {'id': job_id, 'status': 'completed', 'phase': 'completed', 'prompt': item['prompt'],
-                                 'generation_mode': '局部编辑', 'created_at': item['created_at'], 'finished_at': item['created_at'],
+                                 'generation_mode': '局部编辑', 'created_at': item['created_at'], 'finished_at': item['updated_at'],
                                  'total': 1, 'completed': 1, 'images': [item], 'size': f'{width}x{height}',
                                  'key_id': item['key_id'], 'key_name': item['key_name']})
+        known = {value: image_id for value in known}
         known[digest] = image_id
         write_json(records, known)
         return item

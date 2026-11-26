@@ -10,6 +10,20 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'video-task-history-and-selected-path': {
+        'app/job_store.py': ('_HISTORY_FILTER', 'is_upscaled_output(output)', 'item.get("isUpscaleVariant")'),
+        'desktop-workbench/src/demo-runtime.js': ('async function openWorkPath(', 'openWorkPath(selectedTaskWork(job))', 'const tasks=rows.filter'),
+        'web/studio/demo-runtime.js': ('async function openWorkPath(', 'openWorkPath(selectedTaskWork(job))', 'const tasks=rows.filter'),
+    },
+    'local-assistant-unified-test': {
+        'desktop-workbench/src/demo-runtime.js': ('return local ? [local] : apiProviders();', "qs('.test-api-chat').disabled = false"),
+        'desktop-workbench/src/assistant-chat.js': ("providers[0].baseUrl === 'local://assistant'", '测试本地模型'),
+        'web/studio/demo-runtime.js': ('return local ? [local] : apiProviders();', "qs('.test-api-chat').disabled = false"),
+    },
+    'single-featured-assistant-recommendation': {
+        'desktop-workbench/src/local-assistant-downloads.js': ('const recommendedFamily = families[0]?.base.id', "fit !== 'recommended' || showRecommendation", 'base.id === recommendedFamily'),
+        'web/studio/local-assistant-downloads.js': ('const recommendedFamily = families[0]?.base.id', "fit !== 'recommended' || showRecommendation", 'base.id === recommendedFamily'),
+    },
     'zero-office-vram-and-unified-desktop-nodes': {
         'app/config.py': ('DEFAULT_COMFY_VRAM_RESERVE_GB = 0.0', 'Office VRAM reservation is retired'),
         'app/comfy_client.py': ('command.extend(["--reserve-vram", _format_cli_float(vram_reserve_gb)])',),
@@ -87,9 +101,9 @@ FEATURES = {
     'assistant-mode-exclusion': {
         'app/prompt_optimizer.py': ('local_enabled = True', 'if local_enabled:'),
         'desktop-workbench/src/assistant-providers.js': ('activeLocalAssistant', 'assistantModeProviders'),
-        'desktop-workbench/src/demo-runtime.js': ('button.disabled = local', 'assistantModeProviders(savedProviders())'),
+        'desktop-workbench/src/demo-runtime.js': ("qs('.add-provider').disabled = local", 'assistantModeProviders(savedProviders())'),
         'desktop-workbench/src/local-assistant.js': ('data-la-toggle', 'data-la-test'),
-        'web/studio/demo-runtime.js': ('button.disabled = local', 'assistantModeProviders(savedProviders())'),
+        'web/studio/demo-runtime.js': ("qs('.add-provider').disabled = local", 'assistantModeProviders(savedProviders())'),
         'web/studio/local-assistant.js': ('data-la-toggle', 'data-la-test'),
     },
     'local-assistant-download-selection': {

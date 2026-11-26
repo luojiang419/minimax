@@ -299,10 +299,18 @@ const localEditor = new LocalImageEditor({
     if(embedded)parent.postMessage({type:'image-studio-viewer-state',open},'*');
   },
   onResult:image=>{
-    if(new URL(image.url).origin===API){selectImage(image);refresh().catch(()=>{});}
+    const saved=resolveImage(image);
+    if(new URL(saved.url).origin!==API)return;
+    refreshRevision++;
+    state.images=[saved,...state.images.filter(item=>item.id!==saved.id)];
+    selectImage(saved);renderGallery();refresh().catch(()=>{});
   },
 });
-$('localEdit').onclick=()=>localEditor.open(state.selected);
+$('localEdit').onclick=()=>{
+  const images=state.images.filter(image=>state.selection.has(image.id));
+  if(state.selected&&state.selection.has(state.selected.id))images.sort((a,b)=>Number(b.id===state.selected.id)-Number(a.id===state.selected.id));
+  localEditor.open(images.length?images:state.selected);
+};
 function resolveImage(image) { return {...image,url:new URL(image.url,API).href}; }
 function normalizeJob(job, defaults={}) {
   return {created_at:Date.now()/1000,prompt:'',size:'',total:1,completed:0,status:'queued',phase:'queued',message:'等待生成队列',...defaults,...job,images:(job.images||[]).map(resolveImage)};

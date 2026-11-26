@@ -50,7 +50,8 @@ def test_cleanup_persists_and_keeps_active_jobs_and_partial_images(studio, monke
             db.execute('UPDATE jobs SET data=? WHERE id=?', (json.dumps(job), job_id))
     restored = ImageStudio(studio.comfy, studio.directory)
     try:
-        assert {job['id'] for job in restored.list('jobs')} == {'queued', 'running', 'good'}
+        # 上面已把活动任务改为 completed；没有图片的完成记录不再占位。
+        assert {job['id'] for job in restored.list('jobs')} == {'good'}
         assert len(restored.list('images')) == 3
     finally:
         restored.executor.shutdown()

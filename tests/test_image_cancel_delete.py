@@ -33,6 +33,21 @@ def test_recipe_client_uses_atomic_targeted_cancel_instead_of_global_interrupt()
     client._post_json.assert_called_once_with('/api/jobs/own-prompt/cancel', b'{}')
 
 
+@pytest.mark.parametrize('status', ['completed', 'failed', 'canceled', 'queued', 'running'])
+def test_delete_last_image_clears_only_finished_task(studio, status):
+    images = [{'id': letter * 32, 'job_id': 'batch'} for letter in ['a', 'b']]
+    for image in images:
+        studio.save('images', image)
+        (studio.directory / (image['id'] + '.png')).write_bytes(png())
+    studio.save('jobs', {'id': 'batch', 'status': status, 'images': images,
+                         'completed': 2, 'total': 2, 'prompt': '保留原始元数据'})
+    studio.delete_image(images[0]['id'])
+    assert [job['id'] for job in studio.list('jobs')] == ['batch']
+    studio.delete_image(images[1]['id'])
+    assert bool(studio.list('jobs')) == (status in {'queued', 'running'})
+    assert studio.get('jobs', 'batch')['prompt'] == '保留原始元数据'
+
+
 def test_cancel_queued_never_enters_generator(studio):
     release = threading.Event()
     blocker = studio.executor.submit(release.wait, 5)

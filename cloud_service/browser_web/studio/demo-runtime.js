@@ -3725,15 +3725,18 @@ function bindAssistantSettings() {
   });
   let activeId = '';
   const apiProviders = () => savedProviders().filter(item => item?.baseUrl !== 'local://assistant');
-  const openChat = bindAssistantChat(root, invoke, apiProviders, () => assetPicker?.referenceMenu.entries() || []);
+  const openChat = bindAssistantChat(root, invoke, () => {
+    const local = activeLocalAssistant(savedProviders());
+    return local ? [local] : apiProviders();
+  }, () => assetPicker?.referenceMenu.entries() || []);
   const picker = qs('.provider-picker');
   const apiDescription = qs('.provider-toolbar .subtitle');
   const apiDescriptionDefault = apiDescription.textContent;
-  const apiButtons = [qs('.test-api-chat'), qs('.add-provider')];
   const updateAssistantMode = () => {
     const local = Boolean(activeLocalAssistant(savedProviders()));
-    apiDescription.textContent = local ? '本地模型已开启，关闭后可使用 API 配置。' : apiDescriptionDefault;
-    for (const button of apiButtons) button.disabled = local;
+    apiDescription.textContent = local ? '本地模型已开启，可点击“测试 API”测试当前本地模型；关闭后可使用 API 配置。' : apiDescriptionDefault;
+    qs('.test-api-chat').disabled = false;
+    qs('.add-provider').disabled = local;
     qs('.assistant-global-state').textContent = !assistantSettings.enabled ? '已关闭'
       : local ? '本地模型' : enabledPromptProviders().length ? 'API 模式' : '未配置';
     return local;

@@ -455,6 +455,8 @@ def prepare_job(request: PrepareRequest):
         for group in job["groups"]:
             prompt_path = out / group["group_id"] / "prompt.txt"
             requirements = {sid: local_state["drafts"].get(sid, {}).get("prompt", "") for sid in group["slot_ids"]}
+            for edit in group['edit_contract']['edits']:
+                edit['instruction'] = requirements.get(edit['slot_id'], '')
             if any(text.strip() for text in requirements.values()):
                 policies = [{"slot_id": s.slot_id, "bbox_in_input_canvas": [s.bbox[0]-group["context"][0]+group["transform"]["offset"][0],
                              s.bbox[1]-group["context"][1]+group["transform"]["offset"][1], *s.bbox[2:]],
@@ -728,7 +730,8 @@ def run_group(identifier, group_id, token):
         image = ai_provider.generate(
             (group_path / "prompt.txt").read_text(encoding="utf-8"), [out / p for p in group["images"]],
             group["aspect_ratio"], group_path / f"attempt-{group['attempt']}",
-            job.get("generation") or {"provider_id": "shiying", "model": ai_provider.capabilities()["generation_model"], "resolution": job.get("resolution", "2K")},
+            {**(job.get("generation") or {"provider_id": "shiying", "model": ai_provider.capabilities()["generation_model"], "resolution": job.get("resolution", "2K")}),
+             **({"edit_contract": group['edit_contract']} if group.get('edit_contract') else {})},
         )
         with Image.open(image) as generated:
             restored = restore_canvas(generated, group["transform"])

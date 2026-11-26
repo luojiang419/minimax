@@ -15,7 +15,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
-from PIL import Image, ImageChops, ImageFilter
+from PIL import Image
 
 from .atlas_upstream import ai_provider, edit_jobs, layer_edits, local_edits, task_history
 from .atlas_upstream.submission import write_json
@@ -81,24 +81,25 @@ class AtlasWorkbench:
         from .image_studio import ImageRequest
         model = settings.get('model') or 'minimax-image'
         self.validate_generation(settings.get('provider_id', 'minimax'), model)
-        values = []
-        for index, path in enumerate(images):
-            raw = path.read_bytes()
-            # MiniMax Image 将黑白引导图当成内容重绘，使用已验证的粉色轮廓定位。
-            if model == 'minimax-image' and path.name == 'guide.png' and index == 1:
-                with Image.open(images[0]) as base, Image.open(path) as mask:
-                    selected = mask.convert('L').point(lambda value: 255 if value else 0)
-                    edge = ImageChops.subtract(selected.filter(ImageFilter.MaxFilter(7)), selected)
-                    guide = Image.composite(Image.new('RGB', base.size, '#f32781'), base.convert('RGB'), edge)
-                    stream = io.BytesIO(); guide.save(stream, format='PNG'); raw = stream.getvalue()
-                prompt = prompt.replace('黑白蒙版：白色可编辑，黑色必须冻结', '粉色轮廓定位图：只编辑轮廓内部，轮廓外必须冻结')
-                prompt = prompt.replace('图2白色范围', '图2粉色轮廓内部')
-            values.append('data:image/png;base64,' + base64.b64encode(raw).decode())
-        if model == 'minimax-image':
-            prompt = re.sub(r'图(\d+)', lambda match: f'<Picture {match[1]}>', prompt)
+        from .atlas_generation import compile_request
+        from .image_prompt_optimizer import available, optimize_image_prompt
+        prompt, images = compile_request(model, images, settings.get('edit_contract', {}))
         with Image.open(images[0]) as source:
             factor = (4096 if settings.get('resolution') == '4K' else 2048) / max(source.size)
             size = 'x'.join(str(max(256, round(side * factor / 16) * 16)) for side in source.size)
+        raw_images = [path.read_bytes() for path in images]
+        optimized = {'optimizer': {'status': 'not_configured'}}
+        if model != 'zimage' and available():
+            width, height = map(int, size.split('x'))
+            optimized = optimize_image_prompt(prompt, raw_images, width=width, height=height,
+                                              model_family='minimax-image' if model == 'minimax-image' else 'qwen21')
+            prompt = optimized['prompt']
+        output.mkdir(parents=True, exist_ok=True)
+        (output / 'generation-prompt.txt').write_text(prompt, encoding='utf-8')
+        write_json(output / 'generation-inputs.json', {'protocol': 'clean-edit-v1', 'model': model,
+                   'images': [{'name': path.name, 'sha256': hashlib.sha256(raw).hexdigest()} for path, raw in zip(images, raw_images)],
+                   'optimizer': optimized['optimizer']})
+        values = ['data:image/png;base64,' + base64.b64encode(raw).decode() for raw in raw_images]
         try:
             job = self.studio.create(ImageRequest(prompt=prompt, model=model, image=values, size=size,
                                                    optimize_prompt=False, extra_body={'atlas_internal': True}),

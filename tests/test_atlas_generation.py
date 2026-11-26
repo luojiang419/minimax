@@ -1,0 +1,104 @@
+"""检验真正送入模型的素材、编辑绑定和文字边界。"""
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from app.atlas_generation import compile_request
+
+
+@pytest.fixture
+def inputs(tmp_path):
+    paths = []
+    for name, color in [('canvas.png', '#587d69'), ('guide.png', 'black'),
+                        ('annotated.png', '#ff00ff'), ('SLOT_01-reference.png', 'red'),
+                        ('SLOT_02-reference.png', 'blue')]:
+        path = tmp_path / name
+        Image.new('RGB', (800, 600), color).save(path)
+        paths.append(path)
+    return paths
+
+
+@pytest.mark.parametrize('model', ['minimax-image', 'qwen-image-2.1'])
+def test_group_inputs_keep_only_clean_canvas_and_bind_each_reference(inputs, model):
+    contract = {'version': 1, 'canvas': [800, 600], 'edits': [
+        {'slot_id': 'SLOT_01', 'bbox_in_input_canvas': [50, 100, 200, 300], 'reference_indices': [4],
+         'instruction': '只把左侧衣服改为参考图1的颜色'},
+        {'slot_id': 'SLOT_02', 'bbox_in_input_canvas': [500, 100, 200, 300], 'reference_indices': [5],
+         'instruction': '只把右侧鞋子改为参考图1的材质，胸牌文字改为“参考图1”'},
+    ]}
+    prompt, paths = compile_request(model, inputs, contract)
+    assert paths == [inputs[0], inputs[3], inputs[4]]
+    assert 'SLOT_' not in prompt and 'bbox_in_input_canvas' not in prompt
+    assert '“参考图1”' in prompt
+    if model == 'minimax-image':
+        assert '<Picture 2>的颜色' in prompt and '<Picture 3>的材质' in prompt
+        assert '<Subject 1>' in prompt and 'The target image' in prompt
+    else:
+        assert '<image2>的颜色' in prompt and '<image3>的材质' in prompt
+        assert '<Picture' not in prompt and '<Subject' not in prompt
+
+
+def test_missing_reference_and_old_protocol_fail_before_generation(inputs):
+    with pytest.raises(ValueError, match='旧版'):
+        compile_request('minimax-image', inputs, {})
+    contract = {'version': 1, 'canvas': [800, 600], 'edits': [
+        {'bbox_in_input_canvas': [50, 100, 200, 300], 'reference_indices': [4], 'instruction': '使用参考图2的颜色'},
+    ]}
+    with pytest.raises(ValueError, match='未添加'):
+        compile_request('minimax-image', inputs, contract)
+    contract['edits'][0]['reference_indices'] = [3]
+    with pytest.raises(ValueError, match='定位图'):
+        compile_request('minimax-image', inputs, contract)
+
+
+def test_batch_package_carries_frozen_prompt_bindings_without_rendering_controls(inputs, tmp_path):
+    from app.atlas_upstream.edit_contracts import EditDocument, EditSlot
+    from app.atlas_upstream.submission import prepare_package
+    doc = EditDocument(document_id='a' * 12, width=800, height=600, slots=[
+        EditSlot(slot_id='SLOT_01', name='左侧衣服', bbox=(50, 100, 200, 300)),
+        EditSlot(slot_id='SLOT_02', name='右侧鞋子', bbox=(500, 100, 200, 300)),
+    ])
+    package_dir = tmp_path / 'package'
+    package = prepare_package(doc, inputs[0], {'SLOT_01': [inputs[3]], 'SLOT_02': [inputs[4]]},
+                              'quick', package_dir, coherent=True)
+    for group in package['groups']:
+        prompt, selected = compile_request('minimax-image', [package_dir / path for path in group['images']], group['edit_contract'])
+        assert selected[0].name == 'canvas.png'
+        assert all(path.name not in {'annotated.png', 'guide.png'} for path in selected)
+        assert 'SLOT_' not in prompt
+
+
+@pytest.mark.parametrize('model, family', [('minimax-image', 'minimax-image'), ('qwen-image-2.1', 'qwen21')])
+def test_provider_uses_official_rewriter_with_only_clean_inputs(inputs, monkeypatch, tmp_path, model, family):
+    import base64
+    from types import SimpleNamespace
+    from app.atlas_workbench import AtlasWorkbench, CONTEXT
+    from app.qwen_keys import QwenPrincipal
+    captured = []
+
+    def rewrite(prompt, references, **options):
+        assert options['model_family'] == family
+        assert references == [inputs[0].read_bytes(), inputs[3].read_bytes()]
+        assert 'SLOT_' not in prompt
+        return {'prompt': '已按模型官方规范改写的编辑指令', 'optimizer': {'status': 'completed'}}
+
+    def create(request, principal):
+        captured.append(request)
+        return {'id': 'job', 'status': 'completed', 'images': [{'id': 'result'}]}
+
+    monkeypatch.setattr('app.image_prompt_optimizer.available', lambda: True)
+    monkeypatch.setattr('app.image_prompt_optimizer.optimize_image_prompt', rewrite)
+    studio = SimpleNamespace(create=create, image_path=lambda _: inputs[0])
+    contract = {'version': 1, 'canvas': [800, 600], 'edits': [
+        {'bbox_in_input_canvas': [50, 100, 200, 300], 'reference_indices': [4], 'instruction': '使用参考图1的颜色'},
+    ]}
+    token = CONTEXT.set({'principal': QwenPrincipal()})
+    try:
+        AtlasWorkbench(studio).generate('SLOT_01 旧定位协议', inputs, '4:3', tmp_path / 'result',
+                                       {'model': model, 'edit_contract': contract})
+    finally:
+        CONTEXT.reset(token)
+    assert len(captured) == 1 and captured[0].prompt == '已按模型官方规范改写的编辑指令'
+    assert [base64.b64decode(value.split(',', 1)[1]) for value in captured[0].image] == [inputs[0].read_bytes(), inputs[3].read_bytes()]
+    assert captured[0].optimize_prompt is False  # 已完成适配，不再对成品指令二次改写。

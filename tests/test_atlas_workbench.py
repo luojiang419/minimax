@@ -18,6 +18,7 @@ SOURCE_ID = 'a' * 32
 
 
 def make_app(studio, monkeypatch):
+    monkeypatch.setattr('app.image_prompt_optimizer.available', lambda: False)
     image = Image.new('RGB', (800, 600), '#587d69')
     image.save(studio.directory / f'{SOURCE_ID}.png')
     studio.save('images', {'id': SOURCE_ID, 'prompt': '原图', 'width': 800, 'height': 600,
@@ -44,7 +45,8 @@ def wait_job(client, url):
     raise AssertionError('原版编辑任务超时')
 
 
-def test_upstream_edit_generate_layers_versions_and_gallery(studio, monkeypatch):
+@pytest.mark.parametrize('model', ['minimax-image', 'qwen-image-2.1'])
+def test_upstream_edit_generate_layers_versions_and_gallery(studio, monkeypatch, model):
     app = make_app(studio, monkeypatch)
     generated = []
 
@@ -68,7 +70,7 @@ def test_upstream_edit_generate_layers_versions_and_gallery(studio, monkeypatch)
         saved = client.put(base, json=document)
         assert saved.status_code == 200, saved.text
         draft = client.put(base + '/local/drafts/SLOT_01', json={
-            'prompt': '只改变标定范围的颜色', 'provider_id': 'minimax', 'model': 'minimax-image',
+            'prompt': '只把此处衣服改为红色', 'provider_id': 'minimax', 'model': model,
             'target': 'region', 'feather': 0, 'expected_revision': 0,
         })
         assert draft.status_code == 200, draft.text
@@ -93,8 +95,10 @@ def test_upstream_edit_generate_layers_versions_and_gallery(studio, monkeypatch)
         assert client.post(PREFIX + '/sources/' + work['id']).json()['document_id'] == identifier
         assert all(not item.get('atlas_internal') for item in studio.list('images'))
         request, principal = generated[0]
-        assert request.model == 'minimax-image' and len(request.image) == 2
-        assert '<Picture 1>' in request.prompt and '粉色轮廓' in request.prompt
+        assert request.model == model and len(request.image) == 1
+        assert ('<Picture 1>' in request.prompt) == (model == 'minimax-image')
+        assert '<image1>' not in request.prompt  # Qwen 单图不加编号。
+        assert not any(token in request.prompt for token in ['SLOT_', '粉色轮廓', 'bbox_in_input_canvas'])
         assert principal.role == 'admin'
         hidden = client.put(base + '/local/layers', json={'expected_revision': state['revision'], 'layers': [
             {'slot_id': 'SLOT_01', 'visible': False, 'opacity': 100, 'mask_kind': 'candidate'}]})
@@ -103,6 +107,45 @@ def test_upstream_edit_generate_layers_versions_and_gallery(studio, monkeypatch)
         assert undone.status_code == 200, undone.text
         assert client.get(PREFIX + '/history/settings').json()['retention'] == 'forever'
         assert len(client.get(base + '/local').json()['candidates']) == 1
+
+
+@pytest.mark.parametrize('model', ['minimax-image', 'qwen-image-2.1'])
+def test_batch_generation_uses_frozen_clean_edits(studio, monkeypatch, model):
+    app = make_app(studio, monkeypatch)
+    captured = []
+
+    def create(request, principal):
+        captured.append(request)
+        identifier = 'b' * 32
+        Image.new('RGB', tuple(map(int, request.size.split('x'))), '#cb4161').save(studio.directory / f'{identifier}.png')
+        studio.save('images', {'id': identifier, 'atlas_internal': True})
+        return {'id': 'c' * 32, 'status': 'completed', 'images': [{'id': identifier}]}
+
+    monkeypatch.setattr(studio, 'create', create)
+    with TestClient(app) as client:
+        doc = client.post(PREFIX + '/sources/' + SOURCE_ID).json()
+        base = PREFIX + '/documents/' + doc['document_id']
+        doc['slots'] = [{'slot_id': 'SLOT_01', 'name': '衣服', 'bbox': [100, 100, 250, 200]},
+                        {'slot_id': 'SLOT_02', 'name': '鞋子', 'bbox': [120, 310, 200, 150]}]
+        doc['reviewed'] = True
+        assert client.put(base, json=doc).status_code == 200
+        requirements = {'SLOT_01': '只把衣服改为红色', 'SLOT_02': '只把鞋子改为黑色'}
+        for sid, prompt in requirements.items():
+            assert client.put(base + '/local/drafts/' + sid, json={
+                'prompt': prompt, 'provider_id': 'minimax', 'model': model, 'target': 'region',
+                'feather': 0, 'expected_revision': 0}).status_code == 200
+        current_doc = client.get(base).json()
+        response = client.post(PREFIX + '/jobs/prepare', json={
+            'document_id': doc['document_id'], 'version': current_doc['version'], 'mode': 'quick',
+            'bindings': {'SLOT_01': [], 'SLOT_02': []}, 'provider_id': 'minimax', 'model': model})
+        assert response.status_code == 200, response.text
+        identifier = response.json()['job_id']
+        assert client.post(PREFIX + '/jobs/' + identifier + '/run').status_code == 200
+        wait_job(client, PREFIX + '/jobs/' + identifier)
+        assert len(captured) == 1 and len(captured[0].image) == 1
+        prompt = captured[0].prompt
+        assert all(text in prompt for text in requirements.values())
+        assert 'SLOT_' not in prompt and 'bbox_in_input_canvas' not in prompt
 
 
 def test_atlas_records_and_artifacts_are_scoped_to_image_key(studio, monkeypatch):

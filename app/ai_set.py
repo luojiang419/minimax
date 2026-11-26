@@ -46,6 +46,14 @@ class AISetStore:
         with self.db() as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS workspaces(owner TEXT,key TEXT,project TEXT,revision INTEGER DEFAULT 0,live TEXT DEFAULT '{}',PRIMARY KEY(owner,key));
+                CREATE TABLE IF NOT EXISTS assistant_tasks(
+                    owner TEXT, workspace TEXT, id TEXT, saved_at INTEGER, task TEXT,
+                    PRIMARY KEY(owner,workspace,id)
+                );
+                CREATE TABLE IF NOT EXISTS assistant_selection(
+                    owner TEXT, workspace TEXT, active_id TEXT, selected_at INTEGER,
+                    PRIMARY KEY(owner,workspace)
+                );
                 CREATE TABLE IF NOT EXISTS versions(id TEXT PRIMARY KEY,owner TEXT,key TEXT,name TEXT,project TEXT,created REAL);
                 CREATE INDEX IF NOT EXISTS versions_owner ON versions(owner,key,created);
                 CREATE TABLE IF NOT EXISTS links(hash TEXT PRIMARY KEY,owner TEXT,key TEXT,role TEXT,expires REAL,project TEXT,seq INTEGER DEFAULT 0);
@@ -83,6 +91,8 @@ def install_ai_set(app, *, data_root, web_root, owner, assistant, video_root=Non
     store = AISetStore(data_root)
     app.state.ai_set_service = store
     router = APIRouter(prefix="/api/ai-set")
+    from .ai_set_reference_images import install_assistant_images
+    images = install_assistant_images(router, store, owner)
     search_cache = {}
     search_lock = asyncio.Lock()
     last_search_at = 0.0
@@ -95,6 +105,8 @@ def install_ai_set(app, *, data_root, web_root, owner, assistant, video_root=Non
     async def assistant_stream(request: Request):
         account = await owner(request)
         payload = await body(request)
+        payload['image_parts'] = await asyncio.to_thread(images.model_parts, account, payload)
+
         async def events():
             queue = asyncio.Queue(maxsize=32)
 
@@ -150,6 +162,58 @@ def install_ai_set(app, *, data_root, web_root, owner, assistant, video_root=Non
             return value
         except (ValueError, UnicodeDecodeError):
             raise HTTPException(422, "JSON无效")
+
+    @router.get("/assistant/history/{workspace}")
+    async def assistant_history(workspace: str, request: Request):
+        scope = (await owner(request), key(workspace))
+        with store.db() as db:
+            rows = db.execute(
+                "SELECT task FROM assistant_tasks WHERE owner=? AND workspace=?", scope
+            ).fetchall()
+            active = db.execute(
+                "SELECT active_id,selected_at FROM assistant_selection WHERE owner=? AND workspace=?", scope
+            ).fetchone()
+        return JSONResponse({
+            "version": 1, "tasks": [json.loads(row["task"]) for row in rows],
+            "activeId": active["active_id"] if active else "",
+            "selectedAt": active["selected_at"] if active else 0,
+        }, headers={"Cache-Control": "no-store"})
+
+    @router.put("/assistant/history/{workspace}")
+    async def save_assistant_history(workspace: str, request: Request):
+        scope = (await owner(request), key(workspace))
+        payload = await body(request)
+        tasks = payload.get("tasks")
+        active_id = payload.get("activeId")
+        selected_at = payload.get("selectedAt")
+
+        def stamp(value):
+            return type(value) is int and 0 <= value <= 2**53 - 1
+
+        if (payload.get("version") != 1 or not isinstance(tasks, list)
+                or not isinstance(active_id, str) or len(active_id) > 100 or not stamp(selected_at)):
+            raise HTTPException(422, "会话记录格式无效")
+        rows = []
+        for task in tasks:
+            if (not isinstance(task, dict) or not isinstance(task.get("id"), str)
+                    or not 1 <= len(task["id"]) <= 100 or not stamp(task.get("savedAt"))
+                    or not isinstance(task.get("messages"), list)):
+                raise HTTPException(422, "会话内容格式无效")
+            rows.append((*scope, task["id"], task["savedAt"], json.dumps(task, ensure_ascii=True)))
+
+        with store.db() as db:
+            db.executemany("""
+                INSERT INTO assistant_tasks VALUES(?,?,?,?,?)
+                ON CONFLICT(owner,workspace,id) DO UPDATE SET saved_at=excluded.saved_at,task=excluded.task
+                WHERE excluded.saved_at > assistant_tasks.saved_at
+            """, rows)
+            if active_id:
+                db.execute("""
+                    INSERT INTO assistant_selection VALUES(?,?,?,?)
+                    ON CONFLICT(owner,workspace) DO UPDATE SET active_id=excluded.active_id,selected_at=excluded.selected_at
+                    WHERE excluded.selected_at > assistant_selection.selected_at
+                """, (*scope, active_id, selected_at))
+        return {"saved": True}
 
     @router.get("/capabilities")
     async def capabilities(request: Request):

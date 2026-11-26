@@ -64,3 +64,64 @@ def test_ai_set_storage_and_assistant_settings(tmp_path, monkeypatch):
         assert client.get(work['output']).content == mp4
         assert client.delete(f"{endpoint}/{work['id']}").json() == {'ok':True}
         assert client.get(work['output']).status_code == 404
+
+def test_assistant_reference_images_and_history(tmp_path, monkeypatch):
+    from io import BytesIO
+    from PIL import Image
+    import json
+    import app.ai_set_assistant as adapter
+
+    async def owner(request):
+        return request.headers.get('x-test-account', 'owner')
+
+    requests = []
+
+    def model(request):
+        requests.append(json.loads(request.content))
+        return httpx.Response(200, headers={'content-type':'text/event-stream'}, text=
+            'data: {"type":"response.output_text.delta","delta":"confirmed"}\n\n')
+
+    original = httpx.AsyncClient
+    monkeypatch.setattr(adapter.httpx, 'AsyncClient',
+                        lambda **kwargs: original(transport=httpx.MockTransport(model), **kwargs))
+    config = tmp_path / 'config'
+    config.mkdir()
+    (config / 'assistant-providers.json').write_text(json.dumps([{
+        'id':'vision', 'baseUrl':'https://fixture.example/v1', 'defaultModel':'vision',
+        'apiType':'OpenAI Responses API',
+    }]), 'utf8')
+    app = FastAPI()
+    install_ai_set(app, data_root=tmp_path, web_root=tmp_path, owner=owner,
+                   assistant=StageAssistant(tmp_path))
+    with TestClient(app) as client:
+        endpoint = '/api/ai-set/assistant'
+        image = BytesIO()
+        Image.new('RGB', (20, 12), 'blue').save(image, 'PNG')
+        assert client.post(endpoint+'/images', files={'files':('bad.png', b'not image', 'image/png')}).status_code == 422
+        uploaded = client.post(endpoint+'/images', files=[
+            ('files', ('布局.png', image.getvalue(), 'image/png')),
+            ('files', ('道具.png', image.getvalue(), 'image/png')),
+        ])
+        assert uploaded.status_code == 200
+        images = uploaded.json()['files']
+        assert client.get(images[0]['preview_url']).headers['content-type'] == 'image/jpeg'
+        assert client.get(images[0]['url'], headers={'x-test-account':'guest'}).status_code == 404
+        payload = {'provider':'vision', 'model':'vision', 'system_prompt':'使用参考图',
+                   'message':'只看 @图2', 'images':[images[1]['url']], 'image_labels':['@图2 道具.png']}
+        result = client.post(endpoint+'/stream', json=payload)
+        assert '"text": "confirmed"' in result.text
+        parts = requests[-1]['input'][-1]['content']
+        assert [part['type'] for part in parts] == ['input_text', 'input_text', 'input_image']
+        assert parts[1]['text'] == '@图2 道具.png'
+        assert parts[2]['image_url'].startswith('data:image/jpeg;base64,')
+        assert client.post(endpoint+'/stream', json={**payload, 'images':['https://fixture.example/remote.png']}).status_code == 422
+        assert client.post(endpoint+'/stream', json=payload, headers={'x-test-account':'guest'}).status_code == 404
+
+        history = endpoint+'/history/workbench'
+        task = {'id':'test', 'savedAt':20, 'messages':[], 'images':images}
+        snapshot = {'version':1, 'tasks':[task], 'activeId':'test', 'selectedAt':20}
+        assert client.put(history, json=snapshot).json() == {'saved':True}
+        stale = {**snapshot,'tasks':[{**task,'savedAt':10,'images':[]}],'selectedAt':10}
+        assert client.put(history, json=stale).status_code == 200
+        assert client.get(history).json() == snapshot
+        assert client.get(history, headers={'x-test-account':'guest'}).json()['tasks'] == []

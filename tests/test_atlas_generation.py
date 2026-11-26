@@ -15,6 +15,20 @@ def test_color_edits_preserve_geometry_without_restricting_shape_changes():
     assert not is_color_edit('衣服改为红色，版型改成宽松长款')
 
 
+def test_generic_clothes_and_shoes_get_object_masks_instead_of_rectangles():
+    from app.atlas_upstream.local_masks import resolve_target, locator_prompt
+    assert resolve_target('auto', '将衣服改为红色') == 'outfit'
+    assert resolve_target('auto', '将鞋子改为黑色，保持衣服不变') == 'shoes'
+    assert resolve_target('auto', '上衣改为红色') == 'top'
+    assert 'Exclude exposed skin, socks' in locator_prompt('shoes')
+    assert 'other garments, shoes' not in locator_prompt('shoes')
+    from fastapi import HTTPException
+    from app.atlas_upstream.local_edits import validate_mask_target
+    with pytest.raises(HTTPException, match='重新预览'):
+        validate_mask_target({'target': 'region', 'manual': False}, {'target': 'auto', 'prompt': '衣服改为红色'})
+    validate_mask_target({'target': 'region', 'manual': True}, {'target': 'auto', 'prompt': '衣服改为红色'})
+
+
 def test_recolor_retains_connected_background_but_applies_object_color():
     from PIL import ImageDraw
     from app.atlas_generation import preserve_neutral_background, locks_neutral_background

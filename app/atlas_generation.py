@@ -30,6 +30,10 @@ def focus_canvas(images: list[Path], contract: dict, output: Path):
     """只让生成器看见编辑目标及必要上下文，避免同页相似人物被一起改动。"""
     if contract.get('version') != 1 or not contract.get('edits'):
         return images, contract, None
+    # 原版整件大衣重构允许衣摆越出原框，不能用局部裁片截断这项能力。
+    if contract.get('coherent') and any(re.search(r'大衣|长裙|长款|延长|\b(?:overcoat|trench|gown|lengthen)\b',
+                                                edit.get('instruction', ''), re.I) for edit in contract['edits']):
+        return images, contract, None
     with Image.open(images[0]) as source:
         width, height = source.size
         if list(contract.get('canvas', [])) != [width, height]:

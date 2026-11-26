@@ -17,6 +17,7 @@ const $ = id => document.getElementById(id);
 const embedded = new URLSearchParams(location.search).get('embedded') === '1';
 document.body.classList.toggle('embedded', embedded);
 const state = {references:[], images:[], jobs:[], selected:null, selection:new Set(), currentJob:'', submitting:false, progressVisible:false};
+let reusingImages=false;
 let referenceQueue=Promise.resolve(), referencesLoading=0, referenceEpoch=0;
 let imageExampleRequest=0;
 const imageReferenceEntries = () => referenceEntries(state.references.map(ref => ({...ref,file:{name:ref.name}})));
@@ -371,6 +372,8 @@ function updateSelection(){
   $('clearSelection').disabled=!count;
   $('deleteSelected').disabled=!count||deletingImages;
   $('deleteSelected').textContent=count>1?`删除选中 (${count})`:'删除选中';
+  $('reuseImages').disabled=!count||reusingImages;
+  $('reuseImages').textContent=reusingImages?'正在添加…':'设为参考图';
   $('useVideo').disabled=!count||count>9;
   $('useVideo').title=count>9?'视频参考图片最多 9 张，请减少选择':'';
   $('useVideo').textContent=count>1?`添加 ${count} 张到视频参考`:'用于视频生成';
@@ -775,6 +778,42 @@ function goVideo(images) {
   if(embedded)parent.postMessage({type:'image-studio-video',imageIds,apiBase:API,endpointMode},'*');
   else location.href=imageIds.length?'/?'+new URLSearchParams(imageIds.map(id=>['image_id',id])):'/';
 }
+$('reuseImages').onclick=()=>{
+  const images=[...state.selection].map(id=>state.images.find(image=>image.id===id)).filter(Boolean);
+  if(!images.length||reusingImages)return;
+  const epoch=referenceEpoch, base=API;
+  const isCurrent=()=>epoch===referenceEpoch&&base===API;
+  reusingImages=true;
+  editorRevision++;
+  updateSelection();
+  updateReferenceLoading(1);
+  renderReferences();
+  referenceQueue=referenceQueue.then(async()=>{
+    if(!isCurrent())return;
+    const ensureCapacity=()=>{
+      const remaining=Math.max(0,maxReferences()-state.references.length);
+      if(images.length>remaining)throw new Error(`当前还能添加 ${remaining} 张参考图，请减少选择或移除部分参考图`);
+    };
+    ensureCapacity();
+    const references=[];
+    for(const image of images){
+      const blob=await fetchOriginalImage(image.url);
+      if(!isCurrent())return;
+      references.push({name:`参考图-${image.id}.png`,url:await dataUrl(blob)});
+      if(!isCurrent())return;
+    }
+    ensureCapacity();
+    state.references.push(...references);
+    notice(`已添加 ${references.length} 张参考图`);
+  }).catch(error=>{
+    if(isCurrent())notice(`设为参考图失败：${error.message}`,true);
+  }).finally(()=>{
+    reusingImages=false;
+    updateSelection();
+    updateReferenceLoading(-1);
+    renderReferences();
+  });
+};
 $('useVideo').onclick=()=>goVideo([...state.selection].map(id=>state.images.find(image=>image.id===id)).filter(Boolean));
 $('openVideo').onclick=event=>{if(embedded){event.preventDefault();goVideo(null);}};
 window.addEventListener('message',event=>{

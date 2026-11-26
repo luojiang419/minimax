@@ -4,6 +4,7 @@ import io
 import sys
 import threading
 import time
+from base64 import b64decode
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -75,6 +76,9 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(source.read_bytes())
             return
+        if path.startswith('/cloud/'):
+            self.directory = str(ROOT / 'cloud_service/browser_web')
+            self.path = path.removeprefix('/cloud')
         if path.startswith('/assets/'):
             self.path = path.removeprefix('/assets')
         super().do_GET()
@@ -126,6 +130,54 @@ def open_page(studio, embedded=False):
     frame = page.frames[1] if embedded else page.main_frame
     frame.wait_for_function('document.querySelector("#preview").naturalWidth === 800')
     return page, frame, data, errors
+
+
+@pytest.mark.parametrize('entry', ['web', 'desktop', 'cloud'])
+def test_generated_images_can_be_reused_as_references(studio, entry):
+    if entry == 'cloud':
+        page, base, data, errors = studio
+        page.goto(base + '/cloud/image-studio/index.html')
+        frame = page.main_frame
+        frame.wait_for_function('document.querySelector("#preview").naturalWidth === 800')
+    else:
+        page, frame, data, errors = open_page(studio, embedded=entry == 'desktop')
+    reuse = frame.locator('#reuseImages')
+    gallery = frame.locator('#gallery')
+    references = frame.locator('#referenceList .ref')
+    prompt = frame.locator('#prompt')
+    prompt.evaluate("(el) => { el.value = '保留这段描述'; el.dispatchEvent(new Event('input')); }")
+    assert reuse.evaluate('el => el.nextElementSibling.id') == 'useVideo'
+    expect(reuse).to_have_text('设为参考图')
+
+    gallery.locator('[data-image-id="c"]').click()
+    reuse.click()
+    expect(references).to_have_count(1)
+    gallery.locator('[data-image-id="a"]').click()
+    gallery.locator('[data-image-id="b"]').click(modifiers=['Control'])
+    blocked = '**/test-image/b.png'
+    page.route(blocked, lambda route: route.fulfill(status=503))
+    reuse.click()
+    expect(frame.locator('#notice')).to_contain_text('设为参考图失败')
+    expect(references).to_have_count(1)
+    page.unroute(blocked)
+
+    frame.locator('#imageModel').evaluate("(el) => { el.value = 'zimage'; }")
+    reuse.click()
+    expect(frame.locator('#notice')).to_contain_text('当前还能添加 0 张参考图')
+    expect(references).to_have_count(1)
+    frame.locator('#imageModel').evaluate("(el) => { el.value = 'qwen-image-2.1'; }")
+    reuse.click()
+    expect(references).to_have_count(3)
+    expect(prompt).to_have_value('保留这段描述')
+    expect(frame.locator('#referenceCount')).to_have_text('3 / 20')
+    with page.expect_response(lambda response: response.url.endswith('/api/image-studio/jobs')
+                              and response.request.method == 'POST'):
+        frame.locator('#generate').click()
+    expect(frame.locator('#gallery [data-job-id]')).to_have_count(1)
+    submitted = data['submitted'][0]['image']
+    colors = [Image.open(io.BytesIO(b64decode(url.split(',', 1)[1]))).getpixel((10, 10))[:3] for url in submitted]
+    assert colors == [(89, 124, 163), (87, 137, 107), (156, 120, 87)]
+    assert not errors, errors
 
 
 def test_immediate_task_cards_and_nonblocking_real_progress(studio):

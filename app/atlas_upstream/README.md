@@ -33,3 +33,5 @@ MiniMax 按 `<Picture N>` / `<Subject N>` 表达源图与目标状态，Qwen 单
 - Qwen2.1 编辑规范：https://github.com/QwenLM/Qwen-Image-2.1/blob/main/prompt_rewrite/prompts/system_prompt_edit.txt
 
 `UPSTREAM.json` 继续表示原始引入快照；上述编辑合同属于工作台适配改动，不把修改后的文件冒充原版哈希。
+
+纯改色任务按组使用原蒙版，不扩大为整个人物重构；同一提交中混合改色与换大衣时分别处理。大衣 / 长裙等轮廓扩展任务保留原上下文。局部裁片回填的上下文边缘向内融合；纯改色还保留输入和结果都为亮中性色、且连通裁片边缘的原背景，避免模型将灰背景改白产生矩形补丁。明确改为白 / 灰等中性色时不启用这条背景保护，防止削弱用户要求。

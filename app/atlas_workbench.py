@@ -81,7 +81,7 @@ class AtlasWorkbench:
         from .image_studio import ImageRequest
         model = settings.get('model') or 'minimax-image'
         self.validate_generation(settings.get('provider_id', 'minimax'), model)
-        from .atlas_generation import compile_request, focus_canvas, restore_focus
+        from .atlas_generation import compile_request, focus_canvas, restore_focus, locks_neutral_background, preserve_neutral_background
         from .image_prompt_optimizer import available, optimize_image_prompt
         output.mkdir(parents=True, exist_ok=True)
         original = images[0]
@@ -120,9 +120,16 @@ class AtlasWorkbench:
             raise ai_provider.ProviderError(job.get('error') or job.get('message') or '图片生成失败')
         result = output / 'generated.png'
         generated = self.studio.image_path(job['images'][-1]['id'])
-        if source_box:
+        lock_background = locks_neutral_background(contract)
+        if source_box or lock_background:
             with Image.open(original) as base, Image.open(generated) as patch:
-                restore_focus(base, patch, source_box).save(result)
+                if lock_background:
+                    with Image.open(images[0]) as clean:
+                        patch = preserve_neutral_background(clean, patch)
+                if source_box:
+                    restore_focus(base, patch, source_box).save(result)
+                else:
+                    patch.save(result)
         else:
             shutil.copyfile(generated, result)
         return result

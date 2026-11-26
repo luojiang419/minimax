@@ -15,6 +15,29 @@ def is_color_edit(text: str) -> bool:
     return bool(re.search(r'(?:改为|改成|变为|变成|调成|调整为|染成)[^，,。；;\n]{0,8}色(?:[，,。；;!！\s]|$)|\b(?:recolou?r|change (?:only )?(?:the )?colou?r)\b', text, re.I))
 
 
+def locks_neutral_background(contract: dict) -> bool:
+    edits = contract.get('edits', [])
+    return bool(edits) and all(is_color_edit(edit.get('instruction', '')) and not re.search(
+        r'(?:改为|改成|变为|变成|调成|调整为|染成)[^，,。；;\n]{0,3}(?:白|灰|银|米)色|\b(?:to|in)\s+(?:white|gr[ae]y|silver|ivory)\b',
+        edit.get('instruction', ''), re.I) for edit in edits)
+
+
+def preserve_neutral_background(original: Image.Image, patch: Image.Image):
+    """纯改色时保留两图都确认的边缘连通亮中性背景，不推断前景轮廓。"""
+    import cv2
+    import numpy as np
+    source = np.asarray(original.convert('RGB'))
+    generated = np.array(patch.convert('RGB').resize(original.size, Image.Resampling.LANCZOS))
+    def neutral(pixels):
+        return (pixels.min(axis=2) >= 170) & (np.ptp(pixels, axis=2) <= 30)
+    eligible = (neutral(source) & neutral(generated)).astype(np.uint8)
+    _, labels = cv2.connectedComponents(eligible, connectivity=8)
+    border = np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))
+    background = np.isin(labels, border[border != 0])
+    generated[background] = source[background]
+    return Image.fromarray(generated)
+
+
 def restore_focus(original: Image.Image, patch: Image.Image, box):
     """上下文边缘向内融合，标定目标位于留边内侧，不削弱目标修改。"""
     result = original.convert('RGB')

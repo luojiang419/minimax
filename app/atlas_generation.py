@@ -5,7 +5,25 @@ import re
 from math import ceil
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageChops
+
+
+def restore_focus(original: Image.Image, patch: Image.Image, box):
+    """上下文边缘向内融合，标定目标位于留边内侧，不削弱目标修改。"""
+    result = original.convert('RGB')
+    width, height = box[2]-box[0], box[3]-box[1]
+    patch = patch.convert('RGB').resize((width, height), Image.Resampling.LANCZOS)
+    feather = 24
+    xs = [min(255, round(255*x/feather) if box[0] > 0 else 255,
+              round(255*(width-1-x)/feather) if box[2] < result.width else 255) for x in range(width)]
+    ys = [min(255, round(255*y/feather) if box[1] > 0 else 255,
+              round(255*(height-1-y)/feather) if box[3] < result.height else 255) for y in range(height)]
+    horizontal = Image.new('L', (width, 1)); horizontal.putdata(xs)
+    vertical = Image.new('L', (1, height)); vertical.putdata(ys)
+    alpha = ImageChops.darker(horizontal.resize((width, height), Image.Resampling.NEAREST),
+                             vertical.resize((width, height), Image.Resampling.NEAREST))
+    result.paste(patch, box[:2], alpha)
+    return result
 
 
 def focus_canvas(images: list[Path], contract: dict, output: Path):

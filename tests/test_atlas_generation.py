@@ -7,6 +7,16 @@ from PIL import Image
 from app.atlas_generation import compile_request
 
 
+def test_context_blend_preserves_pixels_outside_crop_and_keeps_edit_strength():
+    from app.atlas_generation import restore_focus
+    source = Image.new('RGB', (300, 200), 'green')
+    patch = Image.new('RGB', (160, 120), 'red')
+    result = restore_focus(source, patch, [50, 40, 210, 160])
+    assert result.getpixel((49, 60)) == result.getpixel((50, 60)) == (0, 128, 0)
+    assert result.getpixel((62, 70)) not in {(0, 128, 0), (255, 0, 0)}
+    assert result.getpixel((80, 70)) == (255, 0, 0)
+
+
 @pytest.fixture
 def inputs(tmp_path):
     paths = []

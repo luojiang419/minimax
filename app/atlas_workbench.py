@@ -81,7 +81,7 @@ class AtlasWorkbench:
         from .image_studio import ImageRequest
         model = settings.get('model') or 'minimax-image'
         self.validate_generation(settings.get('provider_id', 'minimax'), model)
-        from .atlas_generation import compile_request, focus_canvas
+        from .atlas_generation import compile_request, focus_canvas, restore_focus
         from .image_prompt_optimizer import available, optimize_image_prompt
         output.mkdir(parents=True, exist_ok=True)
         original = images[0]
@@ -122,9 +122,7 @@ class AtlasWorkbench:
         generated = self.studio.image_path(job['images'][-1]['id'])
         if source_box:
             with Image.open(original) as base, Image.open(generated) as patch:
-                restored = base.convert('RGB')
-                restored.paste(patch.convert('RGB').resize((source_box[2]-source_box[0], source_box[3]-source_box[1]), Image.Resampling.LANCZOS), source_box[:2])
-                restored.save(result)
+                restore_focus(base, patch, source_box).save(result)
         else:
             shutil.copyfile(generated, result)
         return result

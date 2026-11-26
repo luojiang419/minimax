@@ -81,9 +81,12 @@ class AtlasWorkbench:
         from .image_studio import ImageRequest
         model = settings.get('model') or 'minimax-image'
         self.validate_generation(settings.get('provider_id', 'minimax'), model)
-        from .atlas_generation import compile_request
+        from .atlas_generation import compile_request, focus_canvas
         from .image_prompt_optimizer import available, optimize_image_prompt
-        prompt, images = compile_request(model, images, settings.get('edit_contract', {}))
+        output.mkdir(parents=True, exist_ok=True)
+        original = images[0]
+        images, contract, source_box = focus_canvas(images, settings.get('edit_contract', {}), output)
+        prompt, images = compile_request(model, images, contract)
         with Image.open(images[0]) as source:
             factor = (4096 if settings.get('resolution') == '4K' else 2048) / max(source.size)
             size = 'x'.join(str(max(256, round(side * factor / 16) * 16)) for side in source.size)
@@ -98,6 +101,7 @@ class AtlasWorkbench:
         (output / 'generation-prompt.txt').write_text(prompt, encoding='utf-8')
         write_json(output / 'generation-inputs.json', {'protocol': 'clean-edit-v1', 'model': model,
                    'images': [{'name': path.name, 'sha256': hashlib.sha256(raw).hexdigest()} for path, raw in zip(images, raw_images)],
+                   'source_box': source_box,
                    'optimizer': optimized['optimizer']})
         values = ['data:image/png;base64,' + base64.b64encode(raw).decode() for raw in raw_images]
         try:
@@ -115,7 +119,14 @@ class AtlasWorkbench:
         if job['status'] != 'completed' or not job.get('images'):
             raise ai_provider.ProviderError(job.get('error') or job.get('message') or '图片生成失败')
         result = output / 'generated.png'
-        shutil.copyfile(self.studio.image_path(job['images'][-1]['id']), result)
+        generated = self.studio.image_path(job['images'][-1]['id'])
+        if source_box:
+            with Image.open(original) as base, Image.open(generated) as patch:
+                restored = base.convert('RGB')
+                restored.paste(patch.convert('RGB').resize((source_box[2]-source_box[0], source_box[3]-source_box[1]), Image.Resampling.LANCZOS), source_box[:2])
+                restored.save(result)
+        else:
+            shutil.copyfile(generated, result)
         return result
 
     def analyze(self, image, prompt, additional_images, response_schema=None):

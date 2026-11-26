@@ -2,9 +2,39 @@
 from __future__ import annotations
 
 import re
+from math import ceil
 from pathlib import Path
 
 from PIL import Image
+
+
+def focus_canvas(images: list[Path], contract: dict, output: Path):
+    """只让生成器看见编辑目标及必要上下文，避免同页相似人物被一起改动。"""
+    if contract.get('version') != 1 or not contract.get('edits'):
+        return images, contract, None
+    with Image.open(images[0]) as source:
+        width, height = source.size
+        if list(contract.get('canvas', [])) != [width, height]:
+            raise ValueError('编辑合同与原图尺寸不一致，请重新提交生成')
+        boxes = [edit['bbox_in_input_canvas'] for edit in contract['edits']]
+        left, top = min(box[0] for box in boxes), min(box[1] for box in boxes)
+        right, bottom = max(box[0]+box[2] for box in boxes), max(box[1]+box[3] for box in boxes)
+        if left < 0 or top < 0 or right > width or bottom > height or any(min(box[2:]) <= 0 for box in boxes):
+            raise ValueError('编辑目标超出当前输入画布')
+        margin = max(32, round(max(right-left, bottom-top)*.12))
+        box = (max(0, int(left-margin)), max(0, int(top-margin)), min(width, int(right+margin)), min(height, int(bottom+margin)))
+        cw, ch = box[2]-box[0], box[3]-box[1]
+        cw, ch = max(cw, ceil(ch/4)), max(ch, ceil(cw/4))
+        bx = max(0, min(width-cw, round((box[0]+box[2]-cw)/2)))
+        by = max(0, min(height-ch, round((box[1]+box[3]-ch)/2)))
+        box = (bx, by, bx+cw, by+ch)
+        if (box[2]-box[0])*(box[3]-box[1]) >= width*height*.9:
+            return images, contract, None
+        path = output / 'edit-base.png'
+        source.convert('RGB').crop(box).save(path)
+    edits = [{**edit, 'bbox_in_input_canvas': [edit['bbox_in_input_canvas'][0]-box[0],
+              edit['bbox_in_input_canvas'][1]-box[1], *edit['bbox_in_input_canvas'][2:]]} for edit in contract['edits']]
+    return [path, *images[1:]], {**contract, 'canvas': [box[2]-box[0], box[3]-box[1]], 'edits': edits}, box
 
 
 def compile_request(model: str, images: list[Path], contract: dict):

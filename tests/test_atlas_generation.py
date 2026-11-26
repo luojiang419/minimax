@@ -79,7 +79,10 @@ def test_provider_uses_official_rewriter_with_only_clean_inputs(inputs, monkeypa
 
     def rewrite(prompt, references, **options):
         assert options['model_family'] == family
-        assert references == [inputs[0].read_bytes(), inputs[3].read_bytes()]
+        import io
+        with Image.open(io.BytesIO(references[0])) as base:
+            assert base.getpixel((0, 0)) == (88, 125, 105) and base.size != (800, 600)
+        assert references[1] == inputs[3].read_bytes()
         assert 'SLOT_' not in prompt
         return {'prompt': '已按模型官方规范改写的编辑指令', 'optimizer': {'status': 'completed'}}
 
@@ -89,16 +92,22 @@ def test_provider_uses_official_rewriter_with_only_clean_inputs(inputs, monkeypa
 
     monkeypatch.setattr('app.image_prompt_optimizer.available', lambda: True)
     monkeypatch.setattr('app.image_prompt_optimizer.optimize_image_prompt', rewrite)
-    studio = SimpleNamespace(create=create, image_path=lambda _: inputs[0])
+    generated = tmp_path / 'red-patch.png'
+    Image.new('RGB', (400, 400), 'red').save(generated)
+    studio = SimpleNamespace(create=create, image_path=lambda _: generated)
     contract = {'version': 1, 'canvas': [800, 600], 'edits': [
         {'bbox_in_input_canvas': [50, 100, 200, 300], 'reference_indices': [4], 'instruction': '使用参考图1的颜色'},
     ]}
     token = CONTEXT.set({'principal': QwenPrincipal()})
     try:
-        AtlasWorkbench(studio).generate('SLOT_01 旧定位协议', inputs, '4:3', tmp_path / 'result',
-                                       {'model': model, 'edit_contract': contract})
+        result = AtlasWorkbench(studio).generate('SLOT_01 旧定位协议', inputs, '4:3', tmp_path / 'result',
+                                                {'model': model, 'edit_contract': contract})
     finally:
         CONTEXT.reset(token)
     assert len(captured) == 1 and captured[0].prompt == '已按模型官方规范改写的编辑指令'
-    assert [base64.b64decode(value.split(',', 1)[1]) for value in captured[0].image] == [inputs[0].read_bytes(), inputs[3].read_bytes()]
+    assert base64.b64decode(captured[0].image[1].split(',', 1)[1]) == inputs[3].read_bytes()
+    with Image.open(result) as restored:
+        assert restored.size == (800, 600)
+        assert restored.getpixel((0, 0)) == (88, 125, 105)
+        assert restored.getpixel((100, 150)) == (255, 0, 0)
     assert captured[0].optimize_prompt is False  # 已完成适配，不再对成品指令二次改写。

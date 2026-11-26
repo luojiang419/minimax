@@ -90,6 +90,10 @@ def test_upstream_edit_generate_layers_versions_and_gallery(studio, monkeypatch,
         assert result.getpixel((10, 10)) == (88, 125, 105)
         assert result.getpixel((160, 160)) == (193, 63, 86)
         work = client.post(base + '/save-work').json()
+        assert work['id'] == SOURCE_ID
+        assert work['created_at'] == 1
+        assert len(client.get('/api/image-studio/images').json()['images']) == 1
+        assert len(client.get('/api/image-studio/jobs').json()['jobs']) == 1
         assert studio.get('images', work['id'])['atlas_document_id'] == identifier
         assert client.get(work['url']).status_code == 200
         assert client.post(PREFIX + '/sources/' + work['id']).json()['document_id'] == identifier
@@ -107,6 +111,16 @@ def test_upstream_edit_generate_layers_versions_and_gallery(studio, monkeypatch,
         assert undone.status_code == 200, undone.text
         assert client.get(PREFIX + '/history/settings').json()['retention'] == 'forever'
         assert len(client.get(base + '/local').json()['candidates']) == 1
+        latest = client.post(base + '/save-work').json()
+        assert latest['id'] == work['id'] and latest['job_id'] == work['job_id']
+        assert latest['url'] != work['url']
+        assert len(client.get('/api/image-studio/images').json()['images']) == 1
+        reverted = client.post(base + '/local/revert/SLOT_01', json={'expected_revision': undone.json()['revision']})
+        assert reverted.status_code == 200, reverted.text
+        restored = client.post(base + '/save-work').json()
+        assert restored['id'] == SOURCE_ID
+        assert Image.open(io.BytesIO(client.get(restored['url']).content)).convert('RGB').getpixel((160, 160)) == (88, 125, 105)
+        assert len(client.get('/api/image-studio/images').json()['images']) == 1
 
 
 @pytest.mark.parametrize('model', ['minimax-image', 'qwen-image-2.1'])
@@ -202,3 +216,49 @@ def test_installer_payload_includes_the_complete_upstream_package():
                 if p.is_file() and '__pycache__' not in p.parts]
     assert required and all(name in payload for name in required)
     assert not any('__pycache__' in name or name.endswith('.pyc') for name in payload)
+
+
+def test_saved_work_replaces_original_card_and_consolidates_legacy_steps(studio, monkeypatch):
+    from app.atlas_workbench import AtlasWorkbench, CONTEXT
+    from app.atlas_upstream import edit_jobs, local_edits
+    from app.atlas_upstream.submission import write_json
+    import shutil
+
+    app = make_app(studio, monkeypatch)
+    original = studio.get('images', SOURCE_ID)
+    studio.save('images', {**original, 'favorite': True})
+    with TestClient(app) as client:
+        doc = client.post(PREFIX + '/sources/' + SOURCE_ID).json()
+        identifier = doc['document_id']
+        bridge = AtlasWorkbench(studio)
+        token = CONTEXT.set({'bridge': bridge, 'principal': QwenPrincipal()})
+        try:
+            folder = local_edits.root(identifier)
+            folder.mkdir(parents=True, exist_ok=True)
+            Image.new('RGB', (800, 600), '#cb4161').save(folder / 'composite-1.png')
+            state = {'active': {'SLOT_01': 'candidate'}, 'revision': 1, 'drafts': {'SLOT_01': {'prompt': '衣服改红'}}}
+            first = bridge.save_work(identifier, state)
+            known = edit_jobs.read(folder / 'minimax-works.json')
+            for image_id, job_id in [('d' * 32, '4' * 32), ('e' * 32, '5' * 32)]:
+                item = {**first, 'id': image_id, 'job_id': job_id, 'filename': image_id + '.png',
+                        'url': '/api/image-studio/images/' + image_id + '/file'}
+                shutil.copyfile(folder / 'composite-1.png', studio.directory / item['filename'])
+                studio.save('images', item)
+                studio.save('jobs', {'id': job_id, 'status': 'completed', 'images': [item], 'created_at': 2})
+                known['old-' + image_id] = image_id
+            write_json(folder / 'minimax-works.json', known)
+            assert len(studio.list('images')) == 3
+            Image.new('RGB', (800, 600), '#224a9c').save(folder / 'composite-2.png')
+            second = bridge.save_work(identifier, {**state, 'revision': 2})
+            assert first['id'] == second['id'] == SOURCE_ID
+            assert first['job_id'] == second['job_id']
+            assert second['favorite'] is True and second['created_at'] == 1
+            assert len(studio.list('images')) == len(studio.list('jobs')) == 1
+            assert first['url'] != second['url']
+            for image_id in ('d' * 32, 'e' * 32):
+                assert (studio.directory / (image_id + '.png')).is_file()
+                assert studio.get('images', image_id)['atlas_internal'] is True
+            assert Image.open(local_edits.source_path(identifier)).convert('RGB').getpixel((50, 50)) == (88, 125, 105)
+            assert client.post(PREFIX + '/sources/' + SOURCE_ID).json()['document_id'] == identifier
+        finally:
+            CONTEXT.reset(token)

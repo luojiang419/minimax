@@ -25,7 +25,7 @@ def environment(tmp_path, monkeypatch):
         payload = io.BytesIO()
         with zipfile.ZipFile(payload, 'w') as archive:
             for filename in spec['files']:
-                content = ('test ' + filename).encode()
+                content = ('test ' + filename + ('\n' if filename in {'LICENSE', 'NOTICE'} else '')).encode()
                 archive.writestr(filename, content)
                 spec['files'][filename] = hashlib.sha256(content).hexdigest()
         archives[name] = payload.getvalue()
@@ -200,3 +200,20 @@ def test_new_manifest_reuses_older_local_sam_without_network(environment, monkey
     assert resources.sam_path(root, download=True) == target
     assert target.name == original_version
     assert len(calls) == 1
+
+
+def test_packaged_windows_licenses_and_existing_hf_model_need_no_download(environment, monkeypatch):
+    root, _, data, calls, _ = environment
+    cache = root / 'existing-model'
+    cache.mkdir()
+    for name in ('config.json', 'model.safetensors', 'preprocessor_config.json'):
+        (cache / name).write_bytes(('test ' + name).encode())
+    licenses = root / 'third_party/sam'
+    licenses.mkdir(parents=True)
+    for name in ('LICENSE', 'NOTICE'):
+        (licenses / name).write_bytes(('test ' + name + '\r\n').encode())
+    monkeypatch.setattr('huggingface_hub.try_to_load_from_cache', lambda **kw: str(cache / kw['filename']))
+    monkeypatch.setattr('urllib.request.urlopen', Mock(side_effect=AssertionError('must reuse complete local weights')))
+    target = resources.sam_path(root, download=True)
+    assert resources.valid_tree(target, data['resources']['sam'])
+    assert calls == []

@@ -10,6 +10,11 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'atlas-in-place-gallery': {
+        'app/atlas_workbench.py': ('uuid.NAMESPACE_URL, work_key', 'atlas_revision={state["revision"]}', "old['atlas_internal'] = True"),
+        'desktop-workbench/src/image-studio/app.js': ('thumbnail.src!==image.url', 'const images=[...nextJobs.flatMap(job=>job.images),'),
+        'web/image-studio/app.js': ('thumbnail.src!==image.url', 'const images=[...nextJobs.flatMap(job=>job.images),'),
+    },
     'video-task-history-and-selected-path': {
         'app/job_store.py': ('_HISTORY_FILTER', 'is_upscaled_output(output)', 'item.get("isUpscaleVariant")'),
         'desktop-workbench/src/demo-runtime.js': ('async function openWorkPath(', 'openWorkPath(selectedTaskWork(job))', 'const tasks=rows.filter'),

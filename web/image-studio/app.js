@@ -531,7 +531,8 @@ function renderGallery() {
     if(image) {
       button.dataset.imageId=image.id;button.classList.toggle('selected',state.selection.has(image.id));button.setAttribute('aria-pressed',String(state.selection.has(image.id)));
       button.title=image.prompt;button.setAttribute('aria-label',`查看图片：${image.prompt}`);
-      if(!button.firstChild){const img=document.createElement('img');img.src=image.url;img.alt=image.prompt;img.loading='lazy';button.append(img);}
+      if(!button.firstChild){const img=document.createElement('img');img.loading='lazy';button.append(img);}
+      const thumbnail=button.querySelector('img');if(thumbnail.src!==image.url)thumbnail.src=image.url;thumbnail.alt=image.prompt;
       button.onclick=event=>{
         // 鼠标按下时的组合键保留到 click；提前松开 Ctrl 或期间轮询也不丢失加选。
         const pressed=event.detail>0&&galleryPress?.id===image.id?galleryPress:null;
@@ -637,7 +638,7 @@ async function refresh() {
     const nextJobs=[...(imageQueueReady?pendingQueue.rows().map(job=>normalizeJob(job)):[]),...recentSubmissions.values(),...serverJobs];
     const current=nextJobs.find(job=>job.id===state.currentJob),previous=state.jobs.find(job=>job.id===state.currentJob);
     state.jobs=nextJobs;
-    const images=[...(gallery.images||[]).map(resolveImage),...nextJobs.flatMap(job=>job.images)];
+    const images=[...nextJobs.flatMap(job=>job.images),...(gallery.images||[]).map(resolveImage)];
     state.images=[...new Map(images.map(image=>[image.id,image])).values()].sort((a,b)=>(b.created_at||0)-(a.created_at||0));
     const following=state.progressVisible&&!viewer.dialog.open;
     if(following&&current?.status==='completed'&&current.images.length)selectImage(current.images.at(-1));

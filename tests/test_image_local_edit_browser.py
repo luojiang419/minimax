@@ -381,15 +381,22 @@ def test_original_generate_mask_layers_versions_and_result_return(atlas_browser,
     frame.wait_for_function('Object.keys(window.atlasLocalEditor?.getState()?.active || {}).length === 1')
     expect(frame.locator('#atlasLocalNotice')).to_contain_text('已更新', timeout=15000)
     expect(outer.locator('#preview')).not_to_have_attribute('src', f'/api/image-studio/images/{SOURCE_ID}/file')
+    cards = outer.locator('#gallery [data-image-id]')
+    expect(cards).to_have_count(1)
+    assert cards.get_attribute('data-image-id') == SOURCE_ID
+    thumbnail = cards.locator('img')
+    first_thumbnail = thumbnail.get_attribute('src')
     frame.locator('#atlasLayersHandle').click()
     expect(frame.locator('#atlasLayers article')).to_have_count(1)
     frame.locator('#atlasMaskToggle').click()
     expect(frame.locator('#atlasLayerMask')).to_be_visible()
-    frame.locator('#atlasToolRail [data-tool=brush]').click()
+    frame.locator('#atlasToolRail [data-tool=eraser]').click()
     frame.wait_for_function('window.AtlasLayers.maskTools.snapshot().editing')
     box = frame.locator('#artboard').bounding_box()
     page.mouse.click(box['x']+box['width']*.30, box['y']+box['height']*.28)
     frame.wait_for_function('window.AtlasLayers.maskTools.snapshot().pending === 0 && !window.AtlasLayers.maskTools.snapshot().dirty')
+    expect(thumbnail).not_to_have_attribute('src', first_thumbnail)
+    expect(cards).to_have_count(1)
     frame.locator('#atlasMaskClose').click()
     frame.locator('.atlas-queue-handle').click()
     expect(frame.locator('#atlasSidebarTitle')).to_contain_text('版本')
@@ -399,6 +406,11 @@ def test_original_generate_mask_layers_versions_and_result_return(atlas_browser,
     expect(outer.locator('#localEditDialog')).not_to_be_visible()
     assert any(item.get('atlas_document_id') for item in studio.list('images'))
     assert all(not item.get('atlas_internal') for item in studio.list('images'))
+    expect(cards).to_have_count(1)
+    outer.locator('#localEdit').click()
+    expect(outer.locator('#localEditDialog')).to_be_visible()
+    assert frame.evaluate('Object.keys(window.atlasLocalEditor.getState().active).length') == 1
+    frame.locator('#minimaxAtlasBack').click()
     assert not errors, errors
 
 

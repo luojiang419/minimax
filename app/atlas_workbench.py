@@ -190,6 +190,7 @@ class AtlasWorkbench:
 
 
 def install_routes(app, studio, browser_session):
+    from .atlas_generation import is_color_edit
     bridge = AtlasWorkbench(studio)
 
     async def scope(request: Request):
@@ -202,6 +203,7 @@ def install_routes(app, studio, browser_session):
 
     router = APIRouter(prefix=PREFIX, dependencies=[Depends(scope)])
     edit_jobs.configure_runtime(data_root=lambda: current()['bridge'].data_root(), prefix=PREFIX,
+                                preserve_edit_geometry=is_color_edit,
                                 artifact_url=lambda path: PREFIX + '/artifacts/' + path.resolve().relative_to(current()['bridge'].data_root().resolve()).as_posix(),
                                 validate_generation_settings=lambda *args: current()['bridge'].validate_generation(*args),
                                 on_composite=lambda identifier, state: current()['bridge'].save_work(identifier, state))

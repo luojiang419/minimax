@@ -1,5 +1,9 @@
+import {bindVideoComparison,saveComparisonSources} from './video-comparison.js';
+import {loadExampleMaterials} from './workflow-examples.js';
 import {mountCloneHeader} from './clone-toolbar.js';
-import {bindWorkflowCenter,bindVideoWorkflowSelector} from './workflow-center.js';
+import {bindClusterSettings,clusterLabel} from './cluster-settings.js';
+import {bindWorkflowCenter,bindVideoWorkflowSelector} from './workflow-center.js?v=0.4.182';
+import {bindImageDownloads} from './image-download.js';
 import {bindWorksBatch} from './works-batch.js';
 let worksBatch;
 import {cloudTaskVisible,currentCloudScope,workVisible} from './cloud-scope.js';
@@ -15,17 +19,18 @@ import { bindResolutionSelectors } from "./resolution-selectors.js";
 import {taskTimeLabel} from './task-time.js';
 import { SubmissionQueue } from './submission-queue.js';
 import {uploadJson,uploadText} from './media-upload.js';
-import { ASSISTANT_PRESETS, normalizedAssistantUrl, preferredAssistantModel } from "./assistant-providers.js";
+import { ASSISTANT_PRESETS, activeLocalAssistant, assistantModeProviders, normalizedAssistantUrl, preferredAssistantModel } from "./assistant-providers.js";
 import { AssetPicker, appendAssetFiles } from "./assets.js";
 import './generation-eta.js';
 import { CLOUD_SPEC, cloudOptions, mapLocalResolution, cloudSourcePrompt, lightweightSourcePrompt, buildCloudPayload, fileDataUrl, savedCloudTasks, saveCloudTask, removeCloudTask, normalizeCloudTask, mergeCloudTasks, cloudTaskNeedsRefresh, flushCloudTasks, allCloudTasks } from "./cloud-h3.js";
 import { platformApi } from './platform-api.js';
-import { upscaleRecords, upscaleRecord, saveUpscaleRecord, removeUpscaleRecord } from './upscale-records.js';
+import { upscaleRecords, upscaleRecord, saveUpscaleRecord, removeUpscaleRecord, isUpscaleVideo, upscaleVideoLabel } from './upscale-records.js';
 import { bindUpscaleSettings } from './upscale-settings.js';
 import { assetManifest, normalizeUserReferences, validateReferences } from "./references.js";
 import { isH3Prompt, assistantPromptText } from "./prompt-format.js?v=20261028-assistant242";
 import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller, ThumbnailLoader } from "./performance.js";
 import {NODE_MODE_KEY, NODE_STORAGE_KEY, normalizeNodeAddress, savedNodeAddress, probeNode} from './compute-node.js';
+import {ComputePool,bindComputePool} from './compute-pool.js';
 import {StatusRefresh, boundedStatus, fetchStatusJson} from './status-refresh.js';
 import {abnormalTask} from './task-cleanup.js';
 import {normalizeApiBase, submissionBase, rebaseServiceMedia} from './service-endpoint.js';
@@ -34,6 +39,7 @@ import {backendTransition} from './acceleration-status.js';
 import {IntervalEditor,isIntervalPlaybackKey} from './interval-editor.js';
 import {intervalCreationDraft} from './interval-creation.js';
 import {bindPreviewVideoControls} from './preview-video-controls.js';
+import {bindVideoSourceEditor,prepareVideoSourceDraft} from './video-source-editor.js';
 const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
@@ -46,6 +52,13 @@ const invoke = (name,args) => {
   }
   return nativeInvoke(name,name==='list_local_works'?{...args,cloudScope:currentCloudScope()}:args);
 };
+bindImageDownloads(root,{invoke,base:async()=>{await ensureLocalEndpoint();return API;},prepare:async()=>{
+  if(runtime.settings?.download_mode==='quick'&&!runtime.settings.download_directory){
+    renderDownloadSettings(await invoke('pick_download_directory'));
+    return Boolean(runtime.settings.download_directory);
+  }
+  return true;
+}});
 const assistantSettings = {enabled:true, error:null, ready:null};
 const upscaleSettingsUI = bindUpscaleSettings(root, invoke);
 const workflowCenterUI = bindWorkflowCenter(root, invoke);
@@ -54,10 +67,30 @@ window.__TAURI__.event?.listen('service-operation-error', event => {
   qs('.hero-status p').textContent = runtime.serviceCommandError;
   notifyError(event.payload);
 }).catch(error => console.error(error));
+window.__TAURI__.event?.listen('service-operation-state', event => {
+  runtime.serviceCommandRunning = Boolean(event.payload.running);
+  if (runtime.serviceCommandRunning) {
+    qsa('.service-control-actions button').forEach(button => { button.disabled = true; });
+    qs('.hero-status p').textContent = event.payload.message || '正在停止本地服务…';
+  } else {
+    runtime.serviceCommandError = event.payload.ok === false ? event.payload.message : '';
+    refreshOverview({force:true}).catch(console.error);
+  }
+}).catch(error => console.error(error));
 let LOCAL_API = window.MinimaxBrowser ? location.origin : "http://127.0.0.1:7860";
 let nodeEnabled = !window.MinimaxBrowser && localStorage.getItem(NODE_MODE_KEY) === 'true' && Boolean(savedNodeAddress());
 let API = nodeEnabled ? savedNodeAddress() : LOCAL_API;
-const videoWorkflowUI=bindVideoWorkflowSelector(root,()=>API);
+const computePool = new ComputePool({persist:async nodes=>{
+  const settings=await invoke('set_compute_nodes',{nodes});
+  return settings.compute_nodes;
+}});
+let computePoolUI;
+const clusterSettingsUI = bindClusterSettings(root,()=>API,{pool:window.MinimaxBrowser ? null : computePool});
+const videoWorkflowUI=bindVideoWorkflowSelector(root,()=>API,{onUseExample:useVideoWorkflowExample,prepare:async()=>{
+  // 首次读取也必须先发现实际端口，不能抢在服务地址初始化之前访问默认端口。
+  await Promise.resolve();
+  await ensureLocalEndpoint();
+}});
 const isNode = () => nodeEnabled && (runtime.settings?.generation_engine || localStorage.getItem('minimax-active-generation-engine') || 'local') === 'local';
 const isPlatform = () => runtime.settings?.generation_engine === 'platform_h3';
 const isCloud = () => ['compshare_h3','platform_h3'].includes(runtime.settings?.generation_engine);
@@ -67,8 +100,9 @@ const nativeCloneReady = window.MinimaxBrowser ? Promise.resolve() : invoke('clo
   nativeCloneAvailable = result?.native_materials === true;
 }).catch(() => {});
 const SETTINGS_GROUP_PANES = {
-  generation: ['engine', 'performance', 'upscale', 'clone'],
+  generation: ['engine', 'performance', 'upscale'],
   connection: ['service'],
+  cluster: ['cluster'],
   assistant: ['assistant'],
   'assistant-models': ['assistant-models'],
   'qwen-api': ['qwen-api'],
@@ -94,6 +128,7 @@ function showSettingsGroup(group, target) {
   });
   qsa('[data-setting-pane]').forEach(pane => pane.classList.toggle('active', panes.includes(pane.dataset.settingPane)));
   if (group === 'files') loadStorageSettings();
+  if (group === 'cluster') clusterSettingsUI.load();
   if (group === 'generation') upscaleSettingsUI.load();
   if (group === 'qwen-api') qwenKeySettings.load();
   if (['workflows','model-composer','model-downloads'].includes(group)) workflowCenterUI.load(group);
@@ -167,6 +202,24 @@ const cancelCloud = row => row.provider === 'platform' ? platformApi.cancel(row.
 const remoteMediaUrl = work => work.externalUrl || (/^https?:\/\//.test(work.output || '') ? work.output : `${work.sourceBase || API}${work.output || ''}`);
 const mediaUrl = work => work.localPath ? localWorkUrl(work) : remoteMediaUrl(work);
 const taskKey = job => job.archiveKey || job.id;
+const upscaledTaskKeys = new Set();
+
+function taskUpscaledWork(job) {
+  const record = upscaleRecord(job.id);
+  const saved = record?.status === 'done' && (!record.nodeBase || record.nodeBase === (job.sourceBase || API)) ? record : null;
+  const localPath = saved?.path || '';
+  const output = saved?.output || (job.upscale?.status === 'done' ? job.upscale.output : job.result?.upscaled_video);
+  if (!output && !localPath) return null;
+  const sourceBase = saved?.nodeBase || (localPath ? undefined : job.sourceBase);
+  const filename = saved?.name || (localPath ? localPath.split(/[\\/]/).pop() : decodeURIComponent(new URL(output, (sourceBase || API)+'/').pathname.split('/').pop()));
+  return {...job, filename, output:output || `/outputs/${encodeURIComponent(filename)}`, localPath, sourceBase,
+    externalUrl:'', cloud:false, remoteNode:!localPath && Boolean(saved?.nodeBase || job.remoteNode), isUpscaleVariant:true,
+    resolution:`${job.resolution} · ${upscaleVideoLabel(filename)}`};
+}
+
+function selectedTaskWork(job) {
+  return (upscaledTaskKeys.has(taskKey(job)) && taskUpscaledWork(job)) || job;
+}
 let localResolutionOptions = null;
 function renderVideoSteps() {
   const workflow = videoWorkflowUI?.apply();
@@ -189,10 +242,11 @@ function renderEngineControls() {
   duration.min = cloud ? '4' : '1'; duration.max = cloud ? '30' : '15'; duration.step = cloud ? '1' : '0.5';
   if (cloud && (!Number.isInteger(Number(duration.value)) || Number(duration.value) < 4 || Number(duration.value) > 30)) duration.value = String(CLOUD_SPEC.duration);
   duration.disabled = false;
+  videoSourceEditor?.sync();
   renderVideoSteps();
   qs('.seed-input').disabled = cloud;
   for (const selector of ['.performance-reference-model','.performance-acceleration','.performance-default-steps','.performance-default-steps-preset',
-    '.performance-vram-reserve','.performance-free-cache','.performance-nsfw','.performance-nsfw-profile']) {
+    '.performance-free-cache','.performance-nsfw','.performance-nsfw-profile']) {
     qs(selector).disabled = cloud || isNode();
   }
   qs('.preflight-state').hidden = !cloud;
@@ -250,9 +304,12 @@ const runtime = {
   configLoading: null,
   draftRestored: false,
   activeJobIds: new Set(),
+  autoUpscalesPending: false,
   platformPricing: null,
   platformPage: 'overview',
 };
+const videoComparison=bindVideoComparison({root,getApiBase:()=>API,invoke,onError:notifyError,upscaledWork:taskUpscaledWork,
+  resultUrl:job=>job.localPath?localWorkUrl(job):job.externalUrl||new URL(job.output||job.result?.video,(job.sourceBase||API)+'/').href});
 let imageVideoImporting = false;
 
 function syncPlatformShell() {
@@ -369,9 +426,151 @@ function mountCloneEditorModeToolbar(){
   slot.querySelectorAll('.ie-page-toolbar[data-ie-scope="clone"]').forEach(old=>old.remove());
   slot.append(toolbar);syncEditorModeToolbar();
 }
+function aiSetAvailable() {
+  return !window.MinimaxCloudPortal && window.MinimaxBrowser?.canManage !== false;
+}
+
+const isWhiteboxWork = work => work?.media_type === 'whitebox';
+let aiSetConnecting;
+let aiSetServiceStartup;
+let aiSetReady;
+const aiSetTheme = () => ({ivory:'light',pure:'pure-white'})[localStorage.getItem('minimax-theme')] || 'dark';
+
+async function aiSetBase() {
+  if (window.MinimaxBrowser) return location.origin;
+  const endpoint = await invoke('service_endpoint');
+  syncLocalEndpoint(endpoint, true);
+  try {
+    const result = await fetch(LOCAL_API + '/api/node-info',{signal:AbortSignal.timeout(1200)});
+    if (result.ok) return LOCAL_API;
+  } catch { /* 服务尚未启动，使用辅助服务入口。 */ }
+  aiSetServiceStartup ||= invoke('start_aux_service').finally(() => { aiSetServiceStartup = null; });
+  const result = await aiSetServiceStartup;
+  syncLocalEndpoint(result.status, true);
+  return LOCAL_API;
+}
+
+function postAISet(type, payload, requestId) {
+  const frame = qs('.ai-set-frame');
+  if (!frame?.hasAttribute('src')) return;
+  frame.contentWindow?.postMessage({type,payload,requestId},new URL(frame.src).origin);
+}
+
+async function connectAISet() {
+  if (aiSetConnecting) return aiSetConnecting;
+  aiSetConnecting = (async () => {
+    const apiBase = await aiSetBase();
+    if (runtime.page !== 'ai-set') return;
+    const frame = qs('.ai-set-frame');
+    if (!frame.hasAttribute('src')) {
+      const path = window.MinimaxBrowser
+        ? new URL('ai-set/index.html',window.MinimaxBrowser.assetBase)
+        : new URL('./ai-set/index.html',import.meta.url);
+      frame.src = path.href;
+    } else if (aiSetReady) {
+      postAISet('storyai:ai-set-active',{active:true,apiBase});
+    }
+  })().finally(() => { aiSetConnecting = null; });
+  return aiSetConnecting;
+}
+
+async function listWhitebox(params, signal) {
+  const sourceBase = await aiSetBase();
+  const data = await submissionApi(sourceBase,`/api/ai-set/whitebox?${params}`,{signal});
+  return {...data,items:data.items.map(work => ({...work,sourceBase}))};
+}
+
+async function attachWhitebox(work, blob) {
+  if (!isWhiteboxWork(work) || !/^[a-f0-9]{32}$/.test(work.id)) throw new Error('白模参考 ID 无效');
+  let item = assetPicker.references.find(reference => reference.video && reference.whiteboxId === work.id);
+  if (!item) {
+    const checkSpace = () => {
+      if (assetPicker.references.filter(reference=>reference.video).length >= 3) {
+        throw new Error('视频参考最多支持 3 个，请移除一个再设为参考');
+      }
+    };
+    checkSpace();
+    if (!blob) {
+      const base = work.sourceBase || await aiSetBase();
+      const response = await fetch(`${base}/api/ai-set/whitebox/${work.id}/media`,{signal:AbortSignal.timeout(120000)});
+      if (!response.ok) throw new Error('无法读取白模参考视频');
+      blob = await response.blob();
+    }
+    checkSpace();
+    const file = new File([blob],work.filename,{type:'video/mp4'});
+    assetPicker.addFiles([file],{mode:'references'});
+    item = assetPicker.references.find(reference => reference.file === file);
+    if (!item) throw new Error('白模视频未能加入视频参考');
+    item.whiteboxId = work.id;
+    item.clipRange = {start:0,end:Math.min(work.duration,15)};
+  }
+  // 保留其他素材，并让现有裁切器选择这份白模。重排时由 AssetPicker 同步提示词标签。
+  const index = assetPicker.references.indexOf(item);
+  const firstVideo = assetPicker.references.findIndex(reference=>reference.video);
+  assetPicker.references.splice(firstVideo,0,assetPicker.references.splice(index,1)[0]);
+  if (videoIntervals.enabled) videoIntervals.setEnabled(false);
+  assetPicker.setMode('references');
+  showPage('workbench');
+  videoSourceEditor.showSource();
+  updateCompiledState();updateSpecs();saveDraft();
+  qs('.workbench-subtitle').textContent = work.duration > 15
+    ? '已添加白模参考，默认选取前 15 秒，可调整入点和出点'
+    : '已添加白模参考，可调整入点和出点';
+}
+
+window.addEventListener('message', async event => {
+  const frame = qs('.ai-set-frame');
+  if (!frame?.hasAttribute('src') || event.source !== frame.contentWindow || event.origin !== new URL(frame.src).origin) return;
+  const {type,payload,requestId} = event.data || {};
+  if (type === 'storyai:ai-set-ready') {
+    try {
+      const apiBase = await aiSetBase();
+      const instanceId = 'workbench';
+      const {project} = await submissionApi(apiBase,`/api/ai-set/workspaces/${instanceId}`);
+      aiSetReady = true;
+      postAISet('storyai:ai-set-session',{apiBase,instanceId,project,theme:aiSetTheme(),accountId:'local'});
+      postAISet('storyai:ai-set-active',{active:runtime.page==='ai-set',apiBase});
+    } catch (error) {
+      frame.removeAttribute('src');
+      notifyError(error);
+    }
+    return;
+  }
+  if (type === 'storyai:ai-set-close') { showPage('workbench');return; }
+  if (type === 'storyai:ai-set-settings') {
+    showPage('settings');qs('[data-setting="assistant"]')?.click();return;
+  }
+  if (!['storyai:ai-set-reference','storyai:ai-set-media'].includes(type)) return;
+  try {
+    if (type === 'storyai:ai-set-reference') await attachWhitebox(payload.work,payload.blob);
+    else {
+      const items = payload.items;
+      if (!Array.isArray(items) || !items.length || items.some(item=>item.blob?.type!=='image/png')) throw new Error('分镜图组无效');
+      if (payload.generation==='video') {
+        const free = 9-assetPicker.references.filter(item=>!item.video&&!item.audio).length;
+        if (free < items.length) throw new Error(`当前还可添加 ${free} 张参考图，请减少分镜或移除已有素材`);
+        assetPicker.addFiles(items.map(item=>new File([item.blob],item.fileName,{type:'image/png'})),{mode:'references'});
+        assetPicker.setMode('references');showPage('workbench');
+      } else {
+        await connectImageStudio();
+        const imageFrame = qs('.image-studio-frame');
+        const send = () => imageFrame.contentWindow.postMessage({type:'image-studio-ai-set',items},new URL(imageFrame.src).origin);
+        showPage('image');
+        if (imageFrame.contentDocument?.readyState==='complete'&&imageFrame.contentDocument.URL!=='about:blank') send();
+        else imageFrame.addEventListener('load',send,{once:true});
+      }
+    }
+    postAISet('storyai:ai-set-result',{ok:true},requestId);
+  } catch (error) {
+    postAISet('storyai:ai-set-result',{ok:false,error:error.message},requestId);
+  }
+});
+
 function showPage(name) {
+  if(name==='clone')name='workbench';
   if (window.MinimaxBrowser?.canManage === false && name === 'settings') name = 'overview';
-  if (!["overview", "workbench", "image", "clone", "works", "settings"].includes(name)) name = "overview";
+  if (name === 'ai-set' && !aiSetAvailable()) name = 'overview';
+  if (!["overview", "workbench", "image", "ai-set", "clone", "works", "settings"].includes(name)) name = "overview";
   if (name !== 'image') {
     root.classList.remove('image-viewer-open');
     qs('.image-studio-frame')?.contentWindow?.postMessage({type:'image-studio-viewer-close'}, '*');
@@ -380,6 +579,8 @@ function showPage(name) {
   runtime.page = name;
   syncEditorModeToolbar();
   if (name === 'image') connectImageStudio().catch(notifyError);
+  if (name === 'ai-set') connectAISet().catch(notifyError);
+  else if (changed) postAISet('storyai:ai-set-active', {active:false});
   qs(".app").classList.toggle("show-mode-titlebar", ['overview','workbench','clone'].includes(name) || (isPlatform() && name === 'settings'));
   const cloneFrame = qs('.clone-center-frame');
   if (name === 'clone' && cloneFrame && !cloneFrame.hasAttribute('src')) connectCloneFrame().catch(notifyError);
@@ -387,7 +588,8 @@ function showPage(name) {
   if (name !== 'clone') cloneFrame?.contentWindow?.postMessage({type:'clone-hidden'}, '*');
   if (changed) {
     qs(".preview-media")?.pause();
-    closePlayer();
+    qs('.video-source-media')?.pause();
+    closePlayer();videoComparison.close();
     if (name !== "works") { worksRequest.cancel(); runtime.worksLoading = false; renderPagination(); }
   }
   qsa(".page").forEach((page) => page.classList.toggle("active", page.dataset.page === name));
@@ -418,12 +620,13 @@ function setTheme(name) {
   localStorage.setItem("minimax-theme", name);
   qs('.platform-shell').contentWindow?.postMessage({type:'platform-theme',theme:name}, '*');
   sendImageStudioTheme();
+  postAISet('storyai:ai-set-theme', {theme:aiSetTheme()});
   sendCloneState();
 }
 
 function sendImageStudioTheme() {
   const frame = qs('.image-studio-frame');
-  if (frame?.hasAttribute('src')) frame.contentWindow?.postMessage({type:'image-studio-theme',theme:localStorage.getItem('minimax-theme') || 'night',apiBase:API,endpointMode:isNode()?'node':'local',serviceCheck:true}, new URL(frame.src).origin);
+  if (frame?.hasAttribute('src')) frame.contentWindow?.postMessage({type:'image-studio-theme',theme:localStorage.getItem('minimax-theme') || 'night',apiBase:API,endpointMode:isNode()?'node':'local',serviceCheck:true,nativeDownload:!window.MinimaxBrowser}, new URL(frame.src).origin);
   if (runtime.imageEditId && runtime.imageEditSent !== runtime.imageEditId && frame?.hasAttribute('src')) {
     runtime.imageEditSent = runtime.imageEditId;
     frame.contentWindow?.postMessage({type:'image-studio-edit',imageId:runtime.imageEditId}, new URL(frame.src).origin);
@@ -521,6 +724,7 @@ async function connectCloneFrame() {
 }
 async function generationServiceAvailable() {
   try {
+    if (isNode()) API = await computePool.primary(API);
     await ensureLocalEndpoint(true);
     const service = window.MinimaxBrowser
       ? await invoke('service_status')
@@ -710,7 +914,7 @@ window.addEventListener('message', async event => {
     return;
   }
   if (event.data?.type === 'clone-export-compare') {
-    const {nonce,taskId,cloud,variant} = event.data;
+    const {nonce,taskId,cloud,variant,comparisonView} = event.data;
     try {
       const job = cloud
         ? savedCloudTasks().find(row => row.id === taskId && row.clone)
@@ -730,7 +934,7 @@ window.addEventListener('message', async event => {
         const references = await nativeCloneReferences({...request,reference_images:[]},API);
         sourceDataUrl = await fileDataUrl(references[0].file);
       }
-      const result = await invoke('export_clone_comparison', {depthId,sourceId,variant,...(sourceDataUrl ? {sourceDataUrl} : {}),
+      const result = await invoke('export_clone_comparison', {depthId,sourceId,variant,comparisonView,upscaled:variant !== 'original' && Boolean(upscaledVideo),...(sourceDataUrl ? {sourceDataUrl} : {}),
         start:extractedDepth ? null : request.start,end:extractedDepth ? null : request.end,taskId,resultVideo});
       event.source.postMessage({type:'clone-export-compare-result',nonce,result}, '*');
     } catch (error) { event.source.postMessage({type:'clone-export-compare-result',nonce,error:String(error)}, '*'); }
@@ -753,6 +957,10 @@ function bindInterface() {
     if (!loaded) frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'clone-settings'},'*'),{once:true});
     showPage('clone');if(loaded)frame.contentWindow.postMessage({type:'clone-settings'},'*');
   });
+  if (!aiSetAvailable()) {
+    qs('.dock [data-target="ai-set"]').style.display = 'none';
+    qs('[data-works-type="whitebox"]').style.display = 'none';
+  }
   qsa(".dock button[data-target]").forEach((button) => button.addEventListener("click", () => showPage(button.dataset.target)));
   qsa(".goto-workbench").forEach((button) => button.addEventListener("click", () => showPage("workbench")));
   qsa(".goto-works").forEach((button) => button.addEventListener("click", () => showPage("works")));
@@ -975,7 +1183,10 @@ async function applyConfig() {
     if(!videoWorkflowUI?.selected())qs(".steps-input").value = runtime.settings?.default_steps || config.defaults.steps;
   }
   runtime.config = config;
+  renderRuntimeCompatibility();
+  if (config.hardware_acceleration) videoWorkflowUI?.setPolicy(config.hardware_acceleration);
   restoreDraft();
+  videoWorkflowUI?.commitUpgradeDefaults();
   qs('.preflight-state').hidden = true;
   qs('.preflight-state').textContent = '';
   updateSpecs();
@@ -1033,7 +1244,7 @@ async function upscaleWork(job) {
       return;
     }
     const upscaleSettings = await invoke('get_upscale_settings', {path:null});
-    if (upscaleSettings.settings.engine !== 'topaz' && !(await ensureAuxRuntime())) {
+    if (!['topaz','moody_fps','seedvr2','dlss'].includes(upscaleSettings.settings.engine) && !(await ensureAuxRuntime())) {
       saveUpscaleRecord({sourceId:job.id,status:'deferred',createdAt:Date.now()});
       return;
     }
@@ -1100,6 +1311,8 @@ function updateSpecs() {
 }
 
 let assetPicker;
+let videoSourceEditor;
+let videoExampleRequest=0;
 let videoIntervals;
 let intervalSource = null;
 let intervalSourceDuration = 0;
@@ -1127,6 +1340,7 @@ function syncVideoIntervals() {
     }
   }
   videoIntervals.sync();
+  videoSourceEditor?.sync();
 }
 function previewInterval(segment, play = false) {
   if (!segment || !intervalSourceUrl) return;
@@ -1149,11 +1363,13 @@ function syncVideoCreationInputs(editor){
     tabs.innerHTML='<button type="button" role="tab" data-ie-input-tab="segment">本段要求</button><button type="button" role="tab" data-ie-input-tab="global">全局需求</button>';
     const local=[editor.$('.ie-fields'),editor.$('.ie-material-row'),editor.$('.ie-prompt-label')],preserve=editor.$('.ie-preserve');
     head.append(tabs);detail.insertBefore(head,local[2]);local[2].after(global);detail.append(bottom);
-    controls=editor.creationInputs={nodes,global,tabs,bottom,head,local,preserve,detail,label,originalLabel:label.textContent,active:'segment'};
+    controls=editor.creationInputs={nodes,global,tabs,bottom,head,local,preserve,detail,label,originalLabel:label.textContent,originalSegmentLabel:local[2].firstChild.textContent,active:'segment'};
     tabs.onclick=event=>{const button=event.target.closest('[data-ie-input-tab]');if(button){controls.active=button.dataset.ieInputTab;editor.referenceMenu.close();editor.render();}};
   }
   const {nodes,global,tabs,bottom,head,local,preserve,detail,label}=controls;
   editor.host.classList.toggle('ie-creation-merged',editor.enabled);
+  local[2].firstChild.textContent=editor.enabled?'':controls.originalSegmentLabel;
+  label.hidden=editor.enabled;
   if(editor.enabled){
     for(const {node} of nodes.slice(0,3))if(node.parentElement!==global)global.append(node);
     if(preserve.parentElement!==head)head.append(preserve);
@@ -1238,6 +1454,7 @@ function installVideoIntervals() {
         const input=qs('.duration-input');input.value=intervalDurationBefore;input.disabled=false;input.max='15';input.closest('label').querySelector('span').textContent='时长';intervalDurationBefore=null;editor.context.duration=Number(input.value);
       }
       if(editor.enabled && intervalSourceUrl && (qs('.preview-media').hidden || qs('.preview-media').getAttribute('src') !== intervalSourceUrl))previewInterval(editor.current());
+      videoSourceEditor?.sync();
     },
   });
   syncEditorModeToolbar();
@@ -1254,7 +1471,57 @@ function installAssetPicker() {
     return API;
   }, mode => {
     runtime.mode = mode;
+    root.dataset.videoMode = mode;
+    root.dispatchEvent(new Event('video-generation-mode-changed'));
   }, updateCompiledState);
+}
+
+async function useVideoWorkflowExample({workflow,value,example,signal}){
+  if(!assetPicker)throw Error('创作编辑器仍在初始化，请稍后重试');
+  if(isCloud())throw Error('此案例对应本地工作流，请先切换到本地或算力节点模式');
+  if(runtime.submitting||imageVideoImporting||assetPicker.active||assetPicker.queue.length)throw Error('当前输入仍在处理，请稍后使用示例');
+  const select=qs('.video-workflow-select'),inputs=['resolution','duration','steps','seed'];
+  const field=key=>qs(key==='resolution'?'.resolution-select':`.${key}-input`);
+  const revision=()=>JSON.stringify({prompt:qs('.work-prompt').value,workflow:select.value,mode:runtime.mode,fields:inputs.map(key=>field(key).value),assets:[...assetPicker.references,...Object.values(assetPicker.frames).filter(Boolean)].map(item=>item.id),segments:videoIntervals?.segments});
+  const request=++videoExampleRequest,version=revision();
+  const materials=await loadExampleMaterials(example,{signal});
+  if(signal.aborted)throw new DOMException('已取消示例载入','AbortError');
+  if(request!==videoExampleRequest||version!==revision())throw Error('输入已变化，示例未覆盖当前内容，请重试');
+  const target=value,option=[...select.options].find(item=>item.value===target);
+  if(!option||workflow.supported===false)throw Error('此工作流已变化或尚未适配，请刷新教程后重试');
+  const copy=item=>item?{id:item.id,file:item.file}:null;
+  const before={mode:runtime.mode,prompt:qs('.work-prompt').value,compiled:qs('.compiled-prompt').value,workflow:select.value,
+    fields:Object.fromEntries(inputs.map(key=>[key,field(key).value])),references:assetPicker.references.map(copy),frames:Object.fromEntries(Object.entries(assetPicker.frames).map(([role,item])=>[role,copy(item)])),
+    compile:{fingerprint:compileState.fingerprint,plan:structuredClone(compileState.plan),optimized:compileState.optimized},
+    interval:videoIntervals?{enabled:videoIntervals.enabled,modePreference:videoIntervals.modePreference,segments:structuredClone(videoIntervals.segments),selected:videoIntervals.selected,output:videoIntervals.output,viewState:structuredClone(videoIntervals.viewState),sourceClock:structuredClone(videoIntervals.sourceClock),sourceFrameTimes:structuredClone(videoIntervals.sourceFrameTimes),shotUndo:structuredClone(videoIntervals.shotUndo),previousReferences:(videoIntervals.previousReferences||[]).map(item=>({id:item.id,tag:item.tag,file:{name:item.file.name}}))}:null};
+  function replaceAssets(state){
+    if(videoIntervals?.enabled)videoIntervals.setEnabled(false);
+    qs('.work-prompt').value='';assetPicker.clear();assetPicker.setMode(state.mode);
+    if(state.mode==='references'){
+      assetPicker.addFiles(state.references.map(item=>item.file),{mode:'references'});
+      assetPicker.references.forEach((item,index)=>{item.id=state.references[index].id||item.id;});
+    }else for(const [role,item] of Object.entries(state.frames))if(item){assetPicker.addFiles([item.file],{mode:'keyframes',role});assetPicker.frames[role].id=item.id||assetPicker.frames[role].id;}
+    assetPicker.previousEntries=[];
+  }
+  function fields(state){
+    select.value=state.workflow;select.dispatchEvent(new Event('change',{bubbles:true}));
+    for(const key of inputs){const input=field(key),next=state.fields[key];if(next!=null&&!input.disabled&&(key!=='resolution'||[...input.options].some(item=>item.value===next)))input.value=next;}
+    field('resolution').dispatchEvent(new Event('change',{bubbles:true}));
+    qs('.work-prompt').value=state.prompt;qs('.compiled-prompt').value=state.compiled||'';qs('.work-prompt').dispatchEvent(new Event('input',{bubbles:true}));assetPicker.render();updateSpecs();saveDraft();
+  }
+  const next={mode:example.mode,references:example.mode==='references'?materials.map(item=>({file:item.file})):[],frames:{first_frame:null,last_frame:null}};
+  if(example.mode==='keyframes')for(const item of materials)next.frames[item.role]={file:item.file};
+  replaceAssets(next);
+  const sizes=[...field('resolution').options].map(item=>{const match=item.value.match(/(\d+)x(\d+)/);return match?{value:item.value,width:Number(match[1]),height:Number(match[2])}:null;}).filter(Boolean);
+  const area=Math.min(...sizes.map(item=>item.width*item.height)),ratio=example.mode==='references'?16/9:4/5;
+  const resolution=sizes.filter(item=>item.width*item.height<=area*1.05).sort((a,b)=>Math.abs(a.width/a.height-ratio)-Math.abs(b.width/b.height-ratio))[0]?.value||field('resolution').value;
+  fields({workflow:target,prompt:example.prompt,fields:{resolution,duration:String(example.duration),steps:example.steps==null?null:String(example.steps),seed:String(example.seed)}});
+  Object.assign(compileState,{fingerprint:'',plan:null,optimized:false});showPage('workbench');
+  return {message:`“${example.title}”已回填，${workflow.ready===false?'点击“开始生成”将自动补齐所需资源':'可点击“开始生成”'}`,focus:()=>qs('.prompt-editor-wrap .reference-editor')?.focus(),undo:()=>{
+    videoExampleRequest++;replaceAssets(before);fields(before);Object.assign(compileState,before.compile);
+    if(videoIntervals&&before.interval){const saved=before.interval;Object.assign(videoIntervals,{segments:structuredClone(saved.segments),selected:saved.selected,output:saved.output,viewState:structuredClone(saved.viewState),sourceClock:structuredClone(saved.sourceClock),sourceFrameTimes:structuredClone(saved.sourceFrameTimes),shotUndo:structuredClone(saved.shotUndo),previousReferences:saved.previousReferences});videoIntervals.setEnabled(saved.enabled);videoIntervals.modePreference=saved.modePreference;try{const key='minimax.editor-mode.v1.video';if(saved.modePreference)localStorage.setItem(key,saved.modePreference);else localStorage.removeItem(key);}catch{}videoIntervals.render();videoIntervals.persist();}
+    showPage('workbench');saveDraft();
+  }};
 }
 
 async function fileToAssistantImage(item, tag) {
@@ -1282,7 +1549,7 @@ async function assistantImages(mode, source = assetPicker) {
 const compileState = {fingerprint:'', plan:null, optimized:false};
 function enabledPromptProviders() {
   if (assistantSettings.enabled === false) return [];
-  return savedProviders().filter(provider => {
+  return assistantModeProviders(savedProviders()).filter(provider => {
     if (!provider || provider.enabled === false || typeof provider.baseUrl !== 'string' || !provider.baseUrl.trim() || typeof provider.defaultModel !== 'string' || !provider.defaultModel.trim()) return false;
     if (provider.baseUrl === 'local://assistant') return true;
     if (window.MinimaxBrowser && provider.serverManaged === true) return true;
@@ -1295,7 +1562,9 @@ function compileFingerprint() {
   const mode = runtime.mode;
   const assets = mode === 'references' ? assetPicker.references : [assetPicker.frames.first_frame, assetPicker.frames.last_frame].filter(Boolean);
   return JSON.stringify({brief:qs('.work-prompt').value, mode,
-    assets:assets.map(item => [item.id,item.file.name,item.file.size,item.file.lastModified]),
+    workflow:videoWorkflowUI?.selected(),
+    assets:assets.map(item => [item.id,item.file.name,item.file.size,item.file.lastModified,item.whiteboxId ? item.clipRange : null]),
+    sourceClip:videoSourceEditor?.snapshot(),
     duration:qs('.duration-input').value, resolution:qs('.resolution-select').value,
     engine:runtime.settings?.generation_engine,
     referenceModel:runtime.settings?.workbench_reference_model,
@@ -1308,11 +1577,15 @@ function updateCompiledState() {
   if (compileState.fingerprint !== compileFingerprint()) compileState.plan = null;
 }
 function snapshotVideoDraft() {
+  videoSourceEditor?.validate();
+  videoSourceEditor?.syncDuration();
+  const sourceClip=videoSourceEditor?.snapshot();
   return {
     mode:runtime.mode, references:assetPicker.references.map(item => ({...item})), frames:{...assetPicker.frames},
+    sourceClip,
     brief:qs('.work-prompt').value, fingerprint:compileFingerprint(),
-    resolution:qs('.resolution-select').value, duration:qs('.duration-input').value,
-    steps:qs('.steps-input').value, seed:qs('.seed-input').value.trim(), workflowId:videoWorkflowUI?.id()||'',
+    resolution:qs('.resolution-select').value, duration:sourceClip?String(Number((sourceClip.end-sourceClip.start).toFixed(6))):qs('.duration-input').value,
+    steps:qs('.steps-input').value, seed:qs('.seed-input').value.trim(), workflowId:videoWorkflowUI?.id()||'', workflowProfile:structuredClone(videoWorkflowUI?.selected()||null),
     engine:runtime.settings?.generation_engine || 'local', apiBase:API, remoteNode:isNode(),endpointMode:isNode()?'node':'local',
     ownerId:platformApi.userId(), personalScope:sessionStorage.getItem('minimax-personal-cloud-scope')||'', providers:structuredClone(enabledPromptProviders()),
     referenceModel:runtime.settings?.workbench_reference_model || 'fl2va',
@@ -1334,7 +1607,7 @@ async function compileVideoSnapshot(draft) {
   try {
     if (draft.cached?.prompt) return {...draft.cached, prompt:assistantPromptText(draft.cached.prompt), optimized:true};
     const raw = brief.trim();
-    if (isH3Prompt(raw)) return {prompt:assistantPromptText(raw), plan:{}, optimized:true};
+    if (isH3Prompt(raw) && !draft.workflowProfile?.prompt_skill) return {prompt:assistantPromptText(raw), plan:{}, optimized:true};
     const manifest = assetManifest(mode, references, frames);
     if (!raw && !manifest.some(item => item.kind === 'Picture' || item.kind === 'Video')) throw new Error('智能创作至少需要一张图片或视频');
     const normalized = normalizeUserReferences(raw, manifest);
@@ -1343,7 +1616,7 @@ async function compileVideoSnapshot(draft) {
     const video = await assistantVideoFrames(mode, draft);
     const durations = {...video.durations, ...await assistantAudioDurations(mode, draft)};
     const assets = `目标画幅与分辨率：${draft.resolution}\n` + manifest.map(item => `${item.tag} (${item.role || item.kind})：${item.name}${durations[item.id] ? `，${durations[item.id].toFixed(2)} 秒` : ''}`).join('\n') + (draft.cloneRules ? `\n克隆编辑约束（显式用户编辑优先）：\n${draft.cloneRules}` : '');
-    const request = {prompt:normalized.text, mode, duration:Number(duration), assets, images,
+    const request = {prompt:normalized.text, mode, duration:Number(duration), assets, images, seed:draft.seed||null, workflowId:draft.workflowId||'__legacy__', workflowSkillId:draft.workflowProfile?.prompt_skill||'', workflowSkillSha256:draft.workflowProfile?.prompt_profile?.sha256||'',
       videoFrames:video.frames, manifest:manifest.map(item => ({...item, duration:durations[item.id] || null}))};
     const failures = [];
     for (const provider of providers) {
@@ -1426,9 +1699,10 @@ function submitSnapshotCloud(payload, snapshot, context = {}) {
   return invoke('cloud_h3_submit', {payload,context:{...context,ownerId:snapshot.ownerId,personalScope:snapshot.personalScope,requestId:context.requestId,prompt:payload.content?.find(item=>item.type==='text')?.text}});
 }
 async function executeSubmission(draft, context) {
+  if (draft.engine === 'local' && draft.remoteNode && !isNode()) throw new Error('运行模式已切换，请切回算力节点模式后重试');
   if (draft.engine === 'local') {
     if (!(await generationServiceAvailable())) throw new Error('生成服务尚未就绪，可稍后重试');
-    draft.apiBase = submissionBase({...draft,endpointMode:draft.endpointMode || (draft.remoteNode?'node':'local')},
+    draft.apiBase = draft.remoteNode && !draft.cloneRequest ? (draft.selectedNode || API) : submissionBase({...draft,endpointMode:draft.endpointMode || (draft.remoteNode?'node':'local')},
       {apiBase:API,endpointMode:isNode()?'node':'local'});
   }
   if (draft.cloneRequest) {
@@ -1449,13 +1723,14 @@ async function executeSubmission(draft, context) {
     context.check();
     return submitCloneCloud(request, {...draft,nativeReferences}, context);
   }
+  draft = await prepareVideoSourceDraft(draft,{invoke,context});
   const compiled = await compileVideoSnapshot(draft);
   context.check();
   // 后台结果只更新仍与快照相同的草稿。
   if (draft.fingerprint === compileFingerprint()) {
     qs('.compiled-prompt').value = compiled.prompt;
     Object.assign(compileState, {fingerprint:draft.fingerprint, plan:compiled.plan, optimized:compiled.optimized});
-    qs('.workbench-subtitle').textContent = compiled.warning || '提示词已准备，任务正在后台提交';
+    qs('.workbench-subtitle').textContent = compiled.warning || '生成提示词已准备；创作需求保留原文，可在任务菜单查看生成提示词';
     saveDraft();
   }
   let job;
@@ -1471,19 +1746,25 @@ async function executeSubmission(draft, context) {
   } else {
     // 助手准备期间服务可能重启；上传前再次发现地址，不能重发已经上传的任务。
     if (!(await generationServiceAvailable())) throw new Error('生成服务尚未就绪，可稍后重试');
-    draft.apiBase = submissionBase({...draft,endpointMode:draft.endpointMode || (draft.remoteNode?'node':'local')},
+    draft.apiBase = draft.remoteNode && !draft.cloneRequest ? (draft.selectedNode || API) : submissionBase({...draft,endpointMode:draft.endpointMode || (draft.remoteNode?'node':'local')},
       {apiBase:API,endpointMode:isNode()?'node':'local'});
     const body = new FormData();
-    for (const [key, value] of Object.entries({mode:draft.mode, reference_model:draft.mode === 'references' ? draft.referenceModel : 'fl2va',
-      prompt:compiled.prompt, user_brief:draft.brief, prompt_plan:JSON.stringify(compiled.plan), resolution:draft.resolution,
+    if (draft.remoteNode) {
+      if (!isNode()) throw new Error('运行模式已切换，请切回算力节点模式后重试');
+      draft.apiBase = await computePool.select(context.requestId);
+      draft.selectedNode = draft.apiBase;
+    }
+    for (const [key, value] of Object.entries({request_id:context.requestId,mode:draft.mode, reference_model:draft.mode === 'references' ? draft.referenceModel : 'fl2va',
+      prompt:compiled.prompt, user_brief:draft.brief, prompt_plan:JSON.stringify(compiled.plan), assistant_prepared:compiled.optimized, resolution:draft.resolution,
       duration:draft.duration, steps:draft.steps, seed:draft.seed, workflow_id:draft.workflowId||''})) body.append(key, value);
     await appendAssetFiles(body, draft.mode, draft.references, draft.frames);
     context.check();
     if(draft.remoteNode)await remoteArchive.watch(draft.apiBase);
     await context.submitting();
     job = await uploadJson(draft.apiBase + '/api/generate-upload', {body,onProgress:context.progress});
-    if(draft.remoteNode) {await remoteArchive.watch(draft.apiBase);job=await remoteArchive.remember(draft.apiBase,'video',{...job,requestId:context.requestId});}
+    if(draft.remoteNode) {await remoteArchive.watch(draft.apiBase);job=await remoteArchive.remember(draft.apiBase,'video',{...job,requestId:context.requestId,source_name:job.source_name||computePool.label(draft.apiBase)});}
   }
+  if(job.cloud||draft.remoteNode)await saveComparisonSources(draft.apiBase||API,job.id,draft.references||[]).catch(error=>notifyError('原片快照保存失败：'+error.message));
   return job;
 }
 const submissionQueue = new SubmissionQueue('desktop', executeSubmission, () => {
@@ -1515,11 +1796,16 @@ if(window.MinimaxCloudPortal){
 async function submitGeneration() {
   if (videoIntervals?.enabled) return videoIntervals.preview();
   if (runtime.submitting) return;
+  try {videoSourceEditor?.validate();videoSourceEditor?.syncDuration();}
+  catch(error){notifyError(error);return;}
   if (runtime.mode === 'references' && !assetPicker.references.length) assetPicker.setMode('keyframes');
   for (const input of qsa('.duration-input, .steps-input, .seed-input')) if (!input.reportValidity()) return;
   await assistantSettings.ready;
+  await videoWorkflowUI?.ready();
+  if (runtime.submitting) return;
   if (assistantSettings.error) return setPreview('读取设置失败', assistantSettings.error);
-  const draft = snapshotVideoDraft();
+  let draft;
+  try {draft=snapshotVideoDraft();}catch(error){notifyError(error);return;}
   if (!draft.brief.trim() && !assetManifest(draft.mode, draft.references, draft.frames).length) return setPreview('无法提交', '请输入创作需求或上传图片、视频');
   if (draft.seed && (!/^-?\d+$/.test(draft.seed) || BigInt(draft.seed) > 9223372036854775807n)) return setPreview('无法提交', 'Seed 请输入不大于 9223372036854775807 的整数，留空或负数为随机');
   try { await enqueueVideoDraft(draft); }
@@ -1538,6 +1824,7 @@ async function enqueueVideoDraft(draft) {
       resolution:draft.engine !== 'local' ? draft.resolution.split('|')[0] : draft.resolution,
       ratio:draft.resolution.split('|')[1] || '', duration:Number(draft.duration), steps:Number(draft.steps), cloud:draft.engine !== 'local'});
     runtime.currentJob = pending.id;
+    videoSourceEditor?.showResult();
     showTaskInPreview({...pending, pendingSubmission:true});
     qs('.workbench-subtitle').textContent = '任务已加入队列，可继续编辑并添加任务';
     return pending;
@@ -1661,7 +1948,7 @@ async function loadTasks() {
         const activeData = await api("/api/jobs");
         const activeItems = activeData.items || [];
         const activeSignature = JSON.stringify(activeItems.map(job => [job.id,job.status]));
-        if (activeSignature !== runtime.activeSignature || Date.now() - runtime.tasksLoadedAt > 30000) {
+        if (activeSignature !== runtime.activeSignature || runtime.taskItems.some(job => job.upscale?.status === 'running') || Date.now() - runtime.tasksLoadedAt > 30000) {
           const history = await api("/api/job-history?limit=100&order=desc");
           if (historyGeneration !== taskHistoryGeneration) return;
           runtime.taskItems = history.items || [];
@@ -1675,13 +1962,13 @@ async function loadTasks() {
     if (!localItems && !isNode()) {
       try {
         const offline = await invoke('list_local_works', {offset:0,limit:100,order:'desc',query:''});
-        localItems = (offline.items || []).filter(work => !work.cloud && !work.remoteNode && !work.isUpscaleVariant && !work.filename?.endsWith('-2x.mp4'))
+        localItems = (offline.items || []).filter(work => !work.cloud && !work.remoteNode && !work.isUpscaleVariant && !isUpscaleVideo(work.filename))
           .map(work => ({...work,status:'done',output_available:true}));
       } catch { localItems = []; }
     }
     if (!localItems) localItems = [];
     if (historyGeneration !== taskHistoryGeneration || source !== API || engine !== runtime.settings?.generation_engine) return;
-    runtime.visibleLocalTasks = localItems.filter(row=>!isNode() || !remoteArchive.rows(true).some(saved=>saved.id===row.id&&saved.sourceBase===API))
+    runtime.visibleLocalTasks = localItems.filter(row=>!isNode() || !remoteArchive.rows(true).some(saved=>saved.id===row.id&&(saved.sourceBase===API||row.cluster&&saved.cluster)))
       .map(row=>isNode()?{...row,sourceBase:API,archiveKey:`${API}|video|${row.id}`} : row);
     data = {items:cachedTaskItems()};
   } finally {
@@ -1711,8 +1998,11 @@ function renderTaskItems(items) {
     if (runtime.page === 'works') loadWorks({force:true,background:true}).catch(() => {});
   }
   runtime.activeJobIds = new Set(items.filter((job) => job.cloud ? cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status)).map(taskKey));
+  const wasUpscaling = runtime.autoUpscalesPending;
+  runtime.autoUpscalesPending = items.some(job => job.upscale?.status === 'running');
+  if (runtime.autoUpscalesPending && !wasUpscaling) queueMicrotask(() => tasksPoller.wake());
 
-  const signature = JSON.stringify(items.map((job) => [taskKey(job), job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, upscaleRecord(job.id)]));
+  const signature = JSON.stringify(items.map((job) => [taskKey(job), job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.result?.upscaled_video, job.upscale, upscaleRecord(job.id)]));
   const active = items.filter((job) => job.cloud ? !['done','failed','error','canceled','cancelled'].includes(job.status) : ["queued", "running"].includes(job.status)).length;
   if (!["overview", "workbench"].includes(runtime.page)) return;
   qs(".task-count").textContent = active ? String(active) : "";
@@ -1723,7 +2013,7 @@ function renderTaskItems(items) {
   const previous = new Map([...list.children].map((card) => [card.dataset.taskKey, card]));
   const cards = [];
   for (const job of (runtime.page === "workbench" ? items : [])) {
-    const cardSignature = JSON.stringify([job.id, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, upscaleRecord(job.id)]);
+    const cardSignature = JSON.stringify([job.id, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.result?.upscaled_video, job.upscale, upscaleRecord(job.id)]);
     const key = taskKey(job);
     const old = previous.get(key);
     if (old?.dataset.signature === cardSignature) { cards.push(old); previous.delete(key); continue; }
@@ -1744,7 +2034,9 @@ function renderTaskItems(items) {
           showTaskInPreview(job);
         }
       });
+      card.addEventListener("dblclick",event=>{if(!event.target.closest("button"))videoComparison.open(job).catch(notifyError);});
       card.addEventListener("keydown", (event) => {
+        if(event.key==='Enter'&&event.target===card&&job.status==='done'){event.preventDefault();videoComparison.open(job).catch(notifyError);return;}
         if (event.target !== card || !["Enter", " "].includes(event.key)) return;
         event.preventDefault();
         showTaskInPreview(job);
@@ -1769,26 +2061,37 @@ function renderTaskItems(items) {
     elapsed.className="task-elapsed";elapsed.dataset.taskTimeId=key;elapsed.textContent=taskTimeLabel(job);
     meta.title = ["failed","error"].includes(job.status) ? "点击任务查看失败原因" : job.resolution_adjustment || "";
     meta.textContent = job.cloud ? `${taskStatusLabel(job)} · 优云智算 H3 · ${job.resolution} · ${job.ratio} · ${displayVideoDuration(job.duration)}秒${['failed','error'].includes(job.status) ? ' · 点击查看失败原因' : job.message ? ` · ${job.message}` : ''}` : `${taskStatusLabel(job)} · ${job.mode === "references" ? "多参考" : "首尾帧"} · ${job.resolution || "-"} · ${displayVideoDuration(job.duration)}秒 · ${job.steps || "-"} Steps${job.resolution_adjustment ? " · 显存保护已降档" : ""}`;
-    if(job.remoteNode)meta.textContent += ` · 远程节点 · ${job.localPath?'已自动保存本机':job.archiveError?'保存待重试':job.status==='done'?'正在自动保存':'任务已保存'}${job.archiveError?` · ${job.archiveError}`:''}`;
+    if(job.remoteNode)meta.textContent += ` · ${job.source_name||computePool.label(job.sourceBase)} · ${job.localPath?'已自动保存本机':job.archiveError?'保存待重试':job.status==='done'?'正在自动保存':'任务已保存'}${job.archiveError?` · ${job.archiveError}`:''}`;
     copy.append(title, meta, elapsed);
     if (job.status === 'done' && outputAvailable) {
       const variants = document.createElement('div');
       variants.className = 'task-variants';
-      const original = document.createElement('button');
-      original.type = 'button'; original.textContent = '原片';
-      original.addEventListener('click', event => { event.stopPropagation(); playTaskInPreview(job); });
-      variants.append(original);
       const record = upscaleRecord(job.id);
-      if (record?.status === 'done') {
-        const upscaled = document.createElement('button');
-        upscaled.type = 'button'; upscaled.textContent = '2× 超分';
-        upscaled.addEventListener('click', event => { event.stopPropagation(); playTaskInPreview({...job,output:record.output,localPath:record.path,cloud:false,resolution:`${job.resolution} · 2×`}); });
-        variants.append(upscaled);
-      } else if (record?.status === 'running') {
-        const pending = document.createElement('span'); pending.textContent = '超分中…'; variants.append(pending);
+      const upscaled = taskUpscaledWork(job);
+      function addVersion(label, isUpscaled) {
+        const button = document.createElement('button');
+        button.type = 'button'; button.textContent = label;
+        button.setAttribute('aria-pressed', String(isUpscaled === Boolean(upscaled && upscaledTaskKeys.has(key))));
+        button.addEventListener('click', event => {
+          event.stopPropagation();
+          if (isUpscaled) upscaledTaskKeys.add(key);
+          else upscaledTaskKeys.delete(key);
+          for (const version of variants.querySelectorAll('[aria-pressed]')) version.setAttribute('aria-pressed', String(version === button));
+          playTaskInPreview(isUpscaled ? upscaled : job);
+        });
+        variants.append(button);
+      }
+      addVersion('原片', false);
+      if (upscaled) {
+        addVersion(upscaleVideoLabel(upscaled.filename), true);
+      } else if (job.upscale?.status === 'running' || record?.status === 'running') {
+        const pending = document.createElement('span');
+        pending.textContent = job.upscale?.status === 'running' ? '自动超分中…' : '超分中…';
+        variants.append(pending);
       } else {
         const create = document.createElement('button');
-        create.type = 'button'; create.textContent = '生成 2× 超分';
+        create.type = 'button'; create.textContent = job.upscale?.status === 'failed' ? '重试超分' : '生成超分';
+        if (job.upscale?.error) create.title = job.upscale.error;
         create.addEventListener('click', event => { event.stopPropagation(); upscaleWork(job).catch(notifyError); });
         variants.append(create);
       }
@@ -1934,7 +2237,7 @@ function showTaskInPreview(job) {
     return;
   }
   if (job.status === 'done' && job.output && job.output_available !== false) {
-    playTaskInPreview(job);
+    playTaskInPreview(selectedTaskWork(job));
   } else if (job.status === 'done' && job.output) {
     setPreview('视频文件已不存在', '该任务已完成，但历史输出文件已被移除，无法播放。任务参数和提示词仍会保留。');
   } else {
@@ -1998,6 +2301,7 @@ function createThumbnail(work) {
     image.alt = work.filename || '图片作品'; image.decoding = 'async';
     image.dataset.src = mediaUrl(work); thumbnails.observe(image); return image;
   }
+  if (isWhiteboxWork(work)) return createWorkMedia(work);
   if (work.cloud && !work.localPath) {
     const video = document.createElement('video');
     video.src = work.output; video.muted = true; video.playsInline = true; video.preload = 'metadata';
@@ -2163,6 +2467,7 @@ function closePlayer() {
 
 function selectWork(work, card) {
   const unchanged = runtime.selectedWork?.id === work.id;
+  syncWhiteboxInspector(work);
   runtime.selectedWork = work;
   qsa(".work-card").forEach((item) => item.classList.toggle("selected", item === card));
   const preview = qs(".large-preview");
@@ -2236,6 +2541,7 @@ function bindMediaViewport(viewport) {
 
 function activePlaybackVideo() {
   if (qs(".player-modal").classList.contains("open") && runtime.playerMedia instanceof HTMLVideoElement) return runtime.playerMedia;
+  if(videoSourceEditor?.active)return null;
   const preview = qs(".preview-media");
   return runtime.page === "workbench" && !preview.hidden ? preview : null;
 }
@@ -2270,11 +2576,8 @@ async function editWork(work) {
   if (!work) return;
   const clonePlan = work.promptPlan || work.prompt_plan;
   if (clonePlan?.engine === 'openjutsu' && clonePlan.clone_request) {
-    await prepareHistoryEditService();
-    if (!await generationServiceAvailable()) return;
-    runtime.openjutsuEdit = {nonce:crypto.randomUUID(),request:clonePlan.clone_request};
-    showPage('clone'); sendCloneState();
-    return;
+    showPage('workbench');qs('.work-prompt').value=work.userBrief||work.prompt||'';
+    qs('.workbench-subtitle').textContent='已载入提示词，请在视频创作中选择素材继续编辑';return;
   }
   if (isImageWork(work)) {
     await prepareHistoryEditService();
@@ -2290,7 +2593,11 @@ async function editWork(work) {
     [...assetPicker.references, ...Object.values(assetPicker.frames)].forEach(item => assetPicker.dispose(item));
     assetPicker.references = []; assetPicker.frames = {first_frame:null,last_frame:null}; assetPicker.previousEntries = [];
     assetPicker.setMode(draft.mode);
-    if (draft.mode === 'references') assetPicker.addFiles(draft.references.map(item => item.file));
+    if (draft.mode === 'references') {
+      assetPicker.addFiles(draft.references.map(item => item.file));
+      assetPicker.references.forEach((item,index)=>{if(draft.references[index].clipRange)item.clipRange=structuredClone(draft.references[index].clipRange);});
+      videoSourceEditor?.sync();
+    }
     else for (const [role, item] of Object.entries(draft.frames)) if (item) assetPicker.addFiles([item.file], {mode:draft.mode,role});
     qs('.work-prompt').value = draft.brief; qs('.compiled-prompt').value = '';
     qs('.resolution-select').value = isCloud() && draft.engine === 'local' ? mapLocalResolution(draft.resolution) : draft.resolution;
@@ -2392,6 +2699,12 @@ async function deleteTaskVideo(job) {
   }
 }
 
+function openPromptDialog(prompt, title = '作品提示词') {
+  qs('.prompt-dialog h2').textContent = title;
+  qs('.prompt-dialog p').textContent = prompt || '此任务没有可用的生成提示词。';
+  qs('.prompt-modal').classList.add('open');
+}
+
 async function openWorkPath(work) {
   if (!work.localPath && (work.cloud || work.remoteNode || isNode())) return downloadWork(work);
   await invoke('open_work_video_path', { sourceFilename: work.filename || taskVideoName(work) });
@@ -2407,9 +2720,10 @@ function openTaskMenu(job, trigger) {
   const active = ["queued", "running"].includes(job.status);
   const actions = [
     { label: "重新编辑", run: () => editWork(job) },
+    { label: "查看生成提示词", disabled: !job.prompt, run: () => openPromptDialog(job.prompt, '实际生成提示词') },
     { label: "复制提示词", run: async (button) => { await navigator.clipboard.writeText(job.prompt || ""); button.textContent = "已复制"; } },
-    { label: "打开路径", disabled: !outputAvailable, run: () => openWorkPath(job) },
-    { label: "下载视频", disabled: !outputAvailable, run: () => downloadWork(job) },
+    { label: "打开路径", disabled: !outputAvailable, run: () => openWorkPath(selectedTaskWork(job)) },
+    { label: "下载视频", disabled: !outputAvailable, run: () => downloadWork(selectedTaskWork(job)) },
     { label: "删除视频", disabled: !outputAvailable || job.archivedDeleted, danger: true, run: () => deleteTaskVideo(job) },
   ];
   if (active) {
@@ -2490,10 +2804,18 @@ function bindWorkViewer() {
   });
   qs('[data-inspector-action="prompt"]').addEventListener("click", () => {
     if (!runtime.selectedWork) return;
-    qs(".prompt-dialog p").textContent = runtime.selectedWork.prompt || "此作品没有可用提示词。";
-    promptModal.classList.add("open");
+    openPromptDialog(runtime.selectedWork.prompt);
   });
   intercept(qs('[data-inspector-action="edit"]'), editSelectedWork);
+  qs('[data-inspector-action="reference"]').addEventListener('click', async event => {
+    const button = event.currentTarget;
+    const work = runtime.selectedWork;
+    if (!isWhiteboxWork(work)) return;
+    button.disabled = true;
+    try { await attachWhitebox(work); }
+    catch (error) { notifyError(error); }
+    finally { button.disabled = false; }
+  });
   qs('[data-inspector-action="delete"]').addEventListener("click", async () => {
     const work = runtime.selectedWork;
     if (!work || !window.confirm("确定删除这个作品吗？")) return;
@@ -2533,8 +2855,16 @@ function bindWorkViewer() {
   });
 }
 
+function syncWhiteboxInspector(work) {
+  const whitebox = isWhiteboxWork(work);
+  qs('[data-inspector-action="reference"]').hidden = !whitebox;
+  qs('[data-inspector-action="prompt"]').hidden = whitebox;
+  qs('[data-inspector-action="edit"]').hidden = whitebox;
+}
+
 function clearSelectedWork() {
   runtime.selectedWork = null;
+  syncWhiteboxInspector(null);
   const preview = qs(".large-preview");
   thumbnails.release(preview);
   preview.textContent = "选择作品查看详情";
@@ -2629,7 +2959,7 @@ function enrichUnifiedWorks(works) {
       const source = savedCloudTasks().find(task => task.id === variant.sourceId) || runtime.taskItems.find(task => task.id === variant.sourceId);
       return {...work,id:`${variant.sourceId}:2x`,sourceId:variant.sourceId,isUpscaleVariant:true,localPath:variant.path || work.localPath,
         cloud:Boolean(source?.cloud),prompt:source?.prompt || work.prompt || '',duration:source?.duration || work.duration,
-        resolution:`${source?.resolution || work.resolution || ''} · 2×`};
+        resolution:`${source?.resolution || work.resolution || ''} · ${upscaleVideoLabel(variant.name || variant.output)}`};
     }
     return work;
   });
@@ -2778,18 +3108,20 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
     const params = new URLSearchParams({ offset, limit: size, order, query, refresh: String(force), media_type:mediaType });
     for (const [name,value] of Object.entries(worksBatch.params())) params.set(name,value);
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15000)]);
-    const service = isNode() ? runtime.serviceStatus : await invoke("service_status").catch(() => runtime.serviceStatus);
-    const offline = !window.MinimaxBrowser && (isPlatform() || isNode() || service?.running === false);
-    let data = offline
-      ? await invoke("list_local_works", { offset, limit: size, order, query, refresh: force, mediaType, ...worksBatch.params() })
-      : await api(`/api/works/page?${params}`, { signal });
+    const whitebox = mediaType === 'whitebox';
+    const service = whitebox || isNode() ? runtime.serviceStatus : await invoke("service_status").catch(() => runtime.serviceStatus);
+    const offline = !whitebox && !window.MinimaxBrowser && (isPlatform() || isNode() || service?.running === false);
+    const readPage = () => whitebox
+      ? listWhitebox(params, signal)
+      : offline
+        ? invoke("list_local_works", { offset, limit: size, order, query, refresh: force, mediaType, ...worksBatch.params() })
+        : api(`/api/works/page?${params}`, { signal });
+    let data = await readPage();
     if (!request.current()) return;
     if (offset > lastOffset(data.total, size)) {
       offset = lastOffset(data.total, size);
       params.set("offset", offset);
-      data = offline
-        ? await invoke("list_local_works", { offset, limit: size, order, query, refresh: force, mediaType, ...worksBatch.params() })
-        : await api(`/api/works/page?${params}`, { signal });
+      data = await readPage();
       if (!request.current()) return;
     }
     const changedPage = runtime.worksOffset !== offset || size !== runtime.worksViewSize || query !== runtime.worksViewQuery || order !== runtime.worksViewOrder || mediaType !== runtime.worksViewType;
@@ -2805,7 +3137,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
     status.textContent = offline
       ? (query ? `离线浏览：找到 ${data.total} 个作品` : `离线浏览：${data.total} 个作品`)
       : (query ? `找到 ${data.total} 个作品` : `${data.total} 个作品`);
-    data.items = enrichUnifiedWorks(filterVisibleWorks(data.items || []));
+    if (!whitebox) data.items = enrichUnifiedWorks(filterVisibleWorks(data.items || []));
     const signature = JSON.stringify([offset, size, query, order, mediaType, data.items]);
     if (signature === runtime.worksSignature && !force) return data.items;
     runtime.worksSignature = signature;
@@ -2828,25 +3160,33 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
       const info = document.createElement("div");
       info.className = "work-info";
       const title = document.createElement("strong");
-      title.textContent = work.filename || `作品 ${work.id.slice(0, 8)}`;
+      title.textContent = work.source_filename || work.filename || `作品 ${work.id.slice(0, 8)}`;
       title.title = title.textContent;
       const meta = document.createElement("small");
       const elapsed = formatElapsedSeconds(work.elapsed_seconds);
       meta.textContent = isImageWork(work) ? `${work.resolution || '规格未知'} · 图片` : `${work.resolution || "规格未知"} · ${work.duration || "--"} 秒 · 视频${elapsed ? ` · 生成耗时 ${elapsed}` : ""}`;
       info.append(title, meta);
+      if (clusterLabel(work)) {
+        const source = document.createElement('span');
+        source.className = 'work-source';
+        source.textContent = clusterLabel(work);
+        info.append(source);
+      }
       const actions = document.createElement("div");
       actions.className = "work-actions";
-      const workActions = [[isImageWork(work) ? '打开图片路径' : '打开视频路径', 'open-path'], ['下载', 'download'], ...(!isImageWork(work)&&!window.MinimaxCloudPortal ? [['2× 超分','upscale']] : []), ['复制提示词','copy'], ['重新编辑','edit'], ['删除','delete']];
+      const workActions = whitebox ? [['设为参考','reference'], ['下载','download'], ['删除','delete']]
+        : [[isImageWork(work) ? '打开图片路径' : '打开视频路径', 'open-path'], ['下载', 'download'], ...(!isImageWork(work)&&!window.MinimaxCloudPortal ? [['超分','upscale']] : []), ['复制提示词','copy'], ['重新编辑','edit'], ['删除','delete']];
       for (const [label, action] of workActions) {
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = label;
-        if (action === 'upscale' && (work.isUpscaleVariant || String(work.filename || work.output).toLowerCase().endsWith('-2x.mp4'))) button.disabled = true;
+        if (action === 'upscale' && (work.isUpscaleVariant || isUpscaleVideo(work.filename || work.output))) button.disabled = true;
         button.addEventListener("click", async (event) => {
           event.stopPropagation();
           try {
             if (action === "open-path") await openWorkPath(work);
             if (action === "download") await downloadWork(work);
+            if (action === "reference") await attachWhitebox(work);
             if (action === 'upscale') await upscaleWork(work);
             if (action === "copy") { await navigator.clipboard.writeText(work.prompt || ""); button.textContent = "已复制"; }
             if (action === "edit") { selectWork(work, card); await editSelectedWork(); }
@@ -2870,7 +3210,8 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
     if (!data.items?.length) {
       const empty = document.createElement("p");
       empty.className = "subtitle works-empty";
-      empty.textContent = query || Object.keys(worksBatch.params()).length ? "没有匹配的作品，请调整搜索或筛选条件。" : "还没有作品，完成生成后会显示在这里。";
+      empty.textContent = whitebox && !query ? '还没有白模参考。从 AI片场导出后可在这里管理。'
+        : query || Object.keys(worksBatch.params()).length ? "没有匹配的作品，请调整搜索或筛选条件。" : "还没有作品，完成生成后会显示在这里。";
       fragment.append(empty);
     }
     grid.replaceChildren(fragment);
@@ -2924,8 +3265,34 @@ function renderServiceAddress() {
   qs('.service-copy-address').setAttribute('aria-label', `复制${label}地址`);
   qs('.about-api-address').textContent = `Python API · ${address}`;
 }
+function renderServiceUptime() {
+  const sample = runtime.serviceUptime;
+  const elapsed = sample?.generation === runtime.overviewGeneration && sample.base === API
+    ? sample.seconds + (performance.now() - sample.sampledAt) / 1000 : 0;
+  const seconds = Math.max(0, Math.floor(elapsed));
+  const clock = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map(part => String(part).padStart(2, '0')).join(':');
+  qs('.service-uptime').textContent = `已运行 ${clock}`;
+}
+
+function syncServiceUptime(service, apiStatus) {
+  if (!service?.running || service.status_error || service.manually_stopped || apiStatus?.backend_start?.manually_stopped) {
+    runtime.serviceUptime = null;
+  } else {
+    const reported = apiStatus?.uptime_seconds;
+    const started = service.started_at_ms;
+    const seconds = Number.isFinite(reported) && reported >= 0 ? reported
+      : Number.isFinite(started) && started > 0 ? Math.max(0, Date.now() - started) / 1000 : null;
+    if (seconds !== null) runtime.serviceUptime = {
+      seconds, sampledAt: performance.now(), generation: runtime.overviewGeneration, base: API,
+    };
+  }
+  renderServiceUptime();
+}
+
 function renderOverview(service, apiStatus = null, resources = null) {
     syncLocalEndpoint(service);
+    syncServiceUptime(service, apiStatus);
     const wasRunning = Boolean(runtime.serviceStatus?.running);
     runtime.serviceStatus = service;
     runtime.apiStatus = apiStatus;
@@ -2935,10 +3302,11 @@ function renderOverview(service, apiStatus = null, resources = null) {
     const running = Boolean(service?.running);
     const transition = backendTransition(apiStatus);
     const dependencyPreparing = apiStatus?.backend_start?.state === 'preparing_dependencies';
+    const dependencyChecking = apiStatus?.backend_start?.state === 'checking_dependencies';
     const dependencyFailed = apiStatus?.backend_start?.state === 'failed';
     const ready = Boolean(!transition && running && apiStatus?.ready && apiStatus?.h3_nodes?.ok !== false);
     const auxiliaryReady = running && isCloud();
-    const onDemand = running && !apiStatus?.ready && !['starting','preparing_dependencies','failed'].includes(apiStatus?.backend_start?.state);
+    const onDemand = running && !apiStatus?.ready && !['starting','checking_dependencies','preparing_dependencies','failed'].includes(apiStatus?.backend_start?.state);
     qs(".start-service").textContent = isNode() ? '节点管理' : running ? "运行中" : "启动服务";
     qs(".start-service").disabled = isNode() || runtime.serviceCommandRunning || running;
     qs(".stop-service").disabled = isNode() || runtime.serviceCommandRunning || !(running || service?.backend_running);
@@ -2960,15 +3328,16 @@ function renderOverview(service, apiStatus = null, resources = null) {
     qs('.quick-open-output span').textContent = isNode() ? '查看节点作品' : '打开生成目录';
     qs('.storage-open-output').textContent = isNode() ? '查看节点作品' : '打开';
     renderServiceAddress();
-    qs(".service-panel .badge").textContent = dependencyPreparing ? '正在补齐依赖' : auxiliaryReady ? '辅助功能可用' : ready ? "运行正常" : onDemand ? 'Web 已就绪' : running ? "后端未就绪" : "已停止";
-    qs(".settings-service-state").textContent = dependencyPreparing ? '正在补齐生成依赖' : auxiliaryReady ? '辅助功能可用' : ready ? "服务正常" : onDemand ? '模型按需启动' : running ? "后端未就绪" : "已停止";
+    qs(".service-panel .badge").textContent = dependencyChecking ? '正在检查环境' : dependencyPreparing ? '正在修复环境' : auxiliaryReady ? '辅助功能可用' : ready ? "运行正常" : onDemand ? 'Web 已就绪' : running ? "后端未就绪" : "已停止";
+    qs(".settings-service-state").textContent = dependencyChecking ? '正在检查运行环境' : dependencyPreparing ? '正在安装缺失依赖' : auxiliaryReady ? '辅助功能可用' : ready ? "服务正常" : onDemand ? '模型按需启动' : running ? "后端未就绪" : "已停止";
     qs(".about-service-state").textContent = running ? "已连接" : "未连接";
     qs(".about-backend-state").textContent = ready ? "正常" : apiStatus?.h3_nodes?.ok === false && apiStatus?.ready ? '节点缺失' : onDemand ? '尚未启动' : running ? "未就绪" : "未连接";
     qs(".mini-status").setAttribute("aria-label", ready ? "服务运行正常" : running ? "服务启动中" : "服务已停止");
     qs(".mini-status").title = ready ? "服务运行正常" : running ? "服务启动中" : "服务已停止";
     qs(".hero-status strong").textContent = isNode() ? (running ? ready ? '节点 H3 已就绪' : '节点已连接，模型按需启动' : '算力节点未连接') : auxiliaryReady || ready ? 'minimaxH3服务已就绪' : onDemand ? 'Web 已就绪，生成时启动模型' : running ? "MiniMax H3 未就绪" : "MiniMax H3 已停止";
-    if (dependencyPreparing) qs('.hero-status strong').textContent = '第一步：补齐本地生成依赖';
-    qs(".hero-status p").textContent = runtime.serviceCommandError || (dependencyPreparing || dependencyFailed
+    if (dependencyChecking) qs('.hero-status strong').textContent = '正在检查运行环境';
+    if (dependencyPreparing) qs('.hero-status strong').textContent = '正在安装缺失依赖';
+    qs(".hero-status p").textContent = runtime.serviceCommandError || (dependencyChecking || dependencyPreparing || dependencyFailed
       ? apiStatus.backend_start.error || apiStatus.backend_start.message
       : service?.message) || "服务未运行";
     if (window.MinimaxBrowser?.serviceControl) {
@@ -3028,17 +3397,21 @@ async function refreshOverview({force = false} = {}) {
   if (runtime.serviceCommandRunning) return;
   const generation = runtime.overviewGeneration;
   const node = isNode();
+  if (node) {
+    try { API = await computePool.primary(API); } catch { /* 后续状态读取报告离线，保留来源地址。 */ }
+  }
   const base = node ? API : LOCAL_API;
   const currentSource = () => generation === runtime.overviewGeneration && node === isNode() && (!node || API === base);
   return overviewRefresh.run(`${node}:${base}:${generation}`, async request => {
    qs('.refresh-service-status').setAttribute('aria-busy', 'true');
-   qs('.service-refresh-state').textContent = '正在刷新…';
+   let confirmedService = null;
    try {
     const service = node
       ? await boundedStatus(probeNode(base, (url, options) => fetch(url, {...options, cache:'no-store', signal:AbortSignal.any([request.signal, options.signal])})), request.signal)
           .then(() => ({running:true,web_url:base,message:`已连接算力节点 ${base}`,managed:false}))
       : await boundedStatus(invoke('service_status'), request.signal);
     if (!request.current() || !currentSource()) return;
+    confirmedService = service;
     syncLocalEndpoint(service);
     let apiStatus = null;
     let resources = runtime.resources;
@@ -3055,12 +3428,12 @@ async function refreshOverview({force = false} = {}) {
     }
     if (request.current() && currentSource() && !runtime.serviceCommandRunning) {
       renderOverview(service, apiStatus, resources);
-      qs('.service-refresh-state').textContent = `更新于 ${new Date().toLocaleTimeString()}`;
     }
   } catch (error) {
     if (!request.current() || !currentSource()) return;
-    renderOverview({running:false,web_url:base,status_error:true,message:`${node?'节点':'服务'}状态读取失败：${error.message || error}`}, {ready:false,queue:{}}, null);
-    qs('.service-refresh-state').textContent = '刷新失败，可重试';
+    // 生成状态超时不能把已确认运行的服务改成停止，也不能锁死停止/重启按钮。
+    renderOverview({...confirmedService,running:Boolean(confirmedService?.running),web_url:confirmedService?.web_url || base,
+      status_error:true,message:`${node?'节点':'服务'}状态读取失败：${error.message || error}`}, {ready:false,queue:{}}, null);
   } finally {
     if (request.current()) qs('.refresh-service-status').setAttribute('aria-busy', 'false');
   }
@@ -3116,6 +3489,26 @@ function setToggleState(toggle, enabled) {
   toggle.setAttribute("aria-pressed", String(enabled));
 }
 
+function renderRuntimeCompatibility() {
+  const field=qs('.performance-acceleration');
+  if(!field)return;
+  const profile=runtime.config?.runtime_architecture;
+  const compatible=profile?.strategy==='windows-arm64-x64-compat';
+  const unavailable=compatible&&profile.sage_attention_supported===false;
+  for(const option of field.options){
+    if (['sage_attention','turbo_8step_sage'].includes(option.value)) option.disabled=unavailable;
+    if (option.value==='vsa_4step') option.disabled=compatible;
+  }
+  let note=qs('.runtime-compatibility-state');
+  if(!note){note=document.createElement('p');note.className='subtitle runtime-compatibility-state';note.setAttribute('role','status');qs('[data-setting-pane="performance"]').append(note)}
+  note.hidden=!compatible||isCloud();
+  if(compatible&&!isCloud()){
+    if (field.selectedOptions[0]?.disabled) field.value=runtime.config.acceleration_mode;
+    const label=field.selectedOptions[0]?.textContent||runtime.config.acceleration_mode;
+    note.textContent=`已检测到 Windows ARM，自动使用 x64 兼容运行方案。当前生效：${label}。`;
+  }
+}
+
 function renderPerformanceSettings(settings) {
   runtime.settings = settings;
   localStorage.setItem('minimax-active-generation-engine', settings.generation_engine);
@@ -3125,8 +3518,8 @@ function renderPerformanceSettings(settings) {
   qs('.performance-cloud-clone-reference').value = settings.cloud_clone_reference_type || 'source';
   qs('.performance-reference-model').value = settings.workbench_reference_model || 'fl2va';
   qs(".performance-acceleration").value = settings.acceleration_mode;
+  renderRuntimeCompatibility();
   qs(".performance-default-steps").value = String(settings.default_steps);
-  qs(".performance-vram-reserve").value = String(settings.vram_reserve_gb);
   qs(".performance-nsfw-profile").value = settings.nsfw_profile;
   setToggleState(qs(".performance-free-cache"), settings.free_gpu_cache_after_task);
   setToggleState(qs(".performance-nsfw"), settings.nsfw_enabled);
@@ -3137,7 +3530,7 @@ function renderPerformanceSettings(settings) {
   renderSettingsMode();
   renderEngineControls();
   for (const selector of ['.performance-reference-model','.performance-acceleration','.performance-default-steps','.performance-default-steps-preset',
-    '.performance-vram-reserve','.performance-nsfw-profile','.performance-free-cache','.performance-nsfw']) {
+    '.performance-nsfw-profile','.performance-free-cache','.performance-nsfw']) {
     qs(selector).disabled = isNode();
   }
   updateCloudPointBadges();
@@ -3157,6 +3550,14 @@ async function loadPerformanceSettings() {
   try {
     const previousSource = `${isNode()}:${API}`;
     let settings = await invoke("get_panel_settings");
+    if (!window.MinimaxBrowser) await computePool.restore(settings.compute_nodes, settings.compute_node_address, settings.compute_nodes_configured);
+    if (!window.MinimaxCloudPortal) {
+      try {
+        const policy = await invoke('workflow_center', {request:{action:'hardware_policy',desktop:!window.MinimaxBrowser}});
+        videoWorkflowUI?.setPolicy(policy);
+        settings = await invoke('get_panel_settings');
+      } catch (error) { console.warn('Hardware acceleration policy unavailable', error); }
+    }
     if (!window.MinimaxBrowser) {
       if (settings.compute_node_enabled == null) {
         // 首次升级迁移旧缓存；以后以磁盘配置为准，离线也不改变用户选择。
@@ -3270,7 +3671,6 @@ function bindPerformanceSettings() {
   const cloudCloneReference = qs(".performance-cloud-clone-reference");
   const steps = qs(".performance-default-steps");
   const stepPresets = qs(".performance-default-steps-preset");
-  const vram = qs(".performance-vram-reserve");
   const freeCache = qs(".performance-free-cache");
   const nsfw = qs(".performance-nsfw");
   const profile = qs(".performance-nsfw-profile");
@@ -3292,7 +3692,6 @@ function bindPerformanceSettings() {
     stepPresets.value = '';
     steps.dispatchEvent(new Event('change'));
   });
-  vram.addEventListener("change", () => savePerformanceSetting(vram, "set_vram_reserve", { reserveGb: Number(vram.value) }));
   freeCache.addEventListener("click", () => savePerformanceSetting(freeCache, "set_free_gpu_cache_after_task", { enabled: freeCache.classList.contains("off") }));
   nsfw.addEventListener("click", () => savePerformanceSetting(nsfw, "set_nsfw_enabled", { enabled: nsfw.classList.contains("off") }));
   profile.addEventListener("change", () => savePerformanceSetting(profile, "set_nsfw_profile", { profile: profile.value }));
@@ -3492,62 +3891,12 @@ function bindRemainingSettings() {
 
 const ASSISTANT_STORAGE_KEY = "minimax-assistant-provider";
 function openComputeNodeDialog() {
-  const dialog = qs('.compute-node-dialog');
-  if (dialog.open) return;
-  qs('.compute-node-dialog-address').value = savedNodeAddress();
-  qs('.compute-node-dialog-status').textContent = '输入节点地址，确认后检查连接。';
-  dialog.showModal();
-  qs('.compute-node-dialog-address').focus();
+  if (qs('.compute-node-dialog').open) return;
+  computePoolUI.open();
 }
 function bindComputeNodeSettings() {
-  const dialog = qs('.compute-node-dialog');
-  const address = qs('.compute-node-dialog-address');
-  const confirm = qs('.compute-node-dialog-confirm');
-  const cancel = qs('.compute-node-dialog-cancel');
-  cancel.addEventListener('click', () => dialog.close());
-  dialog.addEventListener('cancel', event => { if (confirm.disabled) event.preventDefault(); });
-  qs('.compute-node-form').addEventListener('submit', async event => {
-    event.preventDefault();
-    if (confirm.disabled) return;
-    confirm.disabled = cancel.disabled = address.disabled = true;
-    confirm.textContent = '检查中…';
-    qs('.compute-node-dialog-status').textContent = '正在检查节点连接…';
-    try {
-      const {base} = await probeNode(address.value);
-      await setRunMode('node', base);
-      input.value = base;
-      state.textContent = `使用中 · ${base}`;
-      dialog.close();
-    } catch (error) { qs('.compute-node-dialog-status').textContent = `连接失败：${error.message || error}`; }
-    finally { confirm.disabled = cancel.disabled = address.disabled = false; confirm.textContent = '确定'; }
-  });
-  const input = qs('.compute-node-address');
-  const state = qs('.compute-node-state');
-  const connect = qs('.compute-node-connect');
-  const test = qs('.compute-node-test');
-  input.value = savedNodeAddress();
-  state.textContent = input.value ? (nodeEnabled ? `使用中 · ${input.value}` : `已保存 · ${input.value}`) : '尚未配置';
-  input.addEventListener('input', () => {
-    try { state.textContent = `将连接 ${normalizeNodeAddress(input.value)}`; }
-    catch { state.textContent = '输入 IP、IP:端口或完整地址'; }
-  });
-  const verify = async (activate) => {
-    connect.disabled = test.disabled = true;
-    state.textContent = '正在连接节点…';
-    try {
-      const {base} = await probeNode(input.value);
-      state.textContent = `连接正常 · ${base}`;
-      if (activate) {
-        await setRunMode('node', base);
-        input.value = base;
-        state.textContent = `使用中 · ${base}`;
-      }
-    } catch (error) { state.textContent = `连接失败：${error.message || error}`; }
-    finally { connect.disabled = test.disabled = false; }
-  };
-  connect.addEventListener('click', () => verify(true));
-  test.addEventListener('click', () => verify(false));
-  input.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); verify(true); } });
+  computePoolUI = bindComputePool(root,computePool,{activate:base=>setRunMode('node',base)});
+  qs('.compute-node-manage').addEventListener('click',openComputeNodeDialog);
 }
 function updateCloudPointBadges(label) {
   qsa('.cloud-points').forEach(badge => { badge.hidden = qs('.platform-run-switch').hidden || !isCloud(); if (label) { badge.textContent = label; badge.title = label; } });
@@ -3679,11 +4028,9 @@ async function runAssistantRequest(command, button) {
     els.preview.textContent = `${result.normalizedBaseUrl}/models`;
     renderAssistantModels(result.models, els.defaultModel.value);
     els.state.textContent = result.models.length ? `已获取 ${result.models.length} 个模型` : result.message;
-    qs(".assistant-global-state").textContent = "可用";
     return result;
   } catch (error) {
     els.state.textContent = String(error);
-    qs(".assistant-global-state").textContent = "连接失败";
     throw error;
   } finally {
     button.disabled = false;
@@ -3694,21 +4041,13 @@ async function runAssistantRequest(command, button) {
 function bindAssistantSettings() {
   const els = assistantElements();
   if (!els.card) return;
-  const localAssistantUI = bindLocalAssistant(root, invoke, {
-    navigate:group=>showSettingsGroup(group),
-    providers:savedProviders,
-    save:async providers => {
-      const saved = await persistAssistantProviders(providers);
-      localStorage.setItem(PROVIDERS_KEY, JSON.stringify(Array.isArray(saved) ? saved : providers));
-      updateChoices();
-    },
-  });
   const masterToggle = qs('.assistant-master-toggle');
   const toggleState = qs('.assistant-toggle-state');
   const renderMasterToggle = () => {
     masterToggle.classList.toggle('off', !assistantSettings.enabled);
     masterToggle.setAttribute('aria-checked', String(assistantSettings.enabled));
     toggleState.textContent = assistantSettings.enabled ? '已开启 · 设置自动保存' : '已关闭 · 直接使用填写的提示词，设置自动保存';
+    updateAssistantMode();
   };
   assistantSettings.ready = invoke('get_assistant_settings').then(settings => {
     if (typeof settings.enabled !== 'boolean') throw new Error('AI 助手开关状态无效');
@@ -3734,10 +4073,26 @@ function bindAssistantSettings() {
     }).finally(() => { masterToggle.disabled = false; });
   });
   let activeId = '';
-  const openChat = bindAssistantChat(root, invoke, savedProviders, () => assetPicker?.referenceMenu.entries() || []);
+  const apiProviders = () => savedProviders().filter(item => item?.baseUrl !== 'local://assistant');
+  const openChat = bindAssistantChat(root, invoke, () => {
+    const local = activeLocalAssistant(savedProviders());
+    return local ? [local] : apiProviders();
+  }, () => assetPicker?.referenceMenu.entries() || []);
   const picker = qs('.provider-picker');
+  const apiDescription = qs('.provider-toolbar .subtitle');
+  const apiDescriptionDefault = apiDescription.textContent;
+  const updateAssistantMode = () => {
+    const local = Boolean(activeLocalAssistant(savedProviders()));
+    apiDescription.textContent = local ? '本地模型已开启，可点击“测试 API”测试当前本地模型；关闭后可使用 API 配置。' : apiDescriptionDefault;
+    qs('.test-api-chat').disabled = false;
+    qs('.add-provider').disabled = local;
+    qs('.assistant-global-state').textContent = !assistantSettings.enabled ? '已关闭'
+      : local ? '本地模型' : enabledPromptProviders().length ? 'API 模式' : '未配置';
+    return local;
+  };
   const updateChoices = () => {
-    const providers = savedProviders();
+    const local = updateAssistantMode();
+    const providers = apiProviders();
     picker.replaceChildren();
     if (!providers.length) {
       const empty = document.createElement('div');
@@ -3749,7 +4104,8 @@ function bindAssistantSettings() {
     for (const item of providers) {
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = `provider-choice-card${item.id === activeId ? ' active' : ''}${item.enabled === false ? ' disabled' : ''}`;
+      card.disabled = local;
+      card.className = `provider-choice-card${item.id === activeId ? ' active' : ''}${local || item.enabled === false ? ' disabled' : ''}`;
       card.setAttribute('role', 'listitem');
       card.setAttribute('aria-pressed', String(item.id === activeId));
       card.title = '编辑 API 配置';
@@ -3758,19 +4114,17 @@ function bindAssistantSettings() {
       name.textContent = item.name || '未命名接口';
       const status = document.createElement('span');
       status.className = 'provider-choice-status';
-      status.textContent = item.enabled === false ? '已停用' : '已启用';
+      status.textContent = item.enabled === false ? '已停用' : local ? '暂不可用' : '已启用';
       const meta = document.createElement('span');
       meta.className = 'provider-choice-meta';
       meta.textContent = item.defaultModel || item.apiType || '尚未选择模型';
       card.append(name, status, meta);
       card.addEventListener('click', () => {
-        if (item.baseUrl === 'local://assistant') { localAssistantUI.open(); return; }
         displayProvider(item);
         updatePreview();
         qs('.provider-dialog').showModal();
       });
       card.addEventListener('dblclick', () => {
-        if (item.baseUrl === 'local://assistant') { localAssistantUI.open(); return; }
         displayProvider(item);
         updatePreview();
         setAssistantCardCollapsed(false);
@@ -3786,6 +4140,20 @@ function bindAssistantSettings() {
       picker.append(card);
     }
   };
+  bindLocalAssistant(root, invoke, {
+    navigate:group=>showSettingsGroup(group),
+    providers:savedProviders,
+    test:openChat,
+    save:async providers => {
+      const saved = await persistAssistantProviders(providers);
+      localStorage.setItem(PROVIDERS_KEY, JSON.stringify(saved));
+      if (activeLocalAssistant(saved)) {
+        for (const dialog of [qs('.provider-dialog'), qs('.assistant-chat-dialog')]) if (dialog.open) dialog.close();
+      }
+      updateChoices();
+      updateCompiledState();
+    },
+  });
   const displayProvider = saved => {
   activeId = saved?.id || crypto.randomUUID();
   els.card.dataset.providerId = saved?.id || '';
@@ -3804,7 +4172,6 @@ function bindAssistantSettings() {
     else els.apiKey.value = saved.apiKey || '';
     els.state.textContent = window.MinimaxBrowser ? "已加载服务器配置，已有 Key 不回传" : "已加载本机配置";
     qs(".provider-name").textContent = saved.name || "AI 接口";
-    qs(".assistant-global-state").textContent = saved.enabled === false ? "已停用" : "已配置";
     setAssistantCardCollapsed(true);
   } else {
     els.name.value = ''; els.baseUrl.value = ''; els.apiType.value = 'OpenAI Chat Completions API'; qs('.provider-preset').value = '0'; els.autoModels.checked = true;
@@ -3825,7 +4192,7 @@ function bindAssistantSettings() {
     renderAssistantModels(preset.model ? [preset.model] : []);
     updatePreview();
   });
-  displayProvider(savedProviders()[0]);
+  displayProvider(apiProviders()[0]);
   persistAssistantProviders().catch(error => { els.state.textContent = `共享 AI 助手配置失败：${error}`; });
   const updatePreview = () => {
     try {
@@ -3856,7 +4223,9 @@ function bindAssistantSettings() {
   const discover=()=>{
     clearTimeout(discoveryTimer);
     if(!els.autoModels.checked||els.apiKey.value.trim().length<8||!els.baseUrl.value.trim())return;
-    discoveryTimer=setTimeout(()=>runAssistantRequest('fetch_assistant_models',qs('.fetch-models')).catch(()=>{}),900);
+    discoveryTimer=setTimeout(()=>{
+      if (!activeLocalAssistant(savedProviders())) runAssistantRequest('fetch_assistant_models',qs('.fetch-models')).catch(()=>{});
+    },900);
   };
   els.apiKey.addEventListener('input',discover);
   els.defaultModel.addEventListener('change',()=>{els.autoModels.checked=false});
@@ -3900,7 +4269,6 @@ function bindAssistantSettings() {
       els.baseUrl.value = savedProvider.baseUrl;
       qs(".provider-name").textContent = savedProvider.name || "AI 接口";
       els.state.textContent = "配置已保存";
-      qs(".assistant-global-state").textContent = savedProvider.enabled ? "已配置" : "已停用";
       setAssistantCardCollapsed(true);
       qs('.provider-dialog').close();
     } catch (error) { els.state.textContent = String(error); }
@@ -3915,9 +4283,8 @@ function bindAssistantSettings() {
       renderAssistantModels([]); updatePreview();
       els.state.textContent = "请填写并保存 API 配置";
       qs(".provider-name").textContent = "未配置接口";
-      qs(".assistant-global-state").textContent = "未配置";
       setAssistantCardCollapsed(false);
-      displayProvider(savedProviders()[0]); updatePreview();
+      displayProvider(apiProviders()[0]); updatePreview();
       qs('.provider-dialog').close();
     } catch (error) { els.state.textContent = String(error); }
   });
@@ -3975,6 +4342,13 @@ intercept(qs(".clear-failed-tasks"), async () => {
 });
 installAssetPicker();
 installVideoIntervals();
+videoSourceEditor=bindVideoSourceEditor({root,
+  getSource:()=>assetPicker.mode==='references'?assetPicker.references.find(item=>item.video)||null:null,
+  isAdvanced:()=>videoIntervals.enabled,isCloud,isActive:()=>runtime.page==='workbench'&&!qs('.player-modal.open,.prompt-modal.open'),
+  onChange:()=>{updateCompiledState();updateSpecs();saveDraft();},onError:notifyError,
+  onResult:()=>{if(runtime.previewWork)playTaskInPreview(runtime.previewWork);},
+});
+videoSourceEditor.sync();
 bindDesktopCommands();
 bindWorksPagination();
 bindInterface();
@@ -4065,6 +4439,7 @@ const taskStartup = settingsStartup.then(loadConfig).then(restoreBrowserImageRef
       .catch(error=>{qs('.workbench-subtitle').textContent='后台提交队列暂不可用：'+(error.message||error);});
     refreshCloudBalance().catch(()=>{});
   });
+if(new URLSearchParams(location.search).get('page')==='clone')showPage('workbench');
 if (window.MinimaxSegmentDemo) taskStartup.then(async()=>{
   const fixtures=[['source.mp4','露营动作.mp4','video/mp4'],['person.jpg','人物参考.jpg','image/jpeg'],['outfit.jpg','服装参考.jpg','image/jpeg']];
   const files=await Promise.all(fixtures.map(async([path,name,type])=>new File([await(await fetch(`/_segment-demo/${path}`)).blob()],name,{type,lastModified:1})));
@@ -4081,10 +4456,10 @@ if (window.MinimaxSegmentDemo) taskStartup.then(async()=>{
 const overviewPoller = createPoller(refreshOverview, () => runtime.page === "overview" ? 5000 : 15000);
 const tasksPoller = createPoller(async()=>{
   if(!taskStateReady)return;
-  if(isNode())await remoteArchive.watch(API).catch(notifyError);
+  if(isNode())await Promise.all(computePool.nodes.filter(n=>n.enabled).map(n=>remoteArchive.watch(n.address))).catch(notifyError);
   remoteArchive.sync().catch(()=>{});
   await loadTasks();
-}, () => runtime.activeJobIds.size ? 3000 : 15000, () => true);
+}, () => runtime.activeJobIds.size || runtime.autoUpscalesPending ? 3000 : 15000, () => true);
 const previewPoller=createPoller(refreshNodeTaskPreview,()=>3000,()=>!document.hidden&&runtime.page==='workbench'&&isNode());
 setInterval(() => { if (isCloud() && !document.hidden) refreshCloudBalance().catch(() => {}); }, 60000);
 const worksPoller = createPoller(() => Date.now() - runtime.worksLoadedAt >= 5000 ? loadWorks({ background: true }) : Promise.resolve(), () => 5000, () => !document.hidden && runtime.page === "works");
@@ -4092,7 +4467,7 @@ let statsLoadedAt = 0;
 const statsPoller = createPoller(async () => { if (Date.now() - statsLoadedAt < 60000) return; await loadTodayCompleted(); statsLoadedAt = Date.now(); }, () => 60000, () => !document.hidden && runtime.page === "overview" && Boolean(runtime.serviceStatus?.running));
 const pollers = [overviewPoller, tasksPoller, previewPoller, worksPoller, statsPoller];
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) { pollers.filter(poller=>poller!==tasksPoller).forEach((poller) => poller.pause()); tasksPoller.wake(); qs(".preview-media").pause(); closePlayer(); }
+  if (document.hidden) { pollers.filter(poller=>poller!==tasksPoller).forEach((poller) => poller.pause()); tasksPoller.wake(); qs(".preview-media").pause(); qs('.video-source-media')?.pause(); closePlayer(); }
   else pollers.forEach((poller) => poller.wake());
 });
 qsa(".dock button[data-target], .goto-workbench, .goto-works, .goto-settings").forEach((button) => button.addEventListener("click", () => { worksPoller.wake(); statsPoller.wake(); }));
@@ -4118,7 +4493,7 @@ setInterval(() => {
   tip.hidden = false;
   tip.textContent = currentH3Tip(qs(".preview-title").textContent);
 }, 5200);
-setInterval(() => { if (!document.hidden) {if(runtime.page === 'overview')renderCurrentTaskTimer();if(runtime.page === 'workbench')updateTaskTimes();} }, 1000);
+setInterval(() => { if (!document.hidden) {if(runtime.page === 'overview'){renderCurrentTaskTimer();renderServiceUptime();}if(runtime.page === 'workbench')updateTaskTimes();} }, 1000);
 setInterval(() => {
   if (!document.hidden && runtime.page === 'workbench' && !qs('.preview-copy').hidden) {
     globalThis.GenerationEta.render(qs('.generation-eta'), runtime.previewEtaJob);
@@ -4134,7 +4509,9 @@ function showWorkDeleteError(error, dialog = false) {
 }
 
 async function deleteWorkFromGallery(work) {
-  await deleteLibraryWork(work);
+  if (isWhiteboxWork(work)) {
+    await requestWorkDelete(work.sourceBase || await aiSetBase(), `/api/ai-set/whitebox/${encodeURIComponent(work.id)}`);
+  } else await deleteLibraryWork(work);
   if (runtime.selectedWork?.id === work.id) clearSelectedWork();
   if (runtime.page === 'works') await loadWorks({force:true});
 }
@@ -4211,6 +4588,13 @@ function deleteLibraryWork(work, {includeUpscale = false} = {}) {
 }
 
 async function downloadWork(work) {
+  if (isWhiteboxWork(work)) {
+    const link = document.createElement('a');
+    link.href = mediaUrl(work) + '?download=true';
+    link.download = work.filename;
+    document.body.append(link);link.click();link.remove();
+    return;
+  }
   if(window.MinimaxCloudPortal&&work.cloud)return invoke('cloud_h3_browser_download',{taskId:work.id});
   if(work.remoteNode && work.localPath){
     await invoke('download_work',{sourceFilename:work.filename,suggestedFilename:work.filename});
@@ -4234,9 +4618,17 @@ async function downloadWork(work) {
     renderDownloadSettings(await invoke("pick_download_directory"));
     if (!runtime.settings.download_directory) return;
   }
-  const sourceFilename = isImageWork(work) ? work.filename : decodeURIComponent(String(work.output || "").split('/').pop());
+  const sourceFilename = work.isUpscaleVariant && work.localPath ? work.localPath.split(/[\\/]/).pop()
+    : isImageWork(work) || work.isUpscaleVariant ? work.filename : decodeURIComponent(String(work.output || "").split('/').pop());
   if (!sourceFilename) throw new Error("作品文件名无效");
-  isNode()
-    ? await invoke('download_node_work', {baseUrl:API,output:isImageWork(work) ? work.output : `/outputs/${sourceFilename}`,suggestedFilename:work.filename || sourceFilename})
-    : await invoke("download_work", {sourceFilename,suggestedFilename:work.filename || sourceFilename});
+  const fromNode = (isNode() || work.remoteNode) && !(work.isUpscaleVariant && work.localPath);
+  const suggestedFilename = work.filename || sourceFilename;
+  if (fromNode) {
+    const baseUrl = work.sourceBase || API;
+    const output = work.isUpscaleVariant ? new URL(work.output, baseUrl+'/').pathname
+      : isImageWork(work) ? work.output : `/outputs/${encodeURIComponent(sourceFilename)}`;
+    await invoke('download_node_work', {baseUrl,output,suggestedFilename});
+  } else {
+    await invoke('download_work', {sourceFilename,suggestedFilename});
+  }
 }

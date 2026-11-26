@@ -7,6 +7,50 @@ from tests.test_image_studio_viewer_browser import expect, OUT
 pytest_plugins=('tests.test_image_studio_viewer_browser',)
 
 
+@pytest.mark.parametrize('width',[1280,540])
+def test_only_first_family_shows_recommendation_until_versions_open(studio,width):
+    page,_,_,errors,dialogs=install(studio)
+    page.set_viewport_size({'width':width,'height':1000})
+    rows=[]
+    for index,name in enumerate(['Heretic','Qwen','GLM']):
+        for version in ['Q4_K_M','Q6_K']:
+            rows.append({'id':name if version=='Q4_K_M' else name+'-q6',
+                         'name':f'{name} · {version} · 推荐' if version=='Q4_K_M' else f'{name} · {version}',
+                         'version_group':name,'version':version,'recommended':index<2 and version=='Q4_K_M',
+                         'vram_fit':{'status':'recommended' if version=='Q4_K_M' else 'fits','estimated_bytes':100},
+                         'engine':'llama','size':100,'downloadable':True,'state':'not_downloaded','ready':False,
+                         'dependencies':['projector']})
+    rows.append({'id':'projector','name':'视觉组件','size':10,'engine':'projector','ready':True})
+    catalog={'models':rows,'families':{name:name for name in ['Heretic','Qwen','GLM']},
+             'runtime':{'ready':True,'source':'本地'},'config':{},'inference':{}}
+    page.route('**/api/workbench/command/local_assistant',lambda route:route.fulfill(json=catalog))
+    page.locator('.dock [data-target="settings"]').click()
+    page.locator('[data-setting="assistant-models"]').click()
+    cards=page.locator('.lad-card')
+    expect(cards).to_have_count(3)
+    expect(cards.locator('.lad-badge').filter(has_text=re.compile('^推荐$'))).to_have_count(1)
+    expect(cards.first.locator('.lad-vram-badge[data-fit="recommended"]:visible')).to_have_count(1)
+    for name in ['Qwen','GLM']:
+        card=page.locator(f'.lad-card[data-model-family="{name}"]')
+        expect(card.locator('.lad-badge')).not_to_have_text('推荐')
+        expect(card.locator('.lad-parts')).not_to_contain_text('推荐')
+        trigger=card.locator('.lad-variant > button')
+        expect(trigger).not_to_contain_text('推荐')
+        trigger.click()
+        menu=page.get_by_role('listbox',name=f'{name} 可选版本')
+        expect(menu.get_by_role('option',name=re.compile('Q4_K_M.*推荐'))).to_be_visible()
+        menu.get_by_role('option',name=re.compile('Q6_K')).click()
+        expect(card.locator('.lad-variant > button')).not_to_contain_text('推荐')
+    OUT.mkdir(exist_ok=True,parents=True)
+    page.screenshot(path=str(OUT/f'assistant-recommendation-cards-{width}.png'),animations='disabled')
+    # 搜索不能把其他家族提升为全局推荐。
+    page.locator('[data-lad-search]').fill('Qwen')
+    expect(cards).to_have_count(1)
+    expect(cards.locator('.lad-badge')).not_to_have_text('推荐')
+    expect(cards.locator('.lad-variant > button')).not_to_contain_text('推荐')
+    assert not errors and not dialogs
+
+
 def test_version_selector_only_downloads_chosen_asset(studio):
     approve = False
     page, _, _, errors, dialogs = install(studio, accept_dialog=lambda message: approve)

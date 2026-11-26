@@ -207,10 +207,10 @@ const versionFinal=new Set(['completed','failed','canceled']);
 const elapsed=value=>Number.isFinite(value)?(value>=60?`${Math.floor(value/60)}分${Math.round(value%60)}秒`:`${Math.round(value)}秒`):'—';
 export class BatchTasksPanel extends LegacyBatchTasksPanel {
   constructor(editor,container){
-    super(editor,container);this.modern=true;this.nameLabel=this.$('[data-bt-name]').parentElement;this.nameHome=this.nameLabel.parentElement;this.nameLabel.classList.add('btv-name-label');this.manualMode=false;this.dirty=false;this.editRevision=0;this.pending=0;this.tail=Promise.resolve();
-    this.$('[data-bt-new]').insertAdjacentHTML('beforebegin','<button type="button" data-bt-manual aria-pressed="false">手动编辑</button>');
+    super(editor,container);this.modern=true;this.nameLabel=this.$('[data-bt-name]').parentElement;this.nameHome=this.nameLabel.parentElement;this.nameLabel.classList.add('btv-name-label');this.dirty=false;this.editRevision=0;this.pending=0;this.tail=Promise.resolve();
+    this.$('[data-bt-new]').insertAdjacentHTML('beforebegin','<button type="button" data-bt-add-task>添加任务</button>');
     this.$('[data-bt-generate]').textContent='批量生成';this.$('[data-bt-generate]').insertAdjacentHTML('afterend','<span class="bt-muted" data-bt-batch-state></span><button type="button" class="bt-primary" data-bt-download disabled>下载本批次</button>');
-    this.$('.bt-queue-title strong').textContent='任务与参考图';this.$('[data-bt-match]').insertAdjacentHTML('beforebegin','<button type="button" data-bt-add-task hidden>新增任务</button>');
+    this.$('.bt-queue-title strong').textContent='任务与参考图';
     this.$('.bt-table-scroll').insertAdjacentHTML('afterend','<div class="bt-manual-list" hidden></div>');
     this.$('thead tr').innerHTML='<th>任务</th><th>参考图</th><th>原始需求</th><th>生成 / 版本</th>';
     this.$('[data-bt-name]').addEventListener('input',()=>this.changed());
@@ -224,7 +224,7 @@ export class BatchTasksPanel extends LegacyBatchTasksPanel {
     this.host.addEventListener('keydown',event=>this.mentionKey(event));
     this.$('[data-bt-history]').onchange=event=>this.openBatch(event.target.value);
     this.media=document.createElement('dialog');this.media.className='bt-media-viewer';document.querySelector('#minimax-plan').append(this.media);this.media.addEventListener('cancel',event=>{event.preventDefault();this.closeMedia();});
-    const view=localStorage.getItem(this.localKey()+':view');this.viewChosen=view!==null;if(this.viewChosen)this.manualMode=view==='manual';this.render();this.controls();
+    this.render();this.controls();
   }
   async show(){
     if(!this.modern)return super.show();this.editor.setEnabled(false);this.active=true;this.host.hidden=false;this.container.classList.add('batch-task-active');this.editor.render();
@@ -233,7 +233,7 @@ export class BatchTasksPanel extends LegacyBatchTasksPanel {
   }
   hide(){super.hide();if(this.media?.open)this.closeMedia();}
   localKey(){return 'draft:'+String(this.editor.options.getBatchEndpoint?.()?.apiBase||location.origin);}
-  capture(){return {settings:this.settings(),rows:this.rows.map(r=>({key:r.key,label:r.label,prompt:r.prompt,optimized:r.optimized||'',reason:r.reason||'',references:r.references.map(ref=>({assetId:ref.assetId,slot:ref.slot,documentAlias:ref.documentAlias,purpose:ref.purpose}))})),images:this.images.map(i=>({id:i.id,name:i.name,file:i.file,path:i.path,url:i.file?undefined:i.url,sha256:i.sha256})),text:this.text,document:this.documentFile,manual:this.manualMode,editRevision:this.editRevision,batchId:this.execution.receipt?.id||this.draftBatchId||null,needsSave:this.dirty};}
+  capture(){return {settings:this.settings(),rows:this.rows.map(r=>({key:r.key,label:r.label,prompt:r.prompt,optimized:r.optimized||'',reason:r.reason||'',references:r.references.map(ref=>({assetId:ref.assetId,slot:ref.slot,documentAlias:ref.documentAlias,purpose:ref.purpose}))})),images:this.images.map(i=>({id:i.id,name:i.name,file:i.file,path:i.path,url:i.file?undefined:i.url,sha256:i.sha256})),text:this.text,document:this.documentFile,manual:!this.text.trim(),editRevision:this.editRevision,batchId:this.execution.receipt?.id||this.draftBatchId||null,needsSave:this.dirty};}
   async persistLocal(data){await Promise.all([storeBatchDraft(this.localKey(),data),storeBatchDraft(this.localKey()+':'+(data.batchId||'new'),data)]);}
   async restoreStoredDraft(){
     try{const id=this.execution.receipt?.id;let saved=await loadBatchDraft(this.localKey()+':'+(id||'new'));if(!saved){const last=await loadBatchDraft(this.localKey());if(last&&(!id||last.batchId===id))saved=last;}if(saved&&(!this.serverBatch||(saved.needsSave&&saved.batchId===this.serverBatch.id)))this.restoreDraft(saved);}catch(e){this.message('本机草稿读取失败：'+e.message,true);}
@@ -242,15 +242,15 @@ export class BatchTasksPanel extends LegacyBatchTasksPanel {
     if(!id){this.newBatch();return;}if(this.pending)return;clearTimeout(this.saveTimer);await this.persistLocal(this.capture()).catch(()=>{});this.loadingBatch=true;this.dirty=false;this.controls();
     try{await this.execution.open(id);this.loadingBatch=false;await this.restoreStoredDraft();}catch(e){this.message(e.message,true);}finally{this.loadingBatch=false;this.controls();}
   }
-  mergeRows(drafts,saved=this.serverBatch?.items||[],keepAll=false){
+  mergeRows(drafts,saved=this.serverBatch?.items||[],keepAll=false,preserveLabels=false){
     const byKey=new Map(saved.map(r=>[r.key,r])),byLabel=new Map(saved.map(r=>[r.label,r])),used=new Set();const images=new Map(this.images.map(i=>[i.id,i]));
-    const rows=drafts.map((draft,index)=>{const label=!keepAll&&/^任务\d{2,}$/.test(draft.label)?draft.label:`任务${String(index+1).padStart(2,'0')}`;const old=byKey.get(draft.key)||byLabel.get(label);const key=old?.key||(/^[0-9a-f-]{36}$/i.test(draft.key)?draft.key:taskId());used.add(key);if(this.selected===draft.key)this.selected=key;const authoritative=this.serverBatch?.items.find(r=>r.key===key);const row={...old,...draft,key,label:old?.label||label,versions:authoritative?.versions||old?.versions||draft.versions||[]};row.references=row.references.map((ref,n)=>this.binding(row,ref,images.get(ref.assetId)||ref.image,n));return row;});
+    const rows=drafts.map((draft,index)=>{const label=(preserveLabels||!keepAll)&&/^任务\d{2,}$/.test(draft.label)?draft.label:`任务${String(index+1).padStart(2,'0')}`;const old=byKey.get(draft.key)||byLabel.get(label);const key=old?.key||(/^[0-9a-f-]{36}$/i.test(draft.key)?draft.key:taskId());used.add(key);if(this.selected===draft.key)this.selected=key;const authoritative=this.serverBatch?.items.find(r=>r.key===key);const row={...old,...draft,key,label:old?.label||label,versions:authoritative?.versions||old?.versions||draft.versions||[]};row.references=row.references.map((ref,n)=>this.binding(row,ref,images.get(ref.assetId)||ref.image,n));return row;});
     for(const old of saved)if(!used.has(old.key)&&(keepAll||old.versions?.length))rows.push({...old,references:old.references.map((ref,n)=>this.binding(old,ref,images.get(ref.assetId)||ref.image,n))});
     return rows;
   }
   restoreDraft(data){
     const images=new Map(this.images.map(i=>[i.id,i]));for(const i of data.images)images.set(i.id,{...images.get(i.id),...i,url:i.file?URL.createObjectURL(i.file):i.url||images.get(i.id)?.url});this.images=[...images.values()];this.draftBatchId=data.batchId;
-    this.rows=this.mergeRows(data.rows);this.text=data.text||'';this.documentFile=data.document;this.textName=data.document?.name||'已编辑文档';if(!this.viewChosen)this.manualMode=data.manual;this.$('[data-bt-name]').value=data.settings.name;this.applySettings(data.settings);this.planReady=!!this.rows.length;this.dirty=!!data.needsSave&&!this.sameDraft(this.serverBatch);this.render();this.controls();
+    this.rows=this.mergeRows(data.rows);this.text=data.text||'';this.matchedText=this.text;this.documentFile=data.document;this.textName=data.document?.name||'已编辑文档';this.$('[data-bt-name]').value=data.settings.name;this.applySettings(data.settings);this.planReady=!!this.rows.length;this.dirty=!!data.needsSave&&!this.sameDraft(this.serverBatch);this.render();this.controls();
   }
   sameDraft(batch){
     if(!batch||this.documentFile||this.rows.length!==batch.items.length||this.text!==batch.document_text||this.$('[data-bt-name]').value!==batch.name)return false;
@@ -269,11 +269,13 @@ export class BatchTasksPanel extends LegacyBatchTasksPanel {
     this.rows.forEach((row,index)=>{if(!/^[0-9a-f-]{36}$/i.test(row.key))row.key=taskId();row.label=`任务${String(index+1).padStart(2,'0')}`;row.versions||=[];row.references=row.references.map((ref,n)=>this.binding(row,ref,ref.image||this.images.find(i=>i.id===ref.assetId),n));});
   }
   videoName(row,refs=row.references){const slots=refs.map((ref,i)=>ref.slot||i+1);if(!slots.length)return row.label+'.mp4';const first=Math.min(...slots),last=Math.max(...slots);return row.label+`-P${first}`+(first===last?'':`-P${last}`)+'.mp4';}
-  rebuild(){if(!this.modern)return super.rebuild();this.rows=[];this.planReady=false;this.selected=null;this.epoch++;this.render();this.controls();this.changed();}
+  rebuild(){if(!this.modern)return super.rebuild();this.planReady=!!this.rows.length;this.epoch++;this.render();this.controls();this.changed();}
   invalidateOptimizations(){if(!this.modern)return super.invalidateOptimizations();this.rows.forEach(r=>r.optimized='');this.changed();if(this.detailTab==='optimized')this.$('[data-bt-detail]').textContent='参数已修改，待重新优化。';}
   addTask(){
+    if(this.running||this.reading||this.loadingBatch)return;
+    if(!this.$('[data-bt-name]').value.trim())this.$('[data-bt-name]').value='批次-'+new Date().toLocaleString('sv-SE').replace(/[: ]/g,'-');
     const n=Math.max(0,...this.rows.map(r=>Number(r.label.replace(/\D/g,''))||0))+1;
-    const row={key:taskId(),label:`任务${String(n).padStart(2,'0')}`,prompt:'',optimized:'',reason:'手动编辑',references:[],versions:[]};this.rows.push(row);this.selected=row.key;this.planReady=true;this.changed();this.render();this.$(`[data-btv-editor="${row.key}"]`)?.focus();
+    const row={key:taskId(),label:`任务${String(n).padStart(2,'0')}`,prompt:'',optimized:'',reason:'自主添加',references:[],versions:[]};this.rows.push(row);this.selected=row.key;this.planReady=true;this.changed();this.render();this.$(`[data-btv-editor="${row.key}"]`)?.focus();
   }
   async addRowImages(row,files){
     if(!row)return;const accepted=files.filter(f=>f.type.startsWith('image/'));
@@ -281,11 +283,11 @@ export class BatchTasksPanel extends LegacyBatchTasksPanel {
     try{for(const file of accepted){const bitmap=await createImageBitmap(file);bitmap.close();const image={id:taskId(),name:file.name,file,url:URL.createObjectURL(file)};this.images.push(image);const slot=Math.max(0,...row.references.map(r=>r.slot||0),...row.versions.flatMap(v=>v.snapshot?.references.map(r=>r.slot||0)||[]))+1;row.references.push(this.binding(row,{assetId:image.id,slot},image,row.references.length));}row.optimized='';this.changed();this.render();}catch(e){this.message('无法读取参考图：'+e.message,true);}
   }
   async importText(file){
-    if(!this.modern)return super.importText(file);if(this.rows.some(r=>r.versions?.length)){this.message('请新建批次导入新文档，或切换手动编辑修订当前任务。',true);return;}
+    if(!this.modern)return super.importText(file);if(this.rows.some(r=>r.versions?.length)){this.message('请新建批次导入新文档，或直接在任务卡片中修订当前任务。',true);return;}
     const saved=this.serverView;this.serverView=false;try{await super.importText(file);}finally{this.serverView=saved;}
   }
   importImages(files){
-    if(!this.modern)return super.importImages(files);if(this.rows.some(r=>r.versions?.length)){this.message('请在任务卡片中添加图片，或新建批次。',true);return;}
+    if(!this.modern)return super.importImages(files);
     const saved=this.serverView;this.serverView=false;try{super.importImages(files);}finally{this.serverView=saved;}
   }
   renderAssets(){
@@ -302,18 +304,18 @@ export class BatchTasksPanel extends LegacyBatchTasksPanel {
   }
   render(){
     if(!this.modern)return super.render();
-    if(this.manualMode){const title=this.$('.bt-queue-title');if(this.nameLabel.parentElement!==title)title.append(this.nameLabel);}else if(this.nameHome.firstElementChild!==this.nameLabel)this.nameHome.prepend(this.nameLabel);this.host.classList.toggle('bt-manual',this.manualMode);this.$('[data-bt-manual]').setAttribute('aria-pressed',String(this.manualMode));this.$('.bt-manual-list').hidden=!this.manualMode;this.$('[data-bt-add-task]').hidden=!this.manualMode;this.$('[data-bt-match]').hidden=this.manualMode;
+    this.host.classList.add('bt-cards');this.$('.bt-manual-list').hidden=false;this.$('[data-bt-match]').hidden=false;
     this.renderAssets();
-    this.$('[data-bt-rows]').innerHTML=this.rows.map(row=>`<tr data-bt-row="${row.key}" class="${row.key===this.selected?'bt-selected':''}"><td><button data-bt-select="${row.key}">${escape(row.label)}</button></td><td><button data-btv-row-image="${row.key}">${row.references.slice(0,3).map(r=>`<img src="${escape(r.image?.url||'')}" alt="${escape(r.name)}">`).join('')}${row.references.length} 张</button></td><td><button data-bt-select="${row.key}">${escape(row.prompt)}</button></td><td class="btva-cell"><div class="btva-content"><div class="btva-head"><div data-btv-state="${row.key}">${this.stateHtml(row)}</div><button data-btv-generate="${row.key}">生成</button></div><div class="btv-versions" data-btv-versions="${row.key}"></div></div></td></tr>`).join('');
+    this.$('[data-bt-rows]').replaceChildren();
     const list=this.$('.bt-manual-list'),scroll=list.scrollTop;
-    list.innerHTML=this.rows.map(row=>`<article class="btv-card" data-btv-card="${row.key}"><header><strong>${escape(row.label)}</strong><span>视频：${escape(this.videoName(row))}</span></header><div class="btv-editor"><textarea data-btv-editor="${row.key}" aria-label="${escape(row.label)}提示词" placeholder="填写提示词，输入 @ 引用图片">${escape(row.prompt)}</textarea><div class="btv-refs">${row.references.map((ref,n)=>`<div class="btv-ref"><button data-btv-ref="${row.key}:${n}" aria-label="查看 ${escape(ref.name)}"><img src="${escape(ref.image?.url||'')}" alt="${escape(ref.name)}"></button><span>${escape(ref.name)}</span><button data-btv-remove="${row.key}:${n}" aria-label="移除 ${escape(ref.name)}">×</button></div>`).join('')||'<span class="bt-muted">将图片拖入本卡片</span>'}</div><div class="btv-hint"><span>拖入图片自动命名 · 输入 @ 引用图片</span><span>${row.references.length} / 9 张参考图 <button data-btv-add-image="${row.key}">添加图片</button></span></div><input type="file" accept="image/*" multiple data-btv-file="${row.key}" hidden><div class="btv-mentions" data-btv-mentions="${row.key}" role="listbox" hidden></div></div><aside class="btv-generation"><div data-btv-manual-state="${row.key}">${this.stateHtml(row)}</div><div class="btv-versions" data-btv-versions="${row.key}"></div><button class="bt-primary btv-generate" data-btv-generate="${row.key}">生成</button></aside></article>`).join('');list.scrollTop=scroll;
+    list.innerHTML=this.rows.map(row=>`<article class="btv-card" data-btv-card="${row.key}"><header><strong>${escape(row.label)}</strong><span>视频：${escape(this.videoName(row))}</span></header><div class="btv-editor"><textarea data-btv-editor="${row.key}" aria-label="${escape(row.label)}提示词" placeholder="填写提示词，输入 @ 引用图片">${escape(row.prompt)}</textarea><div class="btv-refs">${row.references.map((ref,n)=>`<div class="btv-ref"><button data-btv-ref="${row.key}:${n}" aria-label="查看 ${escape(ref.name)}"><img src="${escape(ref.image?.url||'')}" alt="${escape(ref.name)}"></button><span>${escape(ref.name)}</span><button data-btv-remove="${row.key}:${n}" aria-label="移除 ${escape(ref.name)}">×</button></div>`).join('')||'<span class="bt-muted">将图片拖入本卡片</span>'}</div><div class="btv-hint"><span>输入 @ 调用左侧素材 · 也可拖入图片</span><span>${row.references.length} / 9 张参考图 <button data-btv-add-image="${row.key}">添加图片</button></span></div><input type="file" accept="image/*" multiple data-btv-file="${row.key}" hidden><div class="btv-mentions" data-btv-mentions="${row.key}" role="listbox" hidden></div></div><aside class="btv-generation"><div data-btv-manual-state="${row.key}">${this.stateHtml(row)}</div><div class="btv-versions" data-btv-versions="${row.key}"></div><button class="bt-primary btv-generate" data-btv-generate="${row.key}">生成</button></aside></article>`).join('');if(!this.rows.length)list.innerHTML='<div class="bt-empty">点击添加任务，或导入文档和图片后进行 AI 匹配</div>';list.scrollTop=scroll;
     this.$('[data-bt-empty]').hidden=!!this.rows.length;const selected=this.rows.find(r=>r.key===this.selected)||this.rows[0];
-    this.$('[data-bt-selected]').textContent=selected?.label||'未选择任务';this.$('[data-bt-bindings]').textContent='';this.$('[data-bt-detail]').textContent=selected?(this.detailTab==='optimized'?selected.optimized||'尚未优化':selected.prompt):'导入文档并匹配，或切换手动编辑添加任务。';this.syncTabs();this.updateVersions();this.controls();
+    this.$('[data-bt-selected]').textContent=selected?.label||'未选择任务';this.$('[data-bt-bindings]').textContent='';this.$('[data-bt-detail]').textContent=selected?(this.detailTab==='optimized'?selected.optimized||'尚未优化':selected.prompt):'导入文档并匹配，或点击添加任务。';this.syncTabs();this.updateVersions();this.controls();
   }
   updateVersions(){
     for(const row of this.rows){
       for(const selector of [`[data-btv-state="${row.key}"]`,`[data-btv-manual-state="${row.key}"]`]){const node=this.$(selector);if(node)node.innerHTML=this.stateHtml(row);}
-      const scope=this.$(this.manualMode?'.bt-manual-list':'.bt-table-scroll'),container=scope.querySelector(`[data-btv-versions="${row.key}"]`);if(!container)continue;
+      const scope=this.$('.bt-manual-list'),container=scope.querySelector(`[data-btv-versions="${row.key}"]`);if(!container)continue;
       for(const version of row.versions||[]){
         let card=container.querySelector(`[data-btv-version="${version.key}"]`);if(!card){card=document.createElement('div');card.className='btv-version';card.dataset.btvVersion=version.key;container.prepend(card);}
         const signature=[version.status,version.artifacts?.video,version.error,version.elapsed_seconds].join('|');
@@ -328,16 +330,16 @@ export class BatchTasksPanel extends LegacyBatchTasksPanel {
     this.$('[data-bt-batch-state]').textContent=busy?'队列执行中':this.serverBatch?.status==='paused'?'队列已暂停':this.dirty?'草稿已修改':this.rows.some(r=>r.status==='pending')&&this.serverBatch?.completed_versions?'有修改待生成':this.serverBatch?.completed_versions?'生成完毕':'';
     this.$('[data-bt-run]').disabled=matching||!this.rows.length&&!this.text.trim()||!validName;this.$('[data-bt-match]').disabled=matching||!this.images.length||!this.text.trim();
     this.$('[data-bt-pause]').disabled=!this.running&&(!this.serverBatch||!['running','paused'].includes(this.serverBatch.status));this.$('[data-bt-pause]').textContent=(this.running?this.paused:this.serverBatch?.status==='paused')?'继续队列':'暂停队列';this.$('[data-bt-stop]').disabled=!this.running&&(!this.serverBatch||!['running','paused'].includes(this.serverBatch.status));
-    this.$('[data-bt-download]').disabled=!this.execution.receipt||!this.rows.some(r=>r.versions?.some(v=>v.status==='completed'));this.$('[data-bt-new]').disabled=matching||this.pending>0;this.$('[data-bt-history]').disabled=matching||this.pending>0;
+    this.$('[data-bt-download]').disabled=!this.execution.receipt||!this.rows.some(r=>r.versions?.some(v=>v.status==='completed'));this.$('[data-bt-add-task]').disabled=matching;this.$('[data-bt-new]').disabled=matching||this.pending>0;this.$('[data-bt-history]').disabled=matching||this.pending>0;
     this.$('[data-bt-progress]').textContent=this.rows.filter(r=>r.versions?.some(v=>v.status==='completed')).length+' / '+this.rows.length+' 已生成';
     for(const button of this.host.querySelectorAll('[data-btv-generate]')){const row=this.rows.find(r=>r.key===button.dataset.btvGenerate);button.disabled=matching||!row?.prompt.trim()||!row.references.length||!validName;}
   }
-  lock(value){if(!this.modern)return super.lock(value);this.host.querySelectorAll('input,select,textarea,[data-bt-manual],[data-btv-add-image],[data-bt-add-task]').forEach(node=>node.disabled=value);this.controls();}
+  lock(value){if(!this.modern)return super.lock(value);this.host.querySelectorAll('input,select,textarea,[data-btv-add-image],[data-bt-add-task]').forEach(node=>node.disabled=value);this.controls();}
   applyServer(batch,base){
     if(!this.modern)return super.applyServer(batch,base);const previous=this.serverBatch,switched=previous&&previous.id!==batch.id;if(previous?.id===batch.id&&batch.updated_at<previous.updated_at)return;if(this.loadingBatch||switched)this.images=[];this.serverView=true;this.serverBatch=batch;this.draftBatchId=batch.id;this.execution.folder=batch.folder;
     const byId=new Map(this.images.map(i=>[i.id,i]));for(const a of batch.assets)if(!byId.has(a.id))byId.set(a.id,{...a,url:`${base}/api/batch-tasks/${batch.id}/file?path=${encodeURIComponent(a.path)}`});this.images=[...byId.values()];
     const replace=this.loadingBatch||switched||(!this.rows.length&&!this.dirty&&!this.pending);
-    if(replace){this.rows=batch.items.map(item=>({...item,references:item.references.map((ref,index)=>this.binding(item,ref,byId.get(ref.assetId),index))}));if(!this.viewChosen)this.manualMode=batch.mode==='manual';this.text=batch.document_text;this.textName=batch.document_path?.split('/').pop()||'需求原文';this.documentFile=null;this.$('[data-bt-name]').value=batch.name;this.applySettings(batch.settings);this.planReady=true;this.render();}
+    if(replace){this.rows=batch.items.map(item=>({...item,references:item.references.map((ref,index)=>this.binding(item,ref,byId.get(ref.assetId),index))}));this.text=batch.document_text;this.matchedText=this.text;this.textName=batch.document_path?.split('/').pop()||'需求原文';this.documentFile=null;this.$('[data-bt-name]').value=batch.name;this.applySettings(batch.settings);this.planReady=true;this.render();}
     else{
       const before=this.rows.map(r=>r.key).join(','),merged=this.mergeRows(this.rows,batch.items),changed=before!==merged.map(r=>r.key).join(',');
       if(changed){const focused=document.activeElement,index=this.rows.findIndex(r=>r.key===focused?.dataset?.btvEditor),selection=index>=0?[focused.selectionStart,focused.selectionEnd]:null;this.rows=merged;this.render();if(selection){const input=this.$(`[data-btv-editor="${this.rows[index].key}"]`);input?.focus();input?.setSelectionRange(...selection);}}
@@ -347,7 +349,27 @@ export class BatchTasksPanel extends LegacyBatchTasksPanel {
     if(batch.error)this.message(batch.error,true);else if(['completed','partial_failed'].includes(batch.status))this.message(batch.status==='completed'?'本批次队列已完成并归档。':'队列有失败版本，请核对后重试。',batch.status==='partial_failed');
   }
   async prepare(rematch=false){
-    if((rematch||!this.rows.length)&&!this.manualMode){const previous=this.rows;this.running=true;const token=++this.epoch,check=()=>{if(!this.running||token!==this.epoch)throw new DOMException('已停止','AbortError');};this.lock(true);try{this.message('AI 正在匹配任务与参考图…');const rows=await this.assistant.plan(this.text,this.images,check);check();this.rows=this.mergeRows(rows,previous,true);this.planReady=true;this.$('[data-bt-validation]').textContent=`AI 已匹配 ${rows.length} 条任务`;this.changed();this.render();}finally{if(token===this.epoch){this.running=false;this.lock(false);}}}
+    if(rematch||!this.rows.length||(this.text.trim()&&this.text!==this.matchedText)){
+      const previous=this.rows,token=++this.epoch;
+      const check=()=>{if(!this.running||token!==this.epoch)throw new DOMException('已停止','AbortError');};
+      this.running=true;this.lock(true);
+      try{
+        this.message('AI 正在匹配任务与参考图…');
+        const rows=await this.assistant.plan(this.text,this.images,check);check();
+        const isAdded=row=>['自主添加','手动编辑'].includes(row.reason);
+        const manual=previous.filter(isAdded),saved=previous.filter(row=>!isAdded(row)),used=new Set(manual.map(row=>row.label));
+        let number=1;
+        const planned=rows.map((row,index)=>{
+          while(used.has(`任务${String(number).padStart(2,'0')}`))number++;
+          const label=saved[index]?.label&&!used.has(saved[index].label)?saved[index].label:`任务${String(number++).padStart(2,'0')}`;
+          used.add(label);return {...row,label};
+        });
+        this.rows=[...manual,...this.mergeRows(planned,saved,true,true)];
+        this.matchedText=this.text;this.planReady=true;
+        this.$('[data-bt-validation]').textContent=`AI 已匹配 ${rows.length} 条任务`;
+        this.changed();this.render();
+      }finally{if(token===this.epoch){this.running=false;this.lock(false);}}
+    }
     if(!this.$('[data-bt-name]').value.trim())this.$('[data-bt-name]').value='批次-'+new Date().toLocaleString('sv-SE').replace(/[: ]/g,'-');
   }
   saveOperation(data,keys=null){
@@ -384,7 +406,7 @@ export class BatchTasksPanel extends LegacyBatchTasksPanel {
   }
 
   newBatch(){
-    if(!this.modern)return super.newBatch();if(this.pending)return;storeBatchDraft(this.localKey()+':'+(this.execution.receipt?.id||'previous'),this.capture()).catch(()=>{});this.execution.detach();this.draftBatchId=null;this.serverBatch=null;this.serverView=false;this.dirty=false;this.images=[];this.rows=[];this.text='';this.textName='';this.documentFile=null;this.$('[data-bt-name]').value='批次-'+new Date().toLocaleString('sv-SE').replace(/[: ]/g,'-');this.$('[data-bt-history]').value='';this.message('');if(this.manualMode)this.addTask();else{this.planReady=false;this.render();}this.changed();
+    if(!this.modern)return super.newBatch();if(this.pending)return;storeBatchDraft(this.localKey()+':'+(this.execution.receipt?.id||'previous'),this.capture()).catch(()=>{});this.execution.detach();this.draftBatchId=null;this.serverBatch=null;this.serverView=false;this.dirty=false;this.images=[];this.rows=[];this.text='';this.textName='';this.documentFile=null;this.$('[data-bt-name]').value='批次-'+new Date().toLocaleString('sv-SE').replace(/[: ]/g,'-');this.$('[data-bt-history]').value='';this.message('');this.planReady=false;this.render();this.changed();
   }
   openArchive(){
     if(!this.modern)return super.openArchive();if(!this.serverBatch){this.message('保存或生成后可查看本批次归档。');return;}
@@ -395,10 +417,10 @@ export class BatchTasksPanel extends LegacyBatchTasksPanel {
   }
   showMentions(input,row){
     const before=input.value.slice(0,input.selectionStart),start=before.lastIndexOf('@'),query=before.slice(start+1);this.hideMentions();if(start<0||!/^[-\p{L}\p{N}_.]*$/u.test(query))return;
-    const refs=row.references.filter(r=>r.name.toLowerCase().includes(query.toLowerCase()));const menu=this.$(`[data-btv-mentions="${row.key}"]`);this.mention={row,input,start,end:input.selectionStart,refs,index:0};menu.innerHTML=refs.map((r,i)=>`<button data-btv-mention="${i}" class="${i===0?'btv-highlight':''}" role="option"><img src="${escape(r.image.url)}" alt="">@${escape(r.name)}</button>`).join('')||'<span>先添加参考图</span>';menu.hidden=false;
+    const refs=this.images.map(image=>row.references.find(r=>r.assetId===image.id)||{assetId:image.id,image,name:image.name}).filter(r=>r.name.toLowerCase().includes(query.toLowerCase())||r.image.name.toLowerCase().includes(query.toLowerCase()));const menu=this.$(`[data-btv-mentions="${row.key}"]`);this.mention={row,input,start,end:input.selectionStart,refs,index:0};menu.innerHTML=refs.map((r,i)=>`<button data-btv-mention="${i}" class="${i===0?'btv-highlight':''}" role="option"><img src="${escape(r.image.url)}" alt="">@${escape(r.name)}</button>`).join('')||'<span>请先在左侧上传图片素材</span>';menu.hidden=false;
   }
   hideMentions(){this.host.querySelectorAll('.btv-mentions').forEach(n=>n.hidden=true);this.mention=null;}
-  chooseMention(index){const m=this.mention;if(!m?.refs[index])return;m.input.setRangeText('@'+m.refs[index].name+' ',m.start,m.end,'end');m.row.prompt=m.input.value;m.row.optimized='';this.hideMentions();m.input.focus();this.changed();}
+  chooseMention(index){const m=this.mention;if(!m?.refs[index])return;let ref=m.row.references.find(r=>r.assetId===m.refs[index].assetId);if(!ref){if(m.row.references.length>=9){this.message('每条任务最多9张参考图。',true);return;}const slot=Math.max(0,...m.row.references.map(r=>r.slot||0),...m.row.versions.flatMap(v=>v.snapshot?.references.map(r=>r.slot||0)||[]))+1;ref=this.binding(m.row,{assetId:m.refs[index].assetId,slot},m.refs[index].image,m.row.references.length);m.row.references.push(ref);}m.input.setRangeText('@'+ref.name+' ',m.start,m.end,'end');m.row.prompt=m.input.value;m.row.optimized='';this.hideMentions();const caret=m.input.selectionStart;this.changed();this.render();const input=this.$(`[data-btv-editor="${m.row.key}"]`);input.focus();input.setSelectionRange(caret,caret);}
   mentionKey(event){const m=this.mention;if(!m||event.target!==m.input)return;if(event.key==='Escape'){event.preventDefault();this.hideMentions();return;}if(!m.refs.length)return;if(['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();m.index=(m.index+(event.key==='ArrowDown'?1:-1)+m.refs.length)%m.refs.length;this.$(`[data-btv-mentions="${m.row.key}"]`).querySelectorAll('button').forEach((n,i)=>n.classList.toggle('btv-highlight',i===m.index));}if(event.key==='Enter'){event.preventDefault();this.chooseMention(m.index);}}
   openImage(id,row=this.rows.find(r=>r.references.some(ref=>ref.assetId===id))){const index=this.images.findIndex(i=>i.id===id);if(index>=0){this.galleryIndex=index;this.mediaRow=row;this.openMedia('image',this.images[index].url,row);}}
   findVersion(identity){const [key,versionKey]=identity.split(':');const row=this.rows.find(r=>r.key===key),version=row?.versions.find(v=>v.key===versionKey);return {row,version};}
@@ -422,7 +444,6 @@ export class BatchTasksPanel extends LegacyBatchTasksPanel {
     if(!this.modern)return super.click(event);const button=event.target.closest('button');
     if(button?.hasAttribute('data-bt-pause')&&this.running){this.paused=!this.paused;if(!this.paused){this.resume?.();this.resume=null;}this.controls();return;}
     if(button?.hasAttribute('data-bt-stop')&&this.running){this.running=false;this.paused=false;this.epoch++;this.resume?.();this.resume=null;this.message('已停止，已完成结果保留。');this.lock(false);return;}
-    if(button?.hasAttribute('data-bt-manual')){this.manualMode=!this.manualMode;this.viewChosen=true;localStorage.setItem(this.localKey()+':view',this.manualMode?'manual':'document');if(this.manualMode&&!this.rows.length){if(!this.$('[data-bt-name]').value.trim())this.$('[data-bt-name]').value='批次-'+new Date().toLocaleString('sv-SE').replace(/[: ]/g,'-');this.addTask();}this.render();this.persistLocal(this.capture()).catch(()=>{});return;}
     if(button?.hasAttribute('data-bt-add-task')){this.addTask();return;}
     if(button?.hasAttribute('data-bt-download')){this.execution.download().catch(e=>this.message(e.message,true));return;}
     if(button?.dataset.btvGenerate){this.generate(button.dataset.btvGenerate);return;}

@@ -10,8 +10,9 @@ const VRAM_BADGES = {
   tight: ['!', '显存紧张'],
   insufficient: ['!', '显存不足'],
 };
+const modelName = name => String(name).replace(/\s*·\s*推荐(?=\s*·|$)/g, '');
 
-function versionPicker(title, current, base, versions, onSelect) {
+function versionPicker(title, current, base, versions, onSelect, showRecommendation) {
   const wrapper = document.createElement('div');
   wrapper.className = 'lad-variant';
   const label = document.createElement('span');
@@ -29,7 +30,7 @@ function versionPicker(title, current, base, versions, onSelect) {
   menu.setAttribute('aria-label', `${title} 可选版本`);
   trigger.setAttribute('aria-controls', menu.id);
 
-  function versionContent(variant, item) {
+  function versionContent(variant, item, showRecommendation) {
     const version = document.createElement('span');
     version.className = 'lad-variant-name';
     version.textContent = variant.version;
@@ -42,7 +43,7 @@ function versionPicker(title, current, base, versions, onSelect) {
     }
     item.append(version);
     const fit = variant.vram_fit?.status;
-    if (VRAM_BADGES[fit]) {
+    if (VRAM_BADGES[fit] && (fit !== 'recommended' || showRecommendation)) {
       const [symbol, name] = VRAM_BADGES[fit];
       const badge = document.createElement('span');
       badge.className = 'lad-vram-badge';
@@ -56,14 +57,14 @@ function versionPicker(title, current, base, versions, onSelect) {
     bytes.textContent = size(variant.size);
     item.append(bytes);
   }
-  versionContent(current, trigger);
+  versionContent(current, trigger, showRecommendation);
   const options = versions.map(variant => {
     const option = document.createElement('button');
     option.type = 'button';
     option.tabIndex = -1;
     option.setAttribute('role', 'option');
     option.setAttribute('aria-selected', String(variant.id === current.id));
-    versionContent(variant, option);
+    versionContent(variant, option, true);
     option.addEventListener('click', () => {
       menu.hidePopover();
       onSelect(variant.id);
@@ -141,7 +142,7 @@ export function bindLocalAssistantDownloads(root, {call, navigate, onUse}) {
     return [...new Set(ids)].map(id=>data.models.find(item=>item.id===id)).filter(Boolean);
   }
   const downloaded = row => Boolean(row.downloaded ?? row.ready);
-  function card(row, base = row, versions = []) {
+  function card(row, base = row, versions = [], showRecommendation = false) {
     const related=parts(row),total=related.reduce((n,item)=>n+item.size,0);
     const running=row.download_requested??(ACTIVE.has(row.state)&&row.state!=='cancelling');
     const cancelling=!running&&related.some(item=>item.state==='cancelling');
@@ -154,8 +155,8 @@ export function bindLocalAssistantDownloads(root, {call, navigate, onUse}) {
     const article=document.createElement('article');article.className='lad-card';article.dataset.modelId=row.id;
     article.dataset.modelFamily=base.id;
     const head=document.createElement('div');head.className='lad-card-head';
-    const title=document.createElement('h3');title.textContent=data.families?.[base.id] || row.name;
-    const badge=document.createElement('span');badge.className='lad-badge';badge.textContent=base.recommended?'推荐':row.engine==='projector'?'视觉组件':row.engine==='runtime'?'推理组件':row.supports_vision?'文字 + 看图':'文字优化';
+    const title=document.createElement('h3');title.textContent=modelName(data.families?.[base.id] || row.name);
+    const badge=document.createElement('span');badge.className='lad-badge';badge.textContent=showRecommendation&&base.recommended?'推荐':row.engine==='projector'?'视觉组件':row.engine==='runtime'?'推理组件':row.supports_vision?'文字 + 看图':'文字优化';
     head.append(title,badge);
     const description=document.createElement('p');description.textContent=row.description||'';
     const meta=document.createElement('p');meta.className='lad-meta';
@@ -171,7 +172,7 @@ export function bindLocalAssistantDownloads(root, {call, navigate, onUse}) {
       for(const item of related){
         const li=document.createElement('li');
         const otherDownload=item!==row&&!running&&ACTIVE.has(item.state);
-        li.textContent=`${item.name} · ${otherDownload?'由其他任务下载':downloaded(item)?'已校验':STATES[item.state]||'未下载'}`;
+        li.textContent=`${modelName(item.name)} · ${otherDownload?'由其他任务下载':downloaded(item)?'已校验':STATES[item.state]||'未下载'}`;
         list.append(li);
       }
       article.append(list);
@@ -183,7 +184,7 @@ export function bindLocalAssistantDownloads(root, {call, navigate, onUse}) {
         selectedVersions.set(base.id, selected);
         render();
         q('grid').querySelector(`[data-model-family="${CSS.escape(base.id)}"] .lad-variant button`)?.focus();
-      }));
+      }, showRecommendation));
     }
     const download=document.createElement('button');download.type='button';download.dataset.ladAction='download';
     download.textContent=running?'取消下载':cancelling?'等待取消完成':shared?'等待文件处理':complete?'已下载':continuing?'继续下载':row.dependencies?.length?'下载模型与配套组件':'下载';
@@ -254,6 +255,7 @@ export function bindLocalAssistantDownloads(root, {call, navigate, onUse}) {
         base: versions.find(row => row.id === id) || versions[0],
         versions: versions.sort((a,b) => VERSION_ORDER.indexOf(a.version) - VERSION_ORDER.indexOf(b.version)),
       })).sort((a,b) => Number(Boolean(b.base.recommended)) - Number(Boolean(a.base.recommended)));
+      const recommendedFamily = families[0]?.base.id;
       for (const {base, versions} of families) {
         if (filter === 'recommended' && !base.recommended) continue;
         const eligible = versions.filter(row => (filter !== 'vision' || row.supports_vision)
@@ -262,7 +264,7 @@ export function bindLocalAssistantDownloads(root, {call, navigate, onUse}) {
         if (!matching.length) continue;
         const row = eligible.find(item => item.id === selectedVersions.get(base.id))
           || matching.find(item => item.id === base.id) || matching[0];
-        shown.push(card(row, base, eligible));
+        shown.push(card(row, base, eligible, base.id === recommendedFamily));
       }
     }
     q('grid').replaceChildren(...shown);

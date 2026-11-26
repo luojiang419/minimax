@@ -19,14 +19,14 @@ export function bindAssistantChat(root, invoke, savedProviders, references = () 
   };
   const reset = () => { epoch++; history = []; log.replaceChildren(); status.textContent = ''; send.disabled = select.options.length === 0; select.disabled = false; };
   const open = draft => {
-    const title = draft?.baseUrl === 'local://assistant' ? '测试本地模型' : '测试 API';
+    providers = draft ? [draft] : savedProviders();
+    const title = providers.length === 1 && providers[0].baseUrl === 'local://assistant' ? '测试本地模型' : '测试 API';
     dialog.setAttribute('aria-label', title);
     dialog.querySelector('h2').textContent = title;
     const input=qs('.chat-input');input.id='assistant-chat-input';
     input.placeholder='输入测试消息；输入 @ 可引用当前视频创作中的素材名称';
     referenceMenu ||= enhanceReferenceInput(input,references);
     referenceMenu.refresh();
-    providers = draft ? [draft] : savedProviders();
     select.replaceChildren(...providers.map((p,index) => new Option(`${p.name || 'API'} · ${p.defaultModel || '未选模型'}`,String(index))));
     reset();
     if (!providers.length) status.textContent = '请先添加 API 配置';

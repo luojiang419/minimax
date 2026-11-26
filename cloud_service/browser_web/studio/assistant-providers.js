@@ -16,6 +16,16 @@ export const ASSISTANT_PRESETS = [
   {name:'MiniMax · 国际', url:'https://api.minimax.io/v1', model:'MiniMax-M3.1-Flash'},
 ];
 
+export function activeLocalAssistant(providers) {
+  return providers.find(provider => provider?.baseUrl === 'local://assistant' && provider.enabled !== false);
+}
+
+export function assistantModeProviders(providers) {
+  return activeLocalAssistant(providers)
+    ? providers.filter(provider => provider?.baseUrl === 'local://assistant')
+    : providers.filter(provider => provider?.baseUrl !== 'local://assistant');
+}
+
 export function preferredAssistantModel(models, baseUrl, selected='') {
   const ids=[...new Set(models.filter(x=>typeof x==='string'&&x.trim()))];
   if(ids.includes(selected))return selected;

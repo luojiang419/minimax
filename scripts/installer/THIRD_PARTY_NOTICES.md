@@ -35,3 +35,5 @@ quality 分割所需 Python 依赖由魔塔的版本化压缩包按需补齐，�
 指定演员视频跟踪使用 [Meta SAM 2](https://github.com/facebookresearch/sam2) 的 SAM 2.1 Tiny 官方源码与检查点，源码、模型和检查点采用 Apache-2.0。首次使用时从固定官方提交与 Meta 官方权重地址下载并按 scripts/clone-models.json 的大小和 SHA-256 校验；只提取运行所需的 `sam2/` 模块，安装目录位于用户可写的 outputs/runtime/clone-tracking-python。Apache-2.0 全文见 model-notices/Apache-2.0.txt。
 
 图片创作透明背景同样使用 BiRefNet（MIT），许可证随安装包保留于 third_party/birefnet/LICENSE。模型的固定魔塔 revision、大小及 SHA-256 见 scripts/qwen21-background-model.json。完整非 extra Python 依赖快照见 scripts/qwen21-background-dependencies.json，首次使用自动补齐到 outputs/runtime/image-background-python；独立 CPU 进程加载，不替换工作台配套的 PyTorch / torchvision 或 H3 的 CUDA。各 Python 发行版的许可证和元数据随魔塔独立依赖包保留。
+
+重构视界局部编辑页面、蒙版、图层、版本、历史及配套后端来自 luojiang419/SHIYIN-AI（2026-11-26 快照）。原始文件来源与 SHA-256 记录于 app/atlas_upstream/UPSTREAM.json；原项目完整许可保留于 app/atlas_upstream/LICENSE-SHIYIN-AI 和前端 atlas/LICENSE-SHIYIN-AI。宿主适配说明见 app/atlas_upstream/README.md。SAM ViT Base（facebook/sam-vit-base）采用 Apache-2.0，固定模型 revision 为 70c1a07f894ebb5b307fd9eaaee97b9dfc16068f，首用补齐，不随轻量升级包携带。

@@ -264,6 +264,7 @@ FEATURE_ALTERNATIVES = {
         'app/atlas_upstream/local_edits.py': ('def generation_worker(', 'def commit_active('),
         'app/atlas_upstream/layer_edits.py': ('def update_layers(', 'def upload_mask('),
         'app/atlas_upstream/local_masks.py': ('def source_mask(',),
+        'scripts/installer/workbench-upgrade.iss': (r'\app\atlas_upstream\*', r'DestDir: "{app}\app\atlas_upstream"'),
     },
 }
 FEATURE_FILES = tuple(sorted({name for files in [*FEATURES.values(), *FEATURE_ALTERNATIVES.values()] for name in files}))

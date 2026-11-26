@@ -46,11 +46,19 @@
   });
   (async () => {
     await window.minimaxAtlasReady;
-    const source = new URLSearchParams(location.search).get('source');
-    const response = await fetch('/api/image-studio/atlas/sources/' + encodeURIComponent(source), {method:'POST'});
-    const data = await response.json();
-    if (!response.ok) throw Error(typeof data.detail === 'string' ? data.detail : '原图加载失败');
-    await window.atlasLocalHost.openDocument(data.document_id);
+    const sources = [...new Set(new URLSearchParams(location.search).getAll('source'))];
+    const documents = [], errors = [];
+    for (const source of sources) {
+      try {
+        const response = await fetch('/api/image-studio/atlas/sources/' + encodeURIComponent(source), {method:'POST'});
+        const data = await response.json();
+        if (!response.ok) throw Error(typeof data.detail === 'string' ? data.detail : '原图加载失败');
+        documents.push(data);
+      } catch (error) {errors.push(error.message);}
+    }
+    if (!documents.length) throw Error(errors[0] || '请选择要编辑的图片');
+    await window.atlasLocalHost.openDocuments(documents);
+    if (errors.length) window.atlasLocalHost.notify(`已载入 ${documents.length} 张图片，${errors.length} 张未载入：${errors[0]}`);
     if (matchMedia('(max-width: 690px)').matches) window.AtlasWorkspace?.show(null);
     send('minimax-atlas-ready');
   })().catch(error => {window.atlasLocalHost?.notify(error.message); send('minimax-atlas-error', {message:error.message});});

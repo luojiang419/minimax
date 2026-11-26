@@ -14,14 +14,17 @@ export class LocalImageEditor {
       else if (event.data?.type === 'studio-open-api-settings') this.onSettings?.();
     });
   }
-  open(image) {
-    if (!image) return;
-    const base = this.apiBase?.() || new URL(image.url, location.href).origin;
-    const key = base + ':' + image.id;
+  open(images) {
+    images = [...new Map((Array.isArray(images) ? images : [images]).filter(Boolean).map(image => [image.id, image])).values()];
+    if (!images.length) return;
+    const base = this.apiBase?.() || new URL(images[0].url, location.href).origin;
+    const key = base + ':' + images.map(image => image.id).join(',');
     if (key !== this.key) {
       this.key = key;
       const url = new URL('./atlas/index.html', new URL('./', import.meta.url));
-      url.search = new URLSearchParams({apiBase:base, source:image.id}).toString();
+      const params = new URLSearchParams({apiBase:base});
+      images.forEach(image => params.append('source', image.id));
+      url.search = params.toString();
       this.frame.src = url.href;
     }
     if (!this.dialog.open) {this.dialog.showModal(); this.onOpen(true);}

@@ -251,7 +251,7 @@ FEATURE_ALTERNATIVES = {
            for prefix in ('desktop-workbench/src', 'web')},
         **{f'{prefix}/image-studio/index.html': ('id="localEditFrame"',)
            for prefix in ('desktop-workbench/src', 'web')},
-        **{f'{prefix}/image-studio/atlas/minimax-bootstrap.js': ('openDocument(data.document_id)', '/save-work', 'atlas-local-updated')
+        **{f'{prefix}/image-studio/atlas/minimax-bootstrap.js': ('openDocuments(documents)', "getAll('source')", '/save-work', 'atlas-local-updated')
            for prefix in ('desktop-workbench/src', 'web')},
         **{f'{prefix}/image-studio/atlas/index.html': ('function dragHotspot(', 'function moveHotspot(', 'resize-handle', 'data-corner="se"')
            for prefix in ('desktop-workbench/src', 'web')},

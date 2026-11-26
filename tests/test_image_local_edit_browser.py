@@ -119,6 +119,68 @@ def test_desktop_origin_upload_reference_and_submit(atlas_browser, studio, monke
     assert not errors, errors
 
 
+@pytest.mark.parametrize('embedded', [False, True], ids=['web', 'desktop'])
+def test_selected_images_open_as_tabs_and_results_return_to_gallery(atlas_browser, studio, monkeypatch, embedded):
+    second = 'd' * 32
+    Image.new('RGB', (640, 480), '#3859a1').save(studio.directory / f'{second}.png')
+    studio.save('images', {'id': second, 'prompt': '第二张原图', 'width': 640, 'height': 480,
+                          'created_at': 2, 'url': f'/api/image-studio/images/{second}/file'})
+    count = 0
+
+    def create(request, principal):
+        nonlocal count
+        count += 1
+        identifier = f'{count:032x}'
+        Image.new('RGB', tuple(map(int, request.size.split('x'))), '#cb4161').save(studio.directory / f'{identifier}.png')
+        studio.save('images', {'id': identifier, 'atlas_internal': True})
+        return {'id': identifier, 'status': 'completed', 'images': [{'id': identifier}]}
+
+    monkeypatch.setattr(studio, 'create', create)
+    page, base, errors = atlas_browser
+    page.goto(base + ('/test-parent' if embedded else '/image-studio/'))
+    outer = page.frames[1] if embedded else page.main_frame
+    first_card = outer.locator(f'[data-image-id="{SOURCE_ID}"]')
+    second_card = outer.locator(f'[data-image-id="{second}"]')
+    expect(first_card).to_be_visible()
+    first_card.click()
+    second_card.click(modifiers=['Control'])
+    expect(outer.locator('#selectionCount')).to_have_text('已选 2 张')
+    outer.locator('#localEdit').click()
+    frame = next(frame for frame in page.frames if '/atlas/index.html' in frame.url)
+    frame.wait_for_function('window.atlasLocalHost?.getDocuments().length === 2 && window.atlasLocalHost.getDocument()?.width === 640')
+    expect(frame.locator('#designTabs [role=tab]')).to_have_count(2)
+    documents = frame.evaluate('window.atlasLocalHost.getDocuments()')
+    for index, document in enumerate(documents):
+        frame.locator('#designTabs [role=tab]').nth(index).click()
+        frame.wait_for_function('(id) => window.atlasLocalHost.getDocument()?.document_id === id', arg=document['id'])
+        frame.locator('#cutBtn').click()
+        draw_mark(page, frame, (.18, .18), (.44, .43))
+        page.keyboard.press('Enter')
+        frame.locator('.hotspot').first.click()
+        frame.locator('#atlasLocalPrompt').fill(f'第{index+1}张只修改选区颜色')
+        if frame.locator('#atlasLocalParams').get_attribute('aria-expanded') == 'false':
+            frame.locator('#atlasLocalParams').click()
+        frame.locator('#atlasLocalTarget').select_option('region')
+        frame.locator('#atlasLocalGenerate').click()
+        frame.wait_for_function('Object.keys(window.atlasLocalEditor?.getState()?.active || {}).length === 1')
+        expect(frame.locator('#atlasLocalNotice')).to_contain_text('已更新', timeout=15000)
+    frame.locator('#minimaxAtlasBack').click()
+    expect(outer.locator('#localEditDialog')).not_to_be_visible()
+    works = [item for item in studio.list('images') if item.get('atlas_document_id')]
+    assert len(works) == 2
+    assert {item['atlas_document_id'] for item in works} == {item['id'] for item in documents}
+    for work in works:
+        expect(outer.locator(f'[data-image-id="{work["id"]}"]')).to_be_visible()
+    # 回传结果可直接再次编辑，仍打开原工程和已生成的修改。
+    outer.locator('#localEdit').click()
+    frame = next(frame for frame in page.frames if '/atlas/index.html' in frame.url)
+    frame.wait_for_function('window.atlasLocalHost?.getDocument()?.slots.length === 1')
+    expect(frame.locator('#designTabs [role=tab]')).to_have_count(1)
+    assert frame.evaluate('window.atlasLocalHost.getDocument().document_id') in {item['id'] for item in documents}
+    assert count == 2
+    assert not errors, errors
+
+
 @pytest.mark.parametrize('embedded', [False, True], ids=['web','desktop'])
 def test_original_confirmation_independent_marks_and_draft_restore(atlas_browser, embedded):
     page, outer, frame, errors = open_editor(atlas_browser, embedded)

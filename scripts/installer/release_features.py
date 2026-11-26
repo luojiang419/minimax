@@ -10,6 +10,13 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'zero-office-vram-and-unified-desktop-nodes': {
+        'app/config.py': ('DEFAULT_COMFY_VRAM_RESERVE_GB = 0.0', 'Office VRAM reservation is retired'),
+        'app/comfy_client.py': ('command.extend(["--reserve-vram", _format_cli_float(vram_reserve_gb)])',),
+        'desktop-workbench/src/cluster-settings.js': ('{pool=null}', 'await pool.save(', 'function poolData()'),
+        'desktop-workbench/src/demo-runtime.js': ("if (group === 'cluster') clusterSettingsUI.load();", 'pool:window.MinimaxBrowser ? null : computePool'),
+        'web/studio/cluster-settings.js': ('function poolData()',),
+    },
     'image-output-reuse-and-background-preparation': {
         'desktop-workbench/src/image-studio/index.html': ('id="reuseImages"', 'id="modelPreparation"'),
         'desktop-workbench/src/image-studio/app.js': ("$('reuseImages').onclick", "modelPreparing===base", 'referencesLoading>0||Boolean(error)'),

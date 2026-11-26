@@ -21,7 +21,7 @@ DEFAULTS = {
     'default_steps':12, 'preflight_enabled':True, 'free_gpu_cache_after_task':False,
     'f11_fullscreen_enabled':True, 'reduce_motion':False,
     'nsfw_enabled':False, 'nsfw_profile':'aftermidnight', 'download_mode':'manual', 'download_directory':'',
-    'vram_reserve_gb':2.0,
+    'vram_reserve_gb':0.0,
 }
 
 def read_json(path: Path, default):
@@ -40,7 +40,7 @@ def panel_settings() -> dict:
         raise TypeError('控制面板配置必须是对象')
     # 浏览器连接当前 Web 服务；不继承桌面当前选择的外部计算或云端账号。
     return {**DEFAULTS, **{key:data[key] for key in DEFAULTS if key in data},
-            'generation_engine':'local', 'download_mode':'manual', 'download_directory':''}
+            'generation_engine':'local', 'download_mode':'manual', 'download_directory':'', 'vram_reserve_gb':0.0}
 
 
 

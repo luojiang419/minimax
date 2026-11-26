@@ -110,14 +110,15 @@ def test_upstream_edit_generate_layers_versions_and_gallery(studio, monkeypatch,
 
 
 @pytest.mark.parametrize('model', ['minimax-image', 'qwen-image-2.1'])
-@pytest.mark.parametrize('target', ['region', 'auto'])
+@pytest.mark.parametrize('target', ['region', 'auto', 'mixed'])
 def test_batch_generation_uses_frozen_clean_edits(studio, monkeypatch, model, target):
     app = make_app(studio, monkeypatch)
     captured = []
 
     def create(request, principal):
         captured.append(request)
-        identifier = 'b' * 32
+        import uuid
+        identifier = uuid.uuid4().hex
         Image.new('RGB', tuple(map(int, request.size.split('x'))), '#cb4161').save(studio.directory / f'{identifier}.png')
         studio.save('images', {'id': identifier, 'atlas_internal': True})
         return {'id': 'c' * 32, 'status': 'completed', 'images': [{'id': identifier}]}
@@ -128,24 +129,31 @@ def test_batch_generation_uses_frozen_clean_edits(studio, monkeypatch, model, ta
         base = PREFIX + '/documents/' + doc['document_id']
         doc['slots'] = [{'slot_id': 'SLOT_01', 'name': '衣服', 'bbox': [100, 100, 250, 200]},
                         {'slot_id': 'SLOT_02', 'name': '鞋子', 'bbox': [120, 310, 200, 150]}]
+        if target == 'mixed':
+            doc['slots'].append({'slot_id': 'SLOT_03', 'name': '大衣', 'bbox': [500, 100, 200, 350]})
         doc['reviewed'] = True
         assert client.put(base, json=doc).status_code == 200
         requirements = {'SLOT_01': '只把衣服改为红色', 'SLOT_02': '只把鞋子改为黑色'}
+        if target == 'mixed':
+            requirements['SLOT_03'] = '换成及膝大衣'
         for sid, prompt in requirements.items():
             assert client.put(base + '/local/drafts/' + sid, json={
-                'prompt': prompt, 'provider_id': 'minimax', 'model': model, 'target': target,
+                'prompt': prompt, 'provider_id': 'minimax', 'model': model, 'target': 'auto' if target == 'mixed' else target,
                 'feather': 0, 'expected_revision': 0}).status_code == 200
         current_doc = client.get(base).json()
         response = client.post(PREFIX + '/jobs/prepare', json={
             'document_id': doc['document_id'], 'version': current_doc['version'], 'mode': 'quick',
-            'bindings': {'SLOT_01': [], 'SLOT_02': []}, 'provider_id': 'minimax', 'model': model})
+            'bindings': {sid: [] for sid in requirements}, 'provider_id': 'minimax', 'model': model})
         assert response.status_code == 200, response.text
-        assert all('reconstruction_envelopes' not in group for group in response.json()['groups'])
+        groups = response.json()['groups']
+        assert all('reconstruction_envelopes' not in group for group in groups if 'SLOT_03' not in group['slot_ids'])
+        if target == 'mixed':
+            assert any('reconstruction_envelopes' in group for group in groups if 'SLOT_03' in group['slot_ids'])
         identifier = response.json()['job_id']
         assert client.post(PREFIX + '/jobs/' + identifier + '/run').status_code == 200
         wait_job(client, PREFIX + '/jobs/' + identifier)
-        assert len(captured) == 1 and len(captured[0].image) == 1
-        prompt = captured[0].prompt
+        assert len(captured) == len(groups) and all(len(request.image) == 1 for request in captured)
+        prompt = ' '.join(request.prompt for request in captured)
         assert all(text in prompt for text in requirements.values())
         assert 'SLOT_' not in prompt and 'bbox_in_input_canvas' not in prompt
 

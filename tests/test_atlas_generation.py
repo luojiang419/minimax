@@ -7,6 +7,14 @@ from PIL import Image
 from app.atlas_generation import compile_request
 
 
+def test_color_edits_preserve_geometry_without_restricting_shape_changes():
+    from app.atlas_generation import is_color_edit
+    assert is_color_edit('将衣服改为红色')
+    assert is_color_edit('将鞋子改为黑色')
+    assert not is_color_edit('换成红色大衣')
+    assert not is_color_edit('衣服改为红色，版型改成宽松长款')
+
+
 def test_context_blend_preserves_pixels_outside_crop_and_keeps_edit_strength():
     from app.atlas_generation import restore_focus
     source = Image.new('RGB', (300, 200), 'green')

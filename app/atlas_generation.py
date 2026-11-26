@@ -8,6 +8,13 @@ from pathlib import Path
 from PIL import Image, ImageChops
 
 
+def is_color_edit(text: str) -> bool:
+    """保守识别纯改色；这类要求不需要原版整件服装的扩展重构蒙版。"""
+    if re.search(r'增加|添加|移除|替换|换装|换成|重设计|款式|版型|长度|延长|缩短|动作|姿势|\b(?:add|remove|replace|resize|length|pose|outfit)\b', text, re.I):
+        return False
+    return bool(re.search(r'(?:改为|改成|变为|变成|调成|调整为|染成)[^，,。；;\n]{0,8}色(?:[，,。；;!！\s]|$)|\b(?:recolou?r|change (?:only )?(?:the )?colou?r)\b', text, re.I))
+
+
 def restore_focus(original: Image.Image, patch: Image.Image, box):
     """上下文边缘向内融合，标定目标位于留边内侧，不削弱目标修改。"""
     result = original.convert('RGB')

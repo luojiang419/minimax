@@ -110,7 +110,8 @@ def test_upstream_edit_generate_layers_versions_and_gallery(studio, monkeypatch,
 
 
 @pytest.mark.parametrize('model', ['minimax-image', 'qwen-image-2.1'])
-def test_batch_generation_uses_frozen_clean_edits(studio, monkeypatch, model):
+@pytest.mark.parametrize('target', ['region', 'auto'])
+def test_batch_generation_uses_frozen_clean_edits(studio, monkeypatch, model, target):
     app = make_app(studio, monkeypatch)
     captured = []
 
@@ -132,13 +133,14 @@ def test_batch_generation_uses_frozen_clean_edits(studio, monkeypatch, model):
         requirements = {'SLOT_01': '只把衣服改为红色', 'SLOT_02': '只把鞋子改为黑色'}
         for sid, prompt in requirements.items():
             assert client.put(base + '/local/drafts/' + sid, json={
-                'prompt': prompt, 'provider_id': 'minimax', 'model': model, 'target': 'region',
+                'prompt': prompt, 'provider_id': 'minimax', 'model': model, 'target': target,
                 'feather': 0, 'expected_revision': 0}).status_code == 200
         current_doc = client.get(base).json()
         response = client.post(PREFIX + '/jobs/prepare', json={
             'document_id': doc['document_id'], 'version': current_doc['version'], 'mode': 'quick',
             'bindings': {'SLOT_01': [], 'SLOT_02': []}, 'provider_id': 'minimax', 'model': model})
         assert response.status_code == 200, response.text
+        assert all('reconstruction_envelopes' not in group for group in response.json()['groups'])
         identifier = response.json()['job_id']
         assert client.post(PREFIX + '/jobs/' + identifier + '/run').status_code == 200
         wait_job(client, PREFIX + '/jobs/' + identifier)

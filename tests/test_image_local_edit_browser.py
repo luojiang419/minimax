@@ -19,6 +19,10 @@ OUT = Path(__file__).resolve().parents[1] / '.tmp/local-edit-validation'
 @pytest.fixture
 def atlas_browser(studio, monkeypatch):
     app = make_app(studio, monkeypatch)
+    # 复用正式服务的桌面跨域配置，避免同源 iframe 掩盖桌面独有故障。
+    from app.server import app as production_app
+    cors = next(item for item in production_app.user_middleware if item.cls.__name__ == 'DesktopCors')
+    app.add_middleware(cors.cls, **cors.kwargs)
 
     @app.get('/test-parent')
     def parent():
@@ -69,6 +73,50 @@ def draw_mark(page, frame, start, end):
     page.mouse.down()
     page.mouse.move(box['x'] + end[0]*box['width'], box['y'] + end[1]*box['height'], steps=10)
     page.mouse.up()
+
+
+def test_desktop_origin_upload_reference_and_submit(atlas_browser, studio, monkeypatch):
+    from urllib.parse import unquote, urlsplit
+    from app.image_studio import WEB_DIR
+
+    def create(request, principal):
+        identifier = 'b' * 32
+        Image.new('RGB', tuple(map(int, request.size.split('x'))), '#cb4161').save(studio.directory / f'{identifier}.png')
+        studio.save('images', {'id': identifier, 'atlas_internal': True})
+        return {'id': 'c' * 32, 'status': 'completed', 'images': [{'id': identifier}]}
+
+    monkeypatch.setattr(studio, 'create', create)
+    page, base, errors = atlas_browser
+    # Edge 的网络页面另需本地网络权限；WebView2 桌面宿主不走该浏览器提示。
+    page.context.grant_permissions(['local-network-access'], origin='http://tauri.localhost')
+    # 仅宿主静态资源由路由提供；所有 API 和上传均访问真实 HTTP 服务。
+    def desktop_asset(route):
+        path = WEB_DIR / unquote(urlsplit(route.request.url).path).lstrip('/')
+        route.fulfill(path=str(path))
+
+    page.route('http://tauri.localhost/**', desktop_asset)
+    page.goto('http://tauri.localhost/image-studio/atlas/index.html?apiBase=' + base + '&source=' + SOURCE_ID)
+    page.wait_for_function('window.atlasLocalHost?.getDocument()?.width === 800')
+    expect(page.locator('#artboard > img')).to_be_visible()
+    original = page.evaluate('window.atlasLocalHost.getDocument().document_id')
+    file = studio.directory / (SOURCE_ID + '.png')
+    page.locator('#templateInput').set_input_files({'name': 'XSY_8138 - 副本.JPG',
+                                                'mimeType': 'image/png', 'buffer': file.read_bytes()})
+    page.wait_for_function('(original) => window.atlasLocalHost.getDocument()?.document_id !== original', arg=original)
+    page.locator('#cutBtn').click()
+    draw_mark(page, page.main_frame, (.18, .18), (.44, .43))
+    page.keyboard.press('Enter')
+    page.locator('.hotspot').first.click()
+    page.locator('#atlasLocalPrompt').fill('只将标定区域改为粉红色')
+    page.locator('#atlasLocalPanel > input[type=file]').set_input_files(str(file))
+    page.wait_for_function('Object.values(window.atlasLocalEditor.getState().drafts).some(d => d.references.length === 1)')
+    page.locator('#atlasLocalParams').click()
+    page.locator('#atlasLocalTarget').select_option('region')
+    page.locator('#atlasLocalGenerate').click()
+    page.wait_for_function('Object.keys(window.atlasLocalEditor?.getState()?.active || {}).length === 1')
+    expect(page.locator('#atlasLocalNotice')).to_contain_text('已更新', timeout=15000)
+    assert any(item.get('atlas_document_id') for item in studio.list('images'))
+    assert not errors, errors
 
 
 @pytest.mark.parametrize('embedded', [False, True], ids=['web','desktop'])

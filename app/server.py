@@ -1465,6 +1465,8 @@ cluster = install_cluster(app, jobs, root=ROOT_DIR, archive=_archive_api_referen
 app.add_middleware(
     DesktopCors,
     allow_origins=["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"],
+    # 局部编辑器使用 credentials: include；预检及实际响应均须允许凭据。
+    allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )

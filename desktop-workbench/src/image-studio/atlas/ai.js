@@ -260,7 +260,7 @@
       close.disabled=busy||tabsBusy;close.onclick=()=>closeDocument(item.id);
       wrapper.append(button,close);bar.append(wrapper);
     }
-    const add=document.createElement('button');add.type='button';add.className='design-tab-add';add.textContent='＋';add.title='添加设计图';add.setAttribute('aria-label','添加设计图');add.disabled=busy||tabsBusy;add.onclick=()=>$('#templateInput').click();bar.append(add);
+    const add=document.createElement('button');add.type='button';add.className='design-tab-add';add.textContent='＋';add.title='添加一张或多张图片作为原图，也可将图片拖入画布';add.setAttribute('aria-label','添加设计图');add.disabled=busy||tabsBusy;add.onclick=()=>$('#templateInput').click();bar.append(add);
   }
   function showEmptyDocument(){
     doc=null;window.minimaxAtlasStorage.removeItem('atlas-ai-document');

@@ -1,19 +1,22 @@
 {
   "schema": 1,
-  "version": "0.4.192",
-  "release_branch": "release/workbench-0.4.192-upscale-and-settings",
-  "source_commit": "db357eac47649ccac0971ca05d602ef9235c1261",
-  "verified_at": "2026-11-25T09:15:02+08:00",
+  "version": "0.4.194",
+  "release_branch": "release/workbench-0.4.194-image-studio",
+  "source_commit": "8b39ba0d3a6e907f08b8f06eac661eaac76e6eea",
+  "verified_at": "2026-11-26T13:57:00+08:00",
   "platform": "windows",
   "modelscope_repo": "jiangjiang419/minimaxh3",
   "publication_status": "published",
   "asset": {
-    "name": "MiniMax-H3-Workbench-Setup-0.4.192.exe",
-    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.192/MiniMax-H3-Workbench-Setup-0.4.192.exe",
-    "size": 34529432,
-    "sha256": "a189efe84ce79975225325f2548687f5849a3179063dc63372c30e7aade6fee9"
+    "name": "MiniMax-H3-Workbench-Setup-0.4.194.exe",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.194/MiniMax-H3-Workbench-Setup-0.4.194.exe",
+    "size": 36004708,
+    "sha256": "3f79a27cc78965b26eb7ca1f374e77e6b01aa9f283e429a28e1d256c05a14f6b"
   },
   "feature_groups": [
+    "image-output-reuse-and-background-preparation",
+    "assistant-model-variants-and-vram",
+    "minimax-image-official-prompt-templates",
     "original-image-clipboard",
     "local-image-edit-resize-and-focus",
     "assistant-managed-model-lifecycle",
@@ -30,6 +33,7 @@
     "windows-arm64-x64-compatibility",
     "video-comparison-export-after-preview",
     "video-upscale-automatic-comparison",
+    "video-comparison-pairs-and-zoom",
     "video-automatic-upscale-after-generation",
     "workflow-settings-wide-layout",
     "service-process-uptime",
@@ -70,11 +74,18 @@
     "assistant_gpu": "b12559-win-vulkan-x64-1"
   },
   "validation": {
-    "source_contract_cases_verified": 155,
-    "node_cases_verified": 4,
-    "payload_sources_verified": 601,
-    "web_manifest_hashes_verified": 235,
-    "feature_groups_verified": 46,
+    "source_contract_cases_verified": 22,
+    "payload_sources_verified": 624,
+    "web_manifest_hashes_verified": 246,
+    "feature_groups_verified": 50,
+    "packaged_image_studio": {
+      "reference_images": 2,
+      "submit_during_model_preparation": true,
+      "prepare_progress": 28,
+      "submitted_status": 202,
+      "ai_set_workspace": true,
+      "ai_set_reference_upload": true
+    },
     "packaged_video_compare_and_export_verified": true,
     "packaged_auto_upscale_verified_with_fixture": true,
     "packaged_workflow_settings_panels_verified": [
@@ -83,6 +94,9 @@
       "model-downloads"
     ],
     "packaged_service_uptime_verified": true,
+    "assistant_families_verified": 6,
+    "assistant_model_versions_verified": 48,
+    "official_prompt_templates_verified": 3,
     "anonymous_installer_full_download_verified": true,
     "installer_range_offsets_verified": [
       0,
@@ -90,9 +104,9 @@
     ],
     "public_download_entries_verified": 420
   },
-  "task_document": "开发任务/336-工作台0.4.192超分和设置累计发布.md",
-  "receipt": "release/workbench-upscale-and-settings-0.4.192/h3-build-receipt.json",
-  "evidence_directory": "release/workbench-upscale-and-settings-0.4.192",
+  "task_document": "开发任务/344-工作台0.4.194图片创作累计发布.md",
+  "receipt": "release/workbench-image-studio-0.4.194/h3-build-receipt.json",
+  "evidence_directory": "release/workbench-image-studio-0.4.194",
   "minimax_image_dependency": {
     "version": "20261114-minimax-image-1",
     "manifest_sha256": "1c7a63d310cdabc64907420634a19877c534e0a3d78586431cbcfde7c7c08c2b",
@@ -123,23 +137,20 @@
     ]
   },
   "verification": {
-    "packaged_native_file_version": "0.4.191.0",
-    "packaged_clipboard_log": "release/workbench-image-clipboard-0.4.191/packaged-copy.log",
-    "packaged_region_editing_log": "release/workbench-image-clipboard-0.4.191/packaged-region-edit.log",
-    "previous_public_baseline_test_log": "release/workbench-image-clipboard-0.4.191/public190-baseline-test.log",
+    "packaged_native_file_version": "0.4.194.0",
     "complete_dependency_manifest_unchanged": true,
     "public_verification": {
-      "version": "0.4.191",
-      "verified_at": "2026-11-25T07:44:58+08:00",
+      "version": "0.4.194",
+      "verified_at": "2026-11-26T13:57:00+08:00",
       "latest_urls": [
         "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/latest.json",
-        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/latest.json?verify=1795563897038731000"
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/latest.json?verify=1795672618276619500"
       ],
       "installer_full_download": {
-        "version": "0.4.191",
-        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.191/MiniMax-H3-Workbench-Setup-0.4.191.exe",
-        "size": 34522775,
-        "sha256": "430a66bef4e38ed258467f31744168f90d28fb0d1f1355b68426728e3a2b1edd",
+        "version": "0.4.194",
+        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.194/MiniMax-H3-Workbench-Setup-0.4.194.exe",
+        "size": 36004708,
+        "sha256": "3f79a27cc78965b26eb7ca1f374e77e6b01aa9f283e429a28e1d256c05a14f6b",
         "verified": true
       },
       "range_verified_offsets": [
@@ -149,7 +160,7 @@
       "verified": true
     }
   },
-  "previous_public_version": "0.4.190",
+  "previous_public_version": "0.4.193",
   "withdrawal_history": [
     {
       "version": "0.4.183",

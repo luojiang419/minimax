@@ -17,8 +17,10 @@ MODEL_REVISION = "70c1a07f894ebb5b307fd9eaaee97b9dfc16068f"
 EDGE_POLICY = "auto-coverage-v3"
 AUTO_EDGE_MARGIN = 3
 TARGET_NAMES = {"pants": "pants / jeans", "top": "upper garment / shirt", "dress": "dress", "skirt": "skirt",
-                "bag": "bag", "hat": "hat", "scarf": "scarf", "belt": "belt"}
-TARGETS = ("auto", "region", "pants", "top", "dress", "skirt", "bag", "hat", "scarf", "belt")
+                "bag": "bag", "hat": "hat", "scarf": "scarf", "belt": "belt",
+                "outfit": "all garments of this person, including the top and skirt or trousers",
+                "shoes": "shoes / footwear"}
+TARGETS = ("auto", "region", "pants", "top", "dress", "skirt", "bag", "hat", "scarf", "belt", "outfit", "shoes")
 _lock = threading.RLock()
 _model = None
 
@@ -53,6 +55,8 @@ def resolve_target(target: str, prompt: str) -> str:
         ("bag", r"手提包|手袋|背包|包包|\bbag\b"),
         ("hat", r"帽子|\bhat\b"), ("scarf", r"围巾|\bscarf\b"),
         ("belt", r"腰带|皮带|\bbelt\b"),
+        ("outfit", r"衣服|服装|整套穿搭|\b(?:outfit|clothing|garments)\b"),
+        ("shoes", r"鞋|\b(?:shoes?|footwear|boots?|sneakers?)\b"),
     )
     found = set()
     preserving = False
@@ -64,6 +68,8 @@ def resolve_target(target: str, prompt: str) -> str:
             found.update(category for category, pattern in patterns if re.search(pattern, positive, re.I))
         if len(parts) > 1:
             preserving = True
+    if 'outfit' in found and found & {'pants', 'top', 'dress', 'skirt'}:
+        found.discard('outfit')
     if len(found) > 1:
         raise ValueError("修改要求包含多个服装对象，请在生成参数中明确选择修改范围，或使用标定范围加减选")
     return next(iter(found), "region")
@@ -165,6 +171,9 @@ def installation_status() -> dict:
 
 
 def locator_prompt(target: str) -> str:
+    exclusions = ("Exclude exposed skin, socks, other garments, hair, text and background. " if target == 'shoes' else
+                  "Exclude exposed skin, shoes, hair, accessories, text and background. " if target == 'outfit' else
+                  "Exclude exposed skin, other garments, shoes, hair, text and background. ")
     extent = ("For pants/jeans, locate ONE WHOLE garment from the TOP OF THE WAISTBAND "
               "through hips, fly/crotch and BOTH full legs to BOTH hems. Do not locate only the lower legs "
               "or confuse the hip/thigh fabric with another garment. Include a positive point on visible "
@@ -173,7 +182,7 @@ def locator_prompt(target: str) -> str:
               if target == "pants" else "")
     return (f"Locate only the visible {TARGET_NAMES[target]} worn/carried by the main person in this cropped image. "
         + extent +
-        "Exclude exposed skin, other garments, shoes, hair, text and background. Return JSON only: "
+        exclusions + "Return JSON only: "
         '{"box_2d":[ymin,xmin,ymax,xmax],"positive_points":[[x,y],[x,y]],'
         '"negative_points":[[x,y],[x,y]],"confidence":0.95}. '
         "Coordinates MUST be normalized integers from 0 to 1000 in this cropped image. "

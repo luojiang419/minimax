@@ -31,7 +31,7 @@ class Draft(BaseModel):
     provider_id: str = "shiying"
     model: str = ""
     resolution: Literal["2K", "4K"] = "2K"
-    target: Literal["auto", "region", "pants", "top", "dress", "skirt", "bag", "hat", "scarf", "belt"] = "auto"
+    target: Literal["auto", "region", "pants", "top", "dress", "skirt", "bag", "hat", "scarf", "belt", "outfit", "shoes"] = "auto"
     feather: int = Field(default=2, ge=0, le=16)
     source_mode: Literal["original", "current"] = "original"
     expected_revision: int = Field(default=0, ge=0)
@@ -168,7 +168,9 @@ def public_state(identifier: str, value: dict | None = None) -> dict:
         if item["status"] != "succeeded":continue
         if item["target"] != "region" and not item["manual"] and item.get("edge_policy") != local_masks.EDGE_POLICY:
             continue  # 旧自动蒙版需重新预览，不影响手绘版本和既有候选的查看/下载。
-        try:validate_snapshot(identifier,item,value)
+        try:
+            validate_snapshot(identifier,item,value)
+            validate_mask_target(item, value['drafts'].get(item['slot_id'], {}))
         except HTTPException:continue
         previous = masks.get(item["slot_id"])
         if previous is None or item["created_at"] > previous["created_at"]:
@@ -186,6 +188,17 @@ def public_state(identifier: str, value: dict | None = None) -> dict:
     value["output_url"] = jobs.url(root(identifier) / f"composite-{value['revision']}.png") if value["active"] else jobs.url(source_path(identifier))
     value["export_url"] = f"/api/image-studio/atlas/documents/{identifier}/local/export?revision={value['revision']}"
     return value
+
+
+def validate_mask_target(mask, draft):
+    if mask.get('manual') or not draft:
+        return
+    try:
+        target = local_masks.resolve_target(draft.get('target', 'auto'), draft.get('prompt', ''))
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from error
+    if mask.get('target') != target:
+        raise HTTPException(409, '自动对象识别规则已更新，请重新预览蒙版后生成；尚未提交生图')
 
 
 def check_revision(state: dict, expected: int):
@@ -549,6 +562,7 @@ def generate(identifier: str, payload: GenerateRequest):
             raise HTTPException(400, "请先填写修改要求")
         mask_out = asset(identifier, "masks", payload.mask_id)
         snapshot = status_at(mask_out)
+        validate_mask_target(snapshot, draft)
         if snapshot["status"] != "succeeded" or snapshot["slot_id"] != payload.slot_id:
             raise HTTPException(409, "请先生成当前区域的有效蒙版")
         if snapshot["target"] != "region" and not snapshot["manual"] and snapshot.get("edge_policy") != local_masks.EDGE_POLICY:

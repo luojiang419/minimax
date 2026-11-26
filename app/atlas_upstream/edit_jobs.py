@@ -362,7 +362,7 @@ def prepare_job(request: PrepareRequest):
             raise HTTPException(400, "每个标定最多十张替换参考")
         if not all(p.is_file() for paths in refs.values() for p in paths):
             raise HTTPException(400, "参考图不存在，请重新上传")
-        from .local_edits import read_state, signature, public_state, asset, status_at, validate_snapshot
+        from .local_edits import read_state, signature, public_state, asset, status_at, validate_snapshot, validate_mask_target
         local_state = read_state(document.document_id)
         saved_masks = public_state(document.document_id, local_state)["masks"]
         for sid, mid in request.mask_ids.items():
@@ -372,6 +372,7 @@ def prepare_job(request: PrepareRequest):
             if snapshot.get("status") != "succeeded" or snapshot.get("slot_id") != sid:
                 raise HTTPException(409, "蒙版无效，请重新预览；尚未提交生图")
             validate_snapshot(document.document_id, snapshot, local_state)
+            validate_mask_target(snapshot, local_state['drafts'].get(sid, {}))
             saved_masks[sid] = snapshot
         # 明确矩形、手绘和自定义图层蒙版继续遵守原来的严格范围。
         preserve_geometry = _runtime.get('preserve_edit_geometry', lambda _: False)

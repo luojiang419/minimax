@@ -187,3 +187,16 @@ def test_original_mask_progress_callback_works_during_download(environment, monk
     assert (path / 'model.safetensors').is_file()
     assert phases and set(phases) <= {'preparing_component', 'loading_model'}
     assert len(calls) == 1
+
+
+def test_new_manifest_reuses_older_local_sam_without_network(environment, monkeypatch):
+    root, _, data, calls, _ = environment
+    target = resources.sam_path(root, download=True)
+    original_version = data['resources']['sam']['version']
+    data['resources']['web']['version'] = data['version']
+    data['version'] = '20261126-creative-tools-3'
+    (root / resources.MANIFEST).write_text(json.dumps(data))
+    monkeypatch.setattr('urllib.request.urlopen', Mock(side_effect=AssertionError('installed model must be reused')))
+    assert resources.sam_path(root, download=True) == target
+    assert target.name == original_version
+    assert len(calls) == 1

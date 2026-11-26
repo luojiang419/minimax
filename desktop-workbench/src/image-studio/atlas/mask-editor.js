@@ -22,9 +22,9 @@
     options.innerHTML='<b>图层蒙版</b><label>大小 <input id="atlasMaskSize" type="number" min="1" max="500" value="40" aria-label="画笔大小"> px</label><label>硬度 <input id="atlasMaskHardness" type="range" min="0" max="100" value="100" aria-label="画笔硬度"><output>100%</output></label><label>不透明度 <input id="atlasMaskOpacity" type="range" min="1" max="100" value="100" aria-label="画笔不透明度"><output>100%</output></label><span id="atlasMaskSaveStatus" role="status">黑色隐藏 · 白色显示</span>';
     body.before(options);
     const panel=document.createElement('div');panel.id='atlasMaskProperties';panel.hidden=true;
-    panel.innerHTML='<header><b>图层蒙版</b><button id="atlasMaskClose" title="结束蒙版编辑" aria-label="结束蒙版编辑">完成</button></header><p>黑色隐藏，白色显示；只修改蒙版。标定外和保护区保持锁定。</p><div class="atlas-mask-commands"><button id="atlasMaskWhite">全部显示</button><button id="atlasMaskBlack">全部隐藏</button><button id="atlasMaskInvert">反相</button><button id="atlasMaskDisable" aria-pressed="false">禁用蒙版</button><button id="atlasMaskDelete">删除蒙版</button><button id="atlasMaskGray" aria-pressed="false">灰度视图</button><button id="atlasMaskOverlay" aria-pressed="true">红色叠加</button></div><div class="atlas-mask-selection-actions"><span>选区</span><button id="atlasMaskFillWhite">填充白色</button><button id="atlasMaskFillBlack">填充黑色</button><button id="atlasMaskDeselect">取消选择</button></div><small>B 画笔 · E 橡皮擦 · X 换色 · [ ] 笔径<br>Shift+点击缩略图禁用 · Alt+点击查看灰度</small>';
+    panel.innerHTML='<header><b>图层蒙版</b><button id="atlasMaskClose" title="结束蒙版编辑" aria-label="结束蒙版编辑">完成</button></header><p>橡皮擦隐藏生成边缘，画笔恢复；X 可交换黑白，只修改蒙版。标定外和保护区保持锁定。</p><div class="atlas-mask-commands"><button id="atlasMaskWhite">全部显示</button><button id="atlasMaskBlack">全部隐藏</button><button id="atlasMaskInvert">反相</button><button id="atlasMaskDisable" aria-pressed="false">禁用蒙版</button><button id="atlasMaskDelete">删除蒙版</button><button id="atlasMaskGray" aria-pressed="false">灰度视图</button><button id="atlasMaskOverlay" aria-pressed="true">红色叠加</button></div><div class="atlas-mask-selection-actions"><span>选区</span><button id="atlasMaskFillWhite">填充白色</button><button id="atlasMaskFillBlack">填充黑色</button><button id="atlasMaskDeselect">取消选择</button></div><small>B 画笔 · E 橡皮擦 · X 换色 · [ ] 笔径<br>Shift+点击缩略图禁用 · Alt+点击查看灰度</small>';
     q('#atlasLayers').before(panel);
-    let context=null,raw=null,signature='',epoch=0,tool='select',foreground=0,view='overlay',visible=false,editing=false,stroke=null,selection=null,selectionPoints=null,pending=0,dirty=false,failed=false;
+    let context=null,raw=null,signature='',epoch=0,tool='select',foreground=255,view='overlay',visible=false,editing=false,stroke=null,selection=null,selectionPoints=null,pending=0,dirty=false,failed=false;
     const maskTools=new Set(['brush','eraser','rect','ellipse','lasso']),failedMasks=new Map(),saves=new Set();
     let markPoints=null,markPointer=null,markDocument=null;
     const marking=()=>!editing&&['lasso','ellipse'].includes(tool)&&state.cutMode;
@@ -86,7 +86,7 @@
       const recovery=failedMasks.get(next.id+':'+next.sid);if(recovery){raw=clone(recovery.snapshot);dirty=true;failed=true;clampMask();draw();status('已恢复未保存的笔画，请重试保存');return;}
       const target=surface(next.doc.width,next.doc.height),ctx=target.getContext('2d');ctx.fillStyle='black';ctx.fillRect(0,0,target.width,target.height);
       const url=c.mask_id?c.mask_url:c.mask_kind==='candidate'?r?.alpha_url:null;
-      if(url){const img=new Image();img.src=url;await img.decode();ctx.drawImage(img,0,0);}else{ctx.fillStyle='white';ctx.beginPath();if(c.mask_kind==='ellipse')ctx.ellipse(s.x+s.w/2,s.y+s.h/2,s.w/2,s.h/2,0,0,Math.PI*2);else ctx.rect(s.x,s.y,s.w,s.h);ctx.fill();}
+      if(url){const img=new Image();img.crossOrigin='use-credentials';img.src=url;await img.decode();ctx.drawImage(img,0,0);}else{ctx.fillStyle='white';ctx.beginPath();if(c.mask_kind==='ellipse')ctx.ellipse(s.x+s.w/2,s.y+s.h/2,s.w/2,s.h/2,0,0,Math.PI*2);else ctx.rect(s.x,s.y,s.w,s.h);ctx.fill();}
       if(token!==epoch)return;raw=target;clampMask();draw();
     }
     function sync(next){
@@ -171,7 +171,7 @@
       if(e.ctrlKey||e.metaKey){if(!editing)return;if(key==='i')fn=invert;else if(key==='d')fn=deselect;else return;}
       else if(e.altKey)return;
       else{try{const registry=window.ShortcutActions;if(registry?.findAction(e,'atlas',registry.sanitizeOverrides(JSON.parse(window.minimaxAtlasStorage.getItem(registry.storageKey)||'{}'))))return;}catch{}
-        const id={v:'select',h:'hand',b:'brush',e:'eraser',m:window.ShortcutActions?null:'rect',l:'lasso',z:'zoom'}[key];if(id)fn=()=>use(id);else if(editing&&key==='x')fn=()=>{foreground=255-foreground;ui();};else if(editing&&key==='d')fn=()=>{foreground=0;ui();};else if(editing&&['[',']'].includes(key))fn=()=>{q('#atlasMaskSize').value=String(Math.max(1,Math.min(500,Number(q('#atlasMaskSize').value)+(key===']'?5:-5))));};else if((editing||state.cutMode)&&key==='escape')fn=()=>{if(stroke)endStroke(true);else if(selection)deselect();else return use('select');};}
+        const id={v:'select',h:'hand',b:'brush',e:'eraser',m:window.ShortcutActions?null:'rect',l:'lasso',z:'zoom'}[key];if(id)fn=()=>use(id);else if(editing&&key==='x')fn=()=>{foreground=255-foreground;ui();};else if(editing&&key==='d')fn=()=>{foreground=255;ui();};else if(editing&&['[',']'].includes(key))fn=()=>{q('#atlasMaskSize').value=String(Math.max(1,Math.min(500,Number(q('#atlasMaskSize').value)+(key===']'?5:-5))));};else if((editing||state.cutMode)&&key==='escape')fn=()=>{if(stroke)endStroke(true);else if(selection)deselect();else return use('select');};}
       if(fn){e.preventDefault();e.stopImmediatePropagation();void command(fn).catch(()=>{});}
     },true);
     window.addEventListener('beforeunload',e=>{if(dirty||pending||failedMasks.size){e.preventDefault();e.returnValue='';}});

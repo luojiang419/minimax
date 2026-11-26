@@ -171,6 +171,59 @@ def test_desktop_origin_upload_reference_and_submit(atlas_browser, studio, monke
     page.locator('#atlasLocalGenerate').click()
     page.wait_for_function('Object.keys(window.atlasLocalEditor?.getState()?.active || {}).length === 1')
     expect(page.locator('#atlasLocalNotice')).to_contain_text('已更新', timeout=15000)
+    # 真实桌面来源：允许蒙版、图层蒙版和 WebGL 纹理均来自跨域 API。
+    page.locator('#atlasLocalPreviewMask').click()
+    expect(page.locator('#atlasLocalMask')).to_be_visible()
+    page.locator('#atlasLocalPreviewMask').click()
+    page.locator('#atlasToolRail [data-tool=eraser]').click()
+    expect(page.locator('#atlasLayerMask')).to_be_visible()
+    page.wait_for_function('window.AtlasLayers.maskTools.snapshot().tool === "eraser"')
+    page.wait_for_function('window.AtlasLayers.snapshot().preview.ready')
+    slot = page.evaluate('window.atlasLocalHost.getSlots()[0]')
+    point = [int(slot['x'] + 12), int(slot['y'] + slot['h'] / 2)]
+
+    def pixel():
+        return page.evaluate('''async ([x,y]) => {
+          const image = new Image(); image.crossOrigin = 'use-credentials';
+          image.src = window.atlasLocalEditor.getState().output_url; await image.decode();
+          const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
+          const ctx = canvas.getContext('2d'); ctx.drawImage(image,0,0);
+          return [...ctx.getImageData(x,y,1,1).data].slice(0,3);
+        }''', point)
+
+    assert pixel() == [203, 65, 97]
+    box = page.locator('#artboard').bounding_box()
+    x, y = box['x'] + point[0] / 800 * box['width'], box['y'] + point[1] / 600 * box['height']
+    with page.expect_response(lambda response: '/layers/SLOT_' in response.url and response.request.method == 'POST') as saved:
+        page.mouse.click(x, y)
+    assert saved.value.ok
+    page.wait_for_function('window.AtlasLayers.maskTools.snapshot().pending === 0 && !window.AtlasLayers.maskTools.snapshot().dirty')
+    assert pixel() == [88, 125, 105], '橡皮擦应隐藏生成边缘，露出原图'
+    page.locator('#atlasMaskClose').click()
+    page.evaluate('''async () => {
+      const url = new URL(location.href);
+      const id = window.atlasLocalHost.getDocument().document_id;
+      const response = await fetch('/api/image-studio/atlas/documents/' + id + '/save-work', {method:'POST'});
+      if(!response.ok) throw Error('保存作品失败');
+      url.searchParams.set('source', (await response.json()).id);
+      history.replaceState(null, '', url);
+    }''')
+    page.reload()
+    page.wait_for_function('Object.keys(window.atlasLocalEditor?.getState()?.active || {}).length === 1')
+    page.locator('.hotspot').first.click()
+    page.locator('#atlasToolRail [data-tool=brush]').click()
+    expect(page.locator('#atlasLayerMask')).to_be_visible()
+    assert pixel() == [88, 125, 105], '重新载入应保留已擦除边缘'
+    box = page.locator('#artboard').bounding_box()
+    x, y = box['x'] + point[0] / 800 * box['width'], box['y'] + point[1] / 600 * box['height']
+    with page.expect_response(lambda response: '/layers/SLOT_' in response.url and response.request.method == 'POST') as restored:
+        page.mouse.click(x, y)
+    assert restored.value.ok
+    page.wait_for_function('window.AtlasLayers.maskTools.snapshot().pending === 0 && !window.AtlasLayers.maskTools.snapshot().dirty')
+    assert pixel() == [203, 65, 97], '画笔应能恢复擦除处'
+    page.evaluate('window.atlasClosed = false; window.addEventListener("message", e => {if(e.data?.type === "minimax-atlas-closed") window.atlasClosed = true;})')
+    page.locator('#minimaxAtlasBack').click()
+    page.wait_for_function('window.atlasClosed')
     assert any(item.get('atlas_document_id') for item in studio.list('images'))
     assert not errors, errors
 

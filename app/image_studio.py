@@ -253,6 +253,8 @@ class ImageStudio:
             where += (' AND ' if where else ' WHERE ') + "COALESCE(json_extract(data,'$.atlas_internal'),0)=0"
             if table == 'jobs':
                 where += (' AND ' if where else ' WHERE ') + "COALESCE(json_extract(data,'$.abnormal_cleared'),0)=0"
+                # 在 LIMIT 前排除已删空的完成任务，旧记录也不能挤占最近任务名额。
+                where += " AND (COALESCE(json_extract(data,'$.status'),'')<>'completed' OR id IN (SELECT json_extract(data,'$.job_id') FROM images))"
             params = (key_id, limit) if key_id is not None else (limit,)
             items = [
                 json.loads(row[0])
@@ -333,6 +335,9 @@ class ImageStudio:
             if row:
                 job = json.loads(row[0])
                 job["images"] = [item for item in job.get("images", []) if item["id"] != image_id]
+                if not job['images'] and job.get('status') not in {'queued', 'running'}:
+                    # 只清理列表记录；提示词、参考图等元数据仍供原作品回填。
+                    job['abnormal_cleared'] = True
                 db.execute("UPDATE jobs SET data=? WHERE id=?", (json.dumps(job, ensure_ascii=False), job["id"]))
             try:
                 (self.directory / f"{image_id}.png").unlink(missing_ok=True)

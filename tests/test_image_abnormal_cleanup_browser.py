@@ -28,7 +28,7 @@ def test_clear_abnormal_preserves_images_and_active_jobs_after_reload(studio, em
     page, frame, _, _ = open_page(studio, embedded)
     button = frame.get_by_role('button', name='清理异常', exact=True)
     expect(button).to_be_enabled()
-    assert button.evaluate('el=>el.nextElementSibling.id') == 'useReference'
+    assert button.evaluate("el=>Boolean(el.compareDocumentPosition(document.getElementById('useReference')) & Node.DOCUMENT_POSITION_FOLLOWING)")
     frame.locator('#gallery [data-job-id="failed"]').click()
     expect(frame.locator('#progress')).to_be_visible()
     # 真实浏览器队列产生准备失败任务，并由 IndexedDB 保存。

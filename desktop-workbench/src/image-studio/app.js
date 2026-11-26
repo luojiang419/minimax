@@ -478,7 +478,15 @@ $('deleteSelected').onclick=async()=>{
     refreshRevision++;
     const removed=new Set(ids.filter((id,index)=>results[index].status==='fulfilled'));
     state.images=state.images.filter(image=>!removed.has(image.id));
-    for(const job of [...state.jobs,...recentSubmissions.values()])job.images=job.images.filter(image=>!removed.has(image.id));
+    const removedJobs=new Set();
+    for(const job of [...state.jobs,...recentSubmissions.values()]){
+      const affected=job.images.some(image=>removed.has(image.id));
+      job.images=job.images.filter(image=>!removed.has(image.id));
+      if(affected&&!isActive(job)&&!job.images.length)removedJobs.add(job.id);
+    }
+    state.jobs=state.jobs.filter(job=>!removedJobs.has(job.id));
+    for(const id of removedJobs)recentSubmissions.delete(id);
+    if(removedJobs.has(state.currentJob)){state.currentJob='';state.progressVisible=false;$('progress').hidden=true;uploadPanel.clear();saveDraft();}
     for(const id of removed)state.selection.delete(id);
     if(removed.has(state.selectionAnchor))state.selectionAnchor='';
     if(removed.has(state.selected?.id)){

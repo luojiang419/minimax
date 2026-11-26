@@ -7,7 +7,7 @@
   for (const [selector, text] of [
     ['label[for="templateInput"]', '添加一张或多张图片作为原图，也可将图片拖入画布'],
     ['#atlasToolRail [data-tool="select"]', '选择标定（V）：点击标定区进行局部编辑，拖动边角调整范围'],
-    ['#atlasToolRail [data-tool="hand"], #panModeBtn', '手形（H）：拖动画布平移，也可按住中键或 Ctrl 拖拽'],
+    ['#atlasToolRail [data-tool="hand"], #panModeBtn', '手形（H）：拖动画布平移，也可按住空格键＋鼠标左键、中键或 Ctrl 拖拽'],
     ['#atlasToolRail [data-tool="zoom"]', '缩放（Z）：点击放大，按住 Alt 点击缩小，也可使用滚轮缩放'],
     ['#atlasToolRail [data-tool="fit"], #fitViewBtn', '适配画布：恢复全图显示'],
   ]) document.querySelectorAll(selector).forEach(control => {control.title = text;});

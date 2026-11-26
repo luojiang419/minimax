@@ -1,5 +1,14 @@
 /* 操作说明放在对应按钮的原生悬浮提示中，画布保持清爽。 */
 #canvasArea .view-hint { display: none; }
+/* 临时抓手覆盖选区、缩放与画笔光标，拖拽期间显示握住状态。 */
+#canvasArea.pan-mode #artboard,
+#canvasArea.pan-mode .hotspot,
+#canvasArea.pan-mode .resize-handle,
+#canvasArea.pan-mode canvas { cursor: grab !important; }
+#canvasArea.panning #artboard,
+#canvasArea.panning .hotspot,
+#canvasArea.panning .resize-handle,
+#canvasArea.panning canvas { cursor: grabbing !important; }
 /* 窄屏把原版右侧面板作为抽屉显示，避免挤没画布；操作模块保持原样。 */
 @media (max-width: 690px) {
   html, body { height: 100%; overflow: hidden; }

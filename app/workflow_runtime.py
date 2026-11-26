@@ -193,7 +193,7 @@ def serve(root):
     os.chdir(comfy)
     sys.argv = [str(comfy / 'main.py'), '--listen', '127.0.0.1', '--port', str(settings['port']),
                 '--base-directory', str(base), '--models-directory', settings['models'], '--extra-model-paths-config', str(config),
-                '--lowvram', '--reserve-vram', '2', '--vram-headroom', '2', '--disable-auto-launch', '--database-url', 'sqlite:///:memory:']
+                '--lowvram', '--reserve-vram', '0', '--vram-headroom', '0', '--disable-auto-launch', '--database-url', 'sqlite:///:memory:']
     # 工作台与 ComfyUI 都有 app 包；进入独立后端前清理启动器的包命名空间。
     for name in list(sys.modules):
         if name == 'app' or name.startswith('app.'):

@@ -208,7 +208,7 @@ def execute(command: str, args: dict, root: Path, *, service_control=None):
         with LOCK:
             data = read_json(config.CONTROL_PANEL_SETTINGS_FILE, {})
             previous=data.get(field,config.DEFAULT_ACCELERATION_MODE) if field=='acceleration_mode' else None
-            data[field] = value
+            data[field] = 0.0 if field == 'vram_reserve_gb' else value
             if field == 'acceleration_mode':
                 data['sage_attention_enabled'] = value in ('sage_attention', 'turbo_8step_sage')
             write_json(config.CONTROL_PANEL_SETTINGS_FILE, data)

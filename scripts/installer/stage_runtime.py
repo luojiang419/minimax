@@ -110,7 +110,7 @@ def main() -> None:
     (stage / "config/control-panel-settings.json").write_text(json.dumps({
         "close_behavior": "minimize_to_tray", "acceleration_mode": "sage_attention",
         "sage_attention_enabled": True, "nsfw_enabled": False,
-        "nsfw_profile": "aftermidnight", "vram_reserve_gb": 2.0,
+        "nsfw_profile": "aftermidnight", "vram_reserve_gb": 0.0,
     }, indent=2), encoding="utf-8")
     revisions = {}
     for name, path in (("application", ROOT), ("ComfyUI", comfy),

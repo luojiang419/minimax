@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import math
 import os
 import time
 from pathlib import Path
@@ -61,8 +60,8 @@ WEB_PORT = _port_env("MINIMAX_WEB_PORT", 7860)
 
 HF_ENDPOINT = "https://hf-mirror.com"
 PIP_INDEX_URL = "https://pypi.tuna.tsinghua.edu.cn/simple"
-DEFAULT_COMFY_VRAM_HEADROOM_GB = 2.0
-DEFAULT_COMFY_VRAM_RESERVE_GB = 2.0
+DEFAULT_COMFY_VRAM_HEADROOM_GB = 0.0
+DEFAULT_COMFY_VRAM_RESERVE_GB = 0.0
 
 DIFFUSION_MODEL = _string_env(
     "MINIMAX_DIFFUSION_MODEL", "minimax_h3_fl2va_pruned_int8_convrot.safetensors"
@@ -126,32 +125,12 @@ def free_gpu_cache_after_task() -> bool:
 
 
 def comfy_vram_reserve_gb(settings_file: Path | None = None) -> float:
-    """Return the VRAM budget reserved for the OS and other applications.
+    """Office VRAM reservation is retired, including legacy settings/env overrides.
 
-    The old setting/environment names are accepted so existing installations
-    keep their value after upgrading, but the value is now consumed as
-    ComfyUI's ``--reserve-vram`` budget rather than DynamicVRAM headroom.
+    Keep the accessor for older callers; ComfyUI receives an explicit zero so
+    its own default reservation cannot silently restore the office budget.
     """
-    override = os.environ.get("COMFY_VRAM_RESERVE_GB")
-    if not override or not override.strip():
-        override = os.environ.get("COMFY_VRAM_HEADROOM_GB")
-    if override and override.strip():
-        try:
-            value = float(override)
-        except ValueError:
-            return DEFAULT_COMFY_VRAM_RESERVE_GB
-        return value if math.isfinite(value) and 0.0 <= value <= 8.0 else DEFAULT_COMFY_VRAM_RESERVE_GB
-
-    path = settings_file or CONTROL_PANEL_SETTINGS_FILE
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return DEFAULT_COMFY_VRAM_RESERVE_GB
-    value = data.get("vram_reserve_gb", data.get("vram_headroom_gb", DEFAULT_COMFY_VRAM_RESERVE_GB))
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return DEFAULT_COMFY_VRAM_RESERVE_GB
-    value = float(value)
-    return value if math.isfinite(value) and 0.0 <= value <= 8.0 else DEFAULT_COMFY_VRAM_RESERVE_GB
+    return 0.0
 
 
 def acceleration_mode(settings_file: Path | None = None) -> str:

@@ -176,7 +176,7 @@ def serve(root):
     sys.path[:0] = [settings['python_packages'], *settings.get('extra_python_paths', []), str(backend)]
     os.chdir(backend)
     sys.argv = [str(backend / 'main.py'), '--listen', '127.0.0.1', '--port', str(settings['port']),
-                '--base-directory', str(base), '--models-directory', settings['models'], '--lowvram', '--reserve-vram', '2',
+                '--base-directory', str(base), '--models-directory', settings['models'], '--lowvram', '--reserve-vram', '0',
                 '--disable-auto-launch', '--database-url', 'sqlite:///:memory:']
     for name in list(sys.modules):
         if name == 'app' or name.startswith('app.'):

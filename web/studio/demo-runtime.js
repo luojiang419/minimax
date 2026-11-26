@@ -85,7 +85,7 @@ const computePool = new ComputePool({persist:async nodes=>{
   return settings.compute_nodes;
 }});
 let computePoolUI;
-const clusterSettingsUI = bindClusterSettings(root,()=>API);
+const clusterSettingsUI = bindClusterSettings(root,()=>API,{pool:window.MinimaxBrowser ? null : computePool});
 const videoWorkflowUI=bindVideoWorkflowSelector(root,()=>API,{onUseExample:useVideoWorkflowExample,prepare:async()=>{
   // 首次读取也必须先发现实际端口，不能抢在服务地址初始化之前访问默认端口。
   await Promise.resolve();
@@ -128,7 +128,7 @@ function showSettingsGroup(group, target) {
   });
   qsa('[data-setting-pane]').forEach(pane => pane.classList.toggle('active', panes.includes(pane.dataset.settingPane)));
   if (group === 'files') loadStorageSettings();
-  if (group === 'cluster') { if(!window.MinimaxBrowser)openComputeNodeDialog();else clusterSettingsUI.load(); }
+  if (group === 'cluster') clusterSettingsUI.load();
   if (group === 'generation') upscaleSettingsUI.load();
   if (group === 'qwen-api') qwenKeySettings.load();
   if (['workflows','model-composer','model-downloads'].includes(group)) workflowCenterUI.load(group);
@@ -246,7 +246,7 @@ function renderEngineControls() {
   renderVideoSteps();
   qs('.seed-input').disabled = cloud;
   for (const selector of ['.performance-reference-model','.performance-acceleration','.performance-default-steps','.performance-default-steps-preset',
-    '.performance-vram-reserve','.performance-free-cache','.performance-nsfw','.performance-nsfw-profile']) {
+    '.performance-free-cache','.performance-nsfw','.performance-nsfw-profile']) {
     qs(selector).disabled = cloud || isNode();
   }
   qs('.preflight-state').hidden = !cloud;
@@ -3515,7 +3515,6 @@ function renderPerformanceSettings(settings) {
   qs(".performance-acceleration").value = settings.acceleration_mode;
   renderRuntimeCompatibility();
   qs(".performance-default-steps").value = String(settings.default_steps);
-  qs(".performance-vram-reserve").value = String(settings.vram_reserve_gb);
   qs(".performance-nsfw-profile").value = settings.nsfw_profile;
   setToggleState(qs(".performance-free-cache"), settings.free_gpu_cache_after_task);
   setToggleState(qs(".performance-nsfw"), settings.nsfw_enabled);
@@ -3526,7 +3525,7 @@ function renderPerformanceSettings(settings) {
   renderSettingsMode();
   renderEngineControls();
   for (const selector of ['.performance-reference-model','.performance-acceleration','.performance-default-steps','.performance-default-steps-preset',
-    '.performance-vram-reserve','.performance-nsfw-profile','.performance-free-cache','.performance-nsfw']) {
+    '.performance-nsfw-profile','.performance-free-cache','.performance-nsfw']) {
     qs(selector).disabled = isNode();
   }
   updateCloudPointBadges();
@@ -3667,7 +3666,6 @@ function bindPerformanceSettings() {
   const cloudCloneReference = qs(".performance-cloud-clone-reference");
   const steps = qs(".performance-default-steps");
   const stepPresets = qs(".performance-default-steps-preset");
-  const vram = qs(".performance-vram-reserve");
   const freeCache = qs(".performance-free-cache");
   const nsfw = qs(".performance-nsfw");
   const profile = qs(".performance-nsfw-profile");
@@ -3689,7 +3687,6 @@ function bindPerformanceSettings() {
     stepPresets.value = '';
     steps.dispatchEvent(new Event('change'));
   });
-  vram.addEventListener("change", () => savePerformanceSetting(vram, "set_vram_reserve", { reserveGb: Number(vram.value) }));
   freeCache.addEventListener("click", () => savePerformanceSetting(freeCache, "set_free_gpu_cache_after_task", { enabled: freeCache.classList.contains("off") }));
   nsfw.addEventListener("click", () => savePerformanceSetting(nsfw, "set_nsfw_enabled", { enabled: nsfw.classList.contains("off") }));
   profile.addEventListener("change", () => savePerformanceSetting(profile, "set_nsfw_profile", { profile: profile.value }));

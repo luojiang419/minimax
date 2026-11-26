@@ -2,7 +2,7 @@
     [string]$RepoId = 'jiangjiang419/minimaxh3',
     [string]$BundlePath = '',
     [string]$VerificationPath = '',
-    [ValidateSet('h3', 'qwen', 'qwen-background','launcher','linux','shot','workflow','moss','minimax-image')][string]$Feature = 'h3'
+    [ValidateSet('h3', 'qwen', 'qwen-background','launcher','linux','shot','workflow','moss','minimax-image','creative-tools')][string]$Feature = 'h3'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,6 +17,15 @@ if ($Feature -eq 'moss') {
     try { & $Python -m app.moss_dependencies --root $Root --publish --bundle-dir $BundlePath --repo $RepoId --output $VerificationPath }
     finally { Pop-Location }
     if ($LASTEXITCODE -ne 0) { throw 'MOSS 独立依赖发布或公开完整下载校验失败，禁止发布工作台更新' }
+    return
+}
+if ($Feature -eq 'creative-tools') {
+    if ($RepoId -ne 'jiangjiang419/minimaxh3') { throw '创作资源通道固定为 jiangjiang419/minimaxh3' }
+    if (-not $VerificationPath) { $VerificationPath=Join-Path $Root '.tmp/creative-tools-resources-verified.json' }
+    $CreativeArgs = @('--publish', '--output', $VerificationPath)
+    if ($BundlePath) { $CreativeArgs += @('--bundle', $BundlePath) }
+    & $Python (Join-Path $Root 'scripts/publish_creative_resources.py') @CreativeArgs
+    if ($LASTEXITCODE -ne 0) { throw '局部编辑与片场资源发布或匿名校验失败' }
     return
 }
 if ($Feature -eq 'shot') {

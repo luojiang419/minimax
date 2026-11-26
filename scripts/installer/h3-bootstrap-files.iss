@@ -75,3 +75,8 @@ Source: "{#ProjectRoot}\app\seedvr_video.py"; DestDir: "{app}\app"; Flags: ignor
 ; MiniMax Image按需补齐；不携带权重或后端兼容归档。
 Source: "{#ProjectRoot}\scripts\minimax-image-models.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\minimax-image-dependencies.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+
+; 局部编辑与 AI 片场完整资源清单；大型权重按需从魔塔下载。
+Source: "{#ProjectRoot}\app\creative_resources.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\creative-tools-resources.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\third_party\sam\*"; DestDir: "{app}\third_party\sam"; Flags: ignoreversion uninsneveruninstall

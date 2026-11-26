@@ -37,6 +37,14 @@ FEATURES = {
         'web/image-studio/index.html': ('id="reuseImages"', 'id="modelPreparation"'),
         'web/image-studio/app.js': ("$('reuseImages').onclick", "modelPreparing===base", 'referencesLoading>0||Boolean(error)'),
     },
+    'creative-tools-modelscope-recovery': {
+        'app/creative_resources.py': ('def sam_path(', 'def install_web_recovery(', 'download_verified(', 'valid_tree('),
+        'app/atlas_upstream/local_masks.py': ('from ..creative_resources import sam_path', 'return sam_path('),
+        'app/atlas_workbench.py': ('install_web_recovery(app, ROOT_DIR, WEB_DIR)',),
+        'app/ai_set.py': ('install_web_recovery(app,',),
+        'scripts/creative-tools-resources.json': ('"feature": "creative-tools"', '"sam":', '"web":'),
+        'scripts/installer/publish_modelscope_update.ps1': ('-Feature creative-tools',),
+    },
     'assistant-model-variants-and-vram': {
         'app/local_assistant_variants.py': ('FAMILIES = {', 'VARIANTS = (', 'PROJECTORS = ('),
         'app/local_assistant_models.py': ('def _mirror_matches(', 'def _is_modelscope(', 'probe_modelscope'),

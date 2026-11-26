@@ -198,6 +198,9 @@ class AtlasWorkbench:
 
 def install_routes(app, studio, browser_session):
     from .atlas_generation import is_color_edit
+    from .config import ROOT_DIR, WEB_DIR
+    from .creative_resources import install_web_recovery
+    install_web_recovery(app, ROOT_DIR, WEB_DIR)
     bridge = AtlasWorkbench(studio)
 
     async def scope(request: Request):

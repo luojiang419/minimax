@@ -1,19 +1,21 @@
 {
   "schema": 1,
-  "version": "0.4.195",
-  "release_branch": "release/workbench-0.4.195-local-editing",
-  "source_commit": "84fe04e57c2769cecc86edd8e1bce7ffb613716a",
-  "verified_at": "2026-11-26T23:39:03.962217+08:00",
+  "version": "0.4.196",
+  "release_branch": "release/workbench-0.4.196-standard-video",
+  "source_commit": "7577d159955579ac66dde756af7c574264d799d0",
+  "verified_at": "2026-11-27T23:01:21.958699+08:00",
   "platform": "windows",
   "modelscope_repo": "jiangjiang419/minimaxh3",
   "publication_status": "published",
   "asset": {
-    "name": "MiniMax-H3-Workbench-Setup-0.4.195.exe",
-    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.195/MiniMax-H3-Workbench-Setup-0.4.195.exe",
-    "size": 36341245,
-    "sha256": "78ee640937193cf79b36dfd1d24bc8314f49c36c53b2c68b3d845e372a75f195"
+    "name": "MiniMax-H3-Workbench-Setup-0.4.196.exe",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.196/MiniMax-H3-Workbench-Setup-0.4.196.exe",
+    "size": 36343719,
+    "sha256": "554fdbd712102c6db061af5f9037769c7a7acc556b10c170f4963facf7ca7583"
   },
   "feature_groups": [
+    "low-vram-standard-video-choice",
+    "resident-local-assistant-and-generation-handoff",
     "atlas-in-place-gallery",
     "video-task-history-and-selected-path",
     "local-assistant-unified-test",
@@ -83,37 +85,29 @@
     "assistant_cpu": "b12559-win-cpu-x64-1"
   },
   "validation": {
-    "packaged_backend_and_web_cases_verified": 88,
-    "payload_sources_verified": 678,
+    "source_regression_cases_verified": 171,
+    "packaged_backend_and_web_cases_verified": 144,
+    "payload_sources_verified": 679,
     "web_manifest_hashes_verified": 278,
-    "feature_groups_verified": 56,
+    "feature_groups_verified": 58,
+    "low_vram_standard_selection": "Web and packaged desktop assets; 8/12/16GB simulated policy",
+    "standard_mode_survives_mode_switch_and_workflow_refresh": true,
+    "explicit_standard_bypasses_automatic_four_step_workflow": true,
+    "webview_cache_version": "workbench-0.4.196-standard-video-20261127",
     "sam_device": "cpu",
     "sam_gpu_deferred": true,
-    "packaged_image_generation": "deterministic fixture",
-    "local_sam_loaded_and_ready": true,
-    "local_sam_resource_regression_cases": 17,
-    "single_card_per_edit_project": true,
-    "packaged_existing_sam_cache_reused_without_network": true,
-    "local_version_running": "0.4.195",
-    "local_project_cards_consolidated_from": 9,
-    "local_project_cards_consolidated_to": 1,
+    "actual_video_rendering": false,
     "public_download_entries_verified": 422,
-    "observed_local_edit_generation_status": "succeeded",
-    "real_image_and_sam_evidence": [
-      "开发任务/333-图片全屏局部编辑.md",
-      "开发任务/348-局部编辑与AI片场魔塔自动补齐.md"
-    ],
     "anonymous_installer_full_download_verified": true,
     "latest_normal_and_uncached_match": true,
     "installer_range_offsets_verified": [
       0,
       1024
-    ],
-    "same_project_reopened": true
+    ]
   },
-  "task_document": "开发任务/349-工作台0.4.195局部编辑累计发布.md",
-  "receipt": "release/workbench-local-editing-0.4.195/h3-build-receipt.json",
-  "evidence_directory": "release/workbench-local-editing-0.4.195",
+  "task_document": "开发任务/351-工作台0.4.196低显存标准视频发布.md",
+  "receipt": "release/workbench-standard-video-0.4.196/h3-build-receipt.json",
+  "evidence_directory": "release/workbench-standard-video-0.4.196",
   "minimax_image_dependency": {
     "version": "20261114-minimax-image-1",
     "manifest_sha256": "1c7a63d310cdabc64907420634a19877c534e0a3d78586431cbcfde7c7c08c2b",
@@ -144,17 +138,17 @@
     ]
   },
   "verification": {
-    "packaged_native_file_version": "0.4.195",
+    "packaged_native_file_version": "0.4.196",
     "public_verification": {
-      "version": "0.4.195",
-      "verified_at": "2026-11-26T23:39:03.962217+08:00",
+      "version": "0.4.196",
+      "verified_at": "2026-11-27T23:01:21.958699+08:00",
       "verified": true,
       "latest_normal_and_uncached_match": true,
       "anonymous_installer_full_download": {
-        "version": "0.4.195",
-        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.195/MiniMax-H3-Workbench-Setup-0.4.195.exe",
-        "size": 36341245,
-        "sha256": "78ee640937193cf79b36dfd1d24bc8314f49c36c53b2c68b3d845e372a75f195",
+        "version": "0.4.196",
+        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.196/MiniMax-H3-Workbench-Setup-0.4.196.exe",
+        "size": 36343719,
+        "sha256": "554fdbd712102c6db061af5f9037769c7a7acc556b10c170f4963facf7ca7583",
         "verified": true
       },
       "range_offsets": [
@@ -162,16 +156,15 @@
         1024
       ],
       "asset": {
-        "name": "MiniMax-H3-Workbench-Setup-0.4.195.exe",
-        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.195/MiniMax-H3-Workbench-Setup-0.4.195.exe",
-        "size": 36341245,
-        "sha256": "78ee640937193cf79b36dfd1d24bc8314f49c36c53b2c68b3d845e372a75f195"
+        "name": "MiniMax-H3-Workbench-Setup-0.4.196.exe",
+        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.196/MiniMax-H3-Workbench-Setup-0.4.196.exe",
+        "size": 36343719,
+        "sha256": "554fdbd712102c6db061af5f9037769c7a7acc556b10c170f4963facf7ca7583"
       }
     },
-    "package_verification": "release/workbench-local-editing-0.4.195/package-verification.json",
-    "local_install_verification": "release/workbench-local-editing-0.4.195/local-install-verification.json"
+    "package_verification": "release/workbench-standard-video-0.4.196/package-verification.json"
   },
-  "previous_public_version": "0.4.193",
+  "previous_public_version": "0.4.195",
   "withdrawal_history": [
     {
       "version": "0.4.183",
@@ -224,7 +217,7 @@
     "modelscope_commit": "e715f79ea809c1009d953309623c97eb07e3329c",
     "task_document": "开发任务/344-工作台0.4.194图片创作累计发布.md"
   },
-  "previous_public_source_commit": "884e2d0e31bd5dd69c452970872a04f1b1ac6d5d",
+  "previous_public_source_commit": "84fe04e57c2769cecc86edd8e1bce7ffb613716a",
   "creative_tools": {
     "manifest_url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261126-creative-tools-2/manifest.json",
     "sam_version": "20261126-creative-tools-1",

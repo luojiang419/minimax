@@ -10,6 +10,14 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'resident-local-assistant-and-generation-handoff': {
+        'app/local_assistant_runtime.py': ('def load(model_id):', "phase='resident'", 'residency.register(OUTPUT_DIR'),
+        'app/local_assistant_residency.py': ('def release(directory):', 'process.wait(timeout=8)', 'release_requested'),
+        'app/gpu_scheduler.py': ('def check_handoff():', 'release_assistant(directory)'),
+        'app/local_assistant.py': ("action == 'load'", "action == 'status'"),
+        'desktop-workbench/src/local-assistant.js': ('data-la-lifecycle', "action:'load'", "action:'release'"),
+        'web/studio/local-assistant.js': ('data-la-lifecycle', "action:'load'", "action:'release'"),
+    },
     'atlas-in-place-gallery': {
         'app/atlas_workbench.py': ('uuid.NAMESPACE_URL, work_key', 'atlas_revision={state["revision"]}', "old['atlas_internal'] = True"),
         'desktop-workbench/src/image-studio/app.js': ('thumbnail.src!==image.url', 'const images=[...nextJobs.flatMap(job=>job.images),'),

@@ -658,6 +658,8 @@ class ImageStudio:
                 local_edit_current=0,
                 transparent=bool(source.get("transparent")),
             )
+        from .local_assistant_residency import release as release_assistant
+        release_assistant(OUTPUT_DIR)
         with self._control:
             self.save("jobs", job)
             self._futures[job_id] = self.executor.submit(self.run, copy.deepcopy(job), references, external_settings)

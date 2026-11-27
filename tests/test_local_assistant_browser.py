@@ -10,6 +10,58 @@ pytest_plugins=('tests.test_image_studio_viewer_browser',)
 
 
 @pytest.mark.parametrize('width',[1280,540])
+def test_manual_model_lifecycle_visible_when_collapsed_and_cancelable(studio,width):
+    page,_,data,errors,_=install(studio)
+    page.set_viewport_size({'width':width,'height':1000})
+    data['providers']=[{'id':'local-assistant','name':'本地模型','baseUrl':'local://assistant',
+                        'defaultModel':'fixture','models':['fixture'],'enabled':True,'serverManaged':True}]
+    page.reload()
+    state={'busy':False,'loaded':False,'pid':None,'message':'本地模型未加载'}
+    commands=[];held=[]
+    catalog={'models':[{'id':'fixture','name':'Qwen3.5 9B','size':5680522464,'ready':True,'engine':'llama'}],
+             'directories':[],'runtime':{'ready':True,'source':'本地 GPU'},'config':{'context_tokens':0}}
+
+    def command(route):
+        request=route.request.post_data_json['request'];commands.append(request)
+        if request['action']=='catalog':return route.fulfill(json={**catalog,'inference':state})
+        if request['action']=='load':
+            state.update(busy=True,message='正在加载本地模型')
+            held.append(route)
+            return
+        if request['action']=='release':
+            state.update(busy=False,loaded=False,pid=None,message='本地模型已卸载')
+            for pending in held:pending.fulfill(status=400,json={'detail':'本地助手已卸载'})
+            held.clear()
+        return route.fulfill(json=state)
+
+    page.route('**/api/workbench/command/local_assistant',command)
+    page.locator('.local-assistant').wait_for(state='attached')
+    page.locator('.dock [data-target="settings"]').click()
+    page.locator('[data-setting="assistant"]').click()
+    button=page.locator('[data-la-lifecycle]')
+    expect(button).to_be_visible()
+    expect(button).to_have_text('加载模型')
+    expect(page.locator('.local-assistant details')).not_to_have_attribute('open','')
+    button.click()
+    expect(button).to_have_text('卸载模型')
+    expect(button).to_be_enabled()
+    button.click()
+    expect(button).to_have_text('加载模型')
+    button.click()
+    expect(button).to_have_text('卸载模型')
+    state.update(busy=False,loaded=True,pid=123,message='本地模型已加载，连续对话保持常驻')
+    held.pop().fulfill(json=state)
+    expect(page.locator('[data-la-inference]')).to_contain_text('连续对话保持常驻')
+    page.screenshot(path=str(OUT/f'local-assistant-resident-{width}.png'),animations='disabled')
+    # 后端因其他页面的生成任务卸载，折叠状态下也会同步按钮。
+    state.update(busy=False,loaded=False,pid=None,message='本地模型已卸载')
+    expect(button).to_have_text('加载模型',timeout=5000)
+    assert len([c for c in commands if c['action']=='load'])==2
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    assert not errors
+
+
+@pytest.mark.parametrize('width',[1280,540])
 def test_local_model_selection_context_and_disable(studio,width):
     page,base,data,errors,_=install(studio)
     page.set_viewport_size({'width':width,'height':1000})

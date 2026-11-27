@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 import psutil
 
 from .process_lock import InterProcessLock
+from .local_assistant_residency import release as release_assistant
 
 
 def _ticket(directory: Path, job_id: str, kind="video") -> Path:
@@ -31,6 +32,7 @@ def _write(path: Path, value: dict) -> None:
 
 
 def reserve_video(directory: Path, job_id: str) -> None:
+    release_assistant(directory)
     _write(_ticket(directory, job_id), {
         "pid": os.getpid(), "created": psutil.Process().create_time(),
     })
@@ -88,6 +90,11 @@ def _should_yield(directory: Path, kind: str) -> bool:
 
 @contextmanager
 def _gpu_slot(directory: Path, kind: str, waiting, timeout, check=lambda: None):
+    release_assistant(directory)
+    def check_handoff():
+        check()
+        release_assistant(directory)
+
     deadline = time.monotonic() + timeout
     notified = False
     while True:
@@ -100,10 +107,11 @@ def _gpu_slot(directory: Path, kind: str, waiting, timeout, check=lambda: None):
                 notified = True
             time.sleep(0.1)
             continue
-        with InterProcessLock(directory / "runtime/clone-gpu.lock", max(0, deadline - time.monotonic()), check):
+        with InterProcessLock(directory / "runtime/clone-gpu.lock", max(0, deadline - time.monotonic()), check_handoff):
             check()
             # 等锁期间可能收到另一类任务，必须在锁内重新检查交接。
             if not _should_yield(directory, kind):
+                release_assistant(directory)
                 yield
                 return
 

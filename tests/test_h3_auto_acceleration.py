@@ -182,3 +182,23 @@ def test_automatic_job_uses_correct_model_and_first_use_prepares_missing_resourc
             assert manager.get(job.id).message == '工作流资源准备失败'
     else:
         assert job.workflow is None and job.steps == 12
+
+
+@pytest.mark.parametrize('vram', [8, 12])
+@pytest.mark.parametrize('mode', ['references', 'keyframes'])
+def test_explicit_standard_video_bypasses_low_vram_automatic_workflow(tmp_path, monkeypatch, vram, mode):
+    from app.job_store import JobStore
+
+    jobs = make_center(tmp_path, monkeypatch)
+    monkeypatch.setattr(jobs, 'gpu_memory_total_gb', lambda: vram)
+    manager = jobs.JobManager(store=JobStore(tmp_path/'jobs.sqlite3'), library=Mock(), migrate_legacy=False)
+    manager._comfy = Mock();manager._comfy.startup_status.return_value = {}
+    manager._comfy.supports_reference_streaming.return_value = True
+    manager._executor.shutdown();manager._executor = Mock()
+    job = manager.create({'workflow_id': '__legacy__', 'mode': mode, 'prompt': 'A paper boat by a lake.',
+        'duration': 2, 'steps': 12, 'resolution': '0.2MP 16:9 - 608x352',
+        'reference_images': ['1.jpg'] if mode == 'references' else [], 'reference_model': 'fl2va'})
+    request = manager._executor.submit.call_args.args[3]
+    assert job.workflow is None and job.steps == 12
+    assert request.mode == mode and request.reference_model == 'fl2va'
+    assert not job.external_models.get('pending_workflow_resources')

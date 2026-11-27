@@ -253,17 +253,17 @@ def test_template_tokenizer_sees_full_prompt_and_images_bypass_text_estimates():
     client.post.assert_not_called()
 
 
-def test_runtime_releases_owned_server_on_success_and_failure(configured,monkeypatch):
+def test_runtime_keeps_owned_server_on_success_and_releases_on_failure(configured,monkeypatch):
     monkeypatch.setattr(models,'get_model',lambda _: {'id':'fixture','path':'fixture.gguf'})
     monkeypatch.setattr(models,'runtime',lambda:{'gpu':False})
     monkeypatch.setattr(runtime,'OUTPUT_DIR',configured/'outputs')
     disposed=Mock();monkeypatch.setattr(runtime,'_dispose_server',disposed)
     monkeypatch.setattr(runtime,'_llama',lambda *args:'完整输出')
     assert runtime.complete('fixture',[{'role':'user','content':'测试'}])=='完整输出'
-    assert disposed.call_count==1
+    assert disposed.call_count==0
     monkeypatch.setattr(runtime,'_llama',Mock(side_effect=runtime.PlannerOutputTruncated('输出截断')))
     with pytest.raises(runtime.PlannerOutputTruncated):runtime.complete('fixture',[{'role':'user','content':'测试'}])
-    assert disposed.call_count==2 and runtime.status()['pid'] is None
+    assert disposed.call_count==1 and runtime.status()['pid'] is None
 
 
 def test_shared_model_cannot_be_deleted(configured):

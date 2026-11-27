@@ -278,6 +278,7 @@ def video_manager(studio):
     manager._store, manager._library = Mock(), Mock()
     manager._store.generation_tail_seconds.return_value = 0
     manager._comfy = studio.comfy
+    manager._queue_upscale = None
     return manager
 
 

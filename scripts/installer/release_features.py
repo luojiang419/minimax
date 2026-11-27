@@ -10,6 +10,10 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'low-vram-standard-video-choice': {
+        'desktop-workbench/src/workflow-center.js': ("legacy.hidden=policy.effective_mode==='vsa_4step'||!id||id==='__legacy__'||id==='h3-default'",),
+        'web/studio/workflow-center.js': ("legacy.hidden=policy.effective_mode==='vsa_4step'||!id||id==='__legacy__'||id==='h3-default'",),
+    },
     'resident-local-assistant-and-generation-handoff': {
         'app/local_assistant_runtime.py': ('def load(model_id):', "phase='resident'", 'residency.register(OUTPUT_DIR'),
         'app/local_assistant_residency.py': ('def release(directory):', 'process.wait(timeout=8)', 'release_requested'),

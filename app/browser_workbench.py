@@ -1,12 +1,14 @@
 """共享创作界面的浏览器接口及受管理入口保护的主机设置。"""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import tempfile
+import re
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse
 from starlette.background import BackgroundTask
 
@@ -94,6 +96,42 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
             raise HTTPException(404,'接口不存在') from error
         except (ValueError,TypeError,RuntimeError) as error:
             raise HTTPException(400,str(error)) from error
+
+    @router.post('/api/workbench/workflow-lora')
+    def import_workflow_lora(request: Request, family: str = Form(...), file: UploadFile = File(...)):
+        check_management_request(request)
+        if public_edition:
+            from .public_settings import is_owner
+            if not is_owner(request, root):
+                raise HTTPException(401, '请先使用实例管理码解锁设置')
+        from .workflow_center import Center, FAMILIES
+        from .external_models import identify
+        center = Center(root)
+        name = file.filename or ''
+        if (family not in FAMILIES or Path(name).suffix.lower() not in {'.safetensors', '.gguf'}
+                or re.search(r'[<>:"/\\|?*\x00-\x1f]', name) or Path(name).is_reserved()):
+            raise HTTPException(400, '请选择有效的 LoRA 权重文件')
+        try:
+            center.check_family(family)
+            folder = center.model_root / 'loras' / 'workbench-imports'
+            folder.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=folder) as temp:
+                staged = Path(temp) / name
+                digest = hashlib.sha256()
+                with staged.open('wb') as output:
+                    while chunk := file.file.read(1024 * 1024):
+                        output.write(chunk)
+                        digest.update(chunk)
+                if not {'lora', 'turbo'}.intersection(identify(staged, FAMILIES[family])):
+                    raise ValueError('模型与此工作流的 LoRA 不兼容')
+                target = folder / digest.hexdigest() / name
+                target.parent.mkdir(exist_ok=True)
+                if not target.exists():
+                    staged.replace(target)
+            return center.command({'action': 'import', 'path': str(target), 'family': family,
+                                   'role': 'lora', 'overview': True})
+        except (OSError, ValueError, TypeError) as error:
+            raise HTTPException(400, str(error)) from error
 
     @router.get('/api/workflows')
     def workflows(request: Request):

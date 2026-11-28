@@ -30,7 +30,7 @@ def upscale_saved_video(source_name: str, *, root: Path = ROOT_DIR, settings: di
     if not force and target.is_file() and target.stat().st_size > 0:
         return target
     from .workflow_preparation import prepare_upscale_resources
-    from .local_assistant_residency import release as release_assistant
+    from .local_assistant_residency import release_for_generation as release_assistant
 
     release_assistant(root / 'outputs')
     prepare_upscale_resources(root, settings, emit=lambda percent, message: print(f'{percent}% {message}', flush=True))

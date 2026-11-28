@@ -69,6 +69,11 @@ def _decrypt_assistant_key(encrypted: str) -> str:
         kernel32.LocalFree(output_blob.pbData)
 
 
+def shared_assistant_providers(config_dir: Path) -> list[dict]:
+    path = config_dir / "video-studio-assistant-providers.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
+
+
 def load_assistant_providers(path: Path | None = None) -> list[dict]:
     if path is None:
         from .config import ASSISTANT_PROVIDERS_FILE
@@ -78,13 +83,15 @@ def load_assistant_providers(path: Path | None = None) -> list[dict]:
             value = json.loads(path.read_text(encoding="utf-8"))
             break
         except FileNotFoundError:
-            return []
+            value = []
+            break
         except (OSError, json.JSONDecodeError) as exc:
             if attempt == 2:
                 raise ValueError("AI 助手共享配置读取失败，请在工作台重新保存") from exc
             time.sleep(0.05)
     if not isinstance(value, list) or len(value) > 20:
         raise ValueError("AI 助手共享配置无效")
+    value += shared_assistant_providers(path.parent)
     providers = []
     local_enabled = False
     for item in value:

@@ -658,7 +658,7 @@ class ImageStudio:
                 local_edit_current=0,
                 transparent=bool(source.get("transparent")),
             )
-        from .local_assistant_residency import release as release_assistant
+        from .local_assistant_residency import release_for_generation as release_assistant
         release_assistant(OUTPUT_DIR)
         with self._control:
             self.save("jobs", job)

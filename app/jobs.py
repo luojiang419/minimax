@@ -250,7 +250,7 @@ class JobManager:
             workflow={k: workflow[k] for k in ('id', 'name', 'family', 'steps', 'cfg')} if workflow else None,
         )
         from .config import OUTPUT_DIR
-        from .local_assistant_residency import release as release_assistant
+        from .local_assistant_residency import release_for_generation as release_assistant
         release_assistant(OUTPUT_DIR)
         self._store.save(asdict(job))
         with self._lock:

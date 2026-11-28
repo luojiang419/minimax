@@ -2,6 +2,15 @@
   </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="./external-model-settings.css?v=20261021"><link rel="stylesheet" href="./workflow-center.css?v=0.4.182"><link rel="stylesheet" href="./works-batch.css?v=20261029"><link rel="stylesheet" href="./cluster-settings.css"><link rel="stylesheet" href="./compute-pool.css"></head><body>
 <div id="minimax-plan" aria-label="MiniMax H3 一体化工作台">
   <style>
+    .companion-software{display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:12px}
+    .companion-software[hidden]{display:none}
+    .companion-software button{width:34px;height:34px;padding:5px;border-radius:8px}
+    .companion-software button[data-installed="false"] img{filter:grayscale(1);opacity:.44}
+    .companion-software img{display:block;width:100%;height:100%;object-fit:contain}
+    .companion-contact{width:min(330px,calc(100% - 30px));max-height:90vh;padding:18px;border-radius:14px}
+    .companion-contact img{display:block;width:100%;max-height:55vh;object-fit:contain;margin-block:12px}
+    @media(max-width:600px){.companion-software>span{display:none}}
+
     #minimax-plan.reduce-motion *,
     #minimax-plan.reduce-motion *:before,
     #minimax-plan.reduce-motion *:after {
@@ -2945,6 +2954,7 @@
       </div>
       <div class="title-actions">
         <div class="editor-mode-slot" hidden></div>
+        <div class="companion-software" hidden></div>
         <div class="platform-run-switch" role="group" aria-label="运行模式">
           <span class="badge cloud-points" hidden title="当前可用积分">积分 --</span>
           <div class="platform-run-options">
@@ -3347,6 +3357,7 @@
           <button type="button" data-setting="connection">连接与服务</button>
           <button type="button" data-setting="cluster">集群服务器</button>
           <button type="button" data-setting="assistant">AI 助手</button>
+          <button type="button" data-setting="api-config">API 配置</button>
           <details class="settings-nav-group">
             <summary>工作流与模型</summary>
             <div class="settings-subnav" role="group" aria-label="工作流与模型">
@@ -3630,10 +3641,12 @@
               <div><strong>启用 AI 助手与提示词优化</strong><small>关闭后直接使用你填写的提示词，不调用 AI 助手或本地 Qwen；适用于使用 Codex 等工具自行编写提示词。</small><small class="assistant-toggle-state" role="status">正在读取开关状态…</small></div>
               <button class="toggle assistant-master-toggle" type="button" role="switch" aria-label="启用 AI 助手与提示词优化" aria-checked="true" disabled></button>
             </div>
+          </div>
+          <div class="settings-pane" data-setting-pane="api-config">
             <div class="provider-toolbar">
               <div>
                 <h3>API 配置</h3>
-                <p class="subtitle">按顺序使用可用配置，失败时自动切换</p>
+                <p class="subtitle">用于图片、H3 视频和 AI 片场的提示词优化</p>
               </div>
               <div class="inline"><button class="secondary test-api-chat" type="button">测试 API</button><button class="primary add-provider" type="button">
                 添加 API
@@ -4073,7 +4086,7 @@
     </nav>
   </div>
   <iframe class="platform-shell" data-src="./cloud-mode/index.html?embedded=1" title="MiniMax Studio 云端模式" hidden></iframe>
-  <script type="module" src="./demo-runtime.js?v=service-uptime-20261119"></script>
+  <script type="module" src="./demo-runtime.js?v=companion-20261128"></script>
   <script type="module" src="./updater-ui.js?v=20261017-shared-motion"></script>
 </div>
 </body></html>

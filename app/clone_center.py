@@ -581,7 +581,7 @@ class CloneManager:
                 payload["compiled_snapshot"] = True
         else:
             raise ValueError("不支持的任务")
-        from .local_assistant_residency import release as release_assistant
+        from .local_assistant_residency import release_for_generation as release_assistant
         release_assistant(OUTPUT_DIR)
         id = uuid4().hex
         self.folder(id).mkdir()
@@ -874,7 +874,7 @@ class CloneManager:
 
     def gpu_work(self, id, callback):
         from .gpu_scheduler import release_local_models_for_auxiliary
-        from .local_assistant_residency import release as release_assistant
+        from .local_assistant_residency import release_for_generation as release_assistant
 
         self.update(id, message="等待其他模型任务释放显存")
         release_assistant(OUTPUT_DIR)
@@ -1747,7 +1747,7 @@ def install_routes(app, jobs, archive, *, manager=None, interval_generation=True
                 "bindings": bindings,
             }, ensure_ascii=False), encoding="utf-8")
             try:
-                from .local_assistant_residency import release as release_assistant
+                from .local_assistant_residency import release_for_generation as release_assistant
                 release_assistant(OUTPUT_DIR)
                 with InterProcessLock(GPU_LOCK, 600, lambda: release_assistant(OUTPUT_DIR)):
                     release_assistant(OUTPUT_DIR)

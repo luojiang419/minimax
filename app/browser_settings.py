@@ -16,6 +16,7 @@ from .prompt_optimizer import (
     _decrypt_assistant_key,
     _normalize_provider_base_url,
     _provider_completion,
+    shared_assistant_providers,
 )
 from .upscale_settings import inspect_upscale_settings, save_upscale_settings
 
@@ -49,6 +50,31 @@ def write_json(path: Path, data) -> None:
         os.replace(name, path)
     finally:
         Path(name).unlink(missing_ok=True)
+
+
+def companion_installed(products, executables):
+    if os.name != 'nt':
+        return False
+    import winreg
+
+    uninstall = r'Software\Microsoft\Windows\CurrentVersion\Uninstall'
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        for view in (winreg.KEY_WOW64_32KEY, winreg.KEY_WOW64_64KEY):
+            try:
+                with winreg.OpenKey(hive, uninstall, 0, winreg.KEY_READ | view) as catalog:
+                    for index in range(winreg.QueryInfoKey(catalog)[0]):
+                        try:
+                            with winreg.OpenKey(catalog, winreg.EnumKey(catalog, index)) as entry:
+                                name = winreg.QueryValueEx(entry, 'DisplayName')[0].casefold()
+                                if any(product in name for product in products):
+                                    directory = Path(winreg.QueryValueEx(entry, 'InstallLocation')[0].strip().strip('"'))
+                                    if any((directory / exe).is_file() for exe in executables):
+                                        return True
+                        except OSError:
+                            continue
+            except OSError:
+                continue
+    return False
 
 
 def public_providers() -> list[dict]:
@@ -131,7 +157,7 @@ def assistant_request(command: str, args: dict, root: Path):
     if not isinstance(key, str):
         raise TypeError('API Key 无效')
     if not key and request.get('providerId'):
-        saved = next((item for item in read_json(config.ASSISTANT_PROVIDERS_FILE, [])
+        saved = next((item for item in [*read_json(config.ASSISTANT_PROVIDERS_FILE, []), *shared_assistant_providers(root / 'config')]
                       if item['id'] == request['providerId']), None)
         if saved is None:
             raise ValueError('助手配置已删除，请刷新页面')
@@ -216,6 +242,17 @@ def execute(command: str, args: dict, root: Path, *, service_control=None):
             from .managed_service import manually_stopped
             if not manually_stopped(root) and service_control.state.get('action')!='stop':service_control.request('restart')
         return True
+    if command == 'companion_integration':
+        local = Path(os.environ.get('LOCALAPPDATA', ''))
+        video = ((local / 'H3 Video Studio/h3-video-studio.exe').is_file()
+                 or companion_installed(('h3 video studio',), ('h3-video-studio.exe',)))
+        audio_names = ('VoxCPM Studio.exe', 'JVOX Studio配音系统.exe')
+        audio = (any((root.with_name('VoxCPM-2.0.2') / name).is_file() for name in audio_names)
+                 or companion_installed(('voxcpm', 'jvox'), audio_names))
+        providers = [{**{key: value for key, value in item.items() if key != 'encryptedKey'},
+                      'hasKey': bool(item.get('encryptedKey')), 'serverManaged': True}
+                     for item in shared_assistant_providers(root / 'config')]
+        return {'videoStudio': video, 'audio': audio, 'providers': providers}
     if command == 'save_assistant_providers':
         return save_providers(args.get('providers'), root)
     if command in ('fetch_assistant_models', 'chat_assistant_api'):

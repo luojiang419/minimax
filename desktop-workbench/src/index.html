@@ -3657,6 +3657,7 @@
                 <button type="button" class="secondary generation-api-recommend">推荐 API</button>
               </div>
             </div>
+            <div class="generation-api-catalog-body" id="workbench-api-catalog">
             <section data-api-panel="assistant" id="workbench-assistant-apis" hidden>
             <div class="provider-toolbar"><div><h3>AI 助手</h3><p class="subtitle">用于生成提示词优化与对话</p></div><button class="secondary test-api-chat" type="button">测试 API</button></div>
             <div class="provider-list">
@@ -3783,6 +3784,8 @@
                 </section>
                 <p class="subtitle" role="status"></p>
               </section>
+              <button type="button" class="secondary generation-api-add-card generation-api-add-all" hidden><span aria-hidden="true">＋</span>添加配置</button>
+            </div>
               <dialog class="generation-api-dialog generation-api-recommend-dialog" aria-label="推荐 API">
                 <div class="provider-toolbar"><h2>推荐 API</h2><button type="button" class="secondary generation-api-close-recommend">关闭</button></div>
                 <div class="generation-api-recommend-list"></div>

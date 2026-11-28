@@ -195,6 +195,9 @@ export function bindGenerationSettings(root, request, onProfiles) {
   const assistantCards = root.querySelector('[data-api-panel="assistant"] .provider-picker');
   const recommendation = root.querySelector('.generation-api-recommend-dialog');
   const choosePreset = recommendation.querySelector('.generation-api-recommend-list');
+  const selectTitle = recommendation.querySelector('h2');
+  const directory = root.querySelector('.generation-api-catalog-body');
+  const addAll = root.querySelector('.generation-api-add-all');
   let category = 'image';
   let rows = [];
   let preview = null;
@@ -209,6 +212,8 @@ export function bindGenerationSettings(root, request, onProfiles) {
 
   function selectCategory(kind) {
     category = kind;
+    directory.classList.toggle('show-all-apis', category === 'all');
+    addAll.hidden = category !== 'all';
     for (const tab of categories) tab.setAttribute('aria-selected', String(tab.dataset.apiCategory === category));
     for (const panel of panels) panel.hidden = category !== 'all' && panel.dataset.apiPanel !== category;
     filterCards();
@@ -220,6 +225,8 @@ export function bindGenerationSettings(root, request, onProfiles) {
   selectCategory(category);
 
   root.querySelector('.generation-api-recommend').onclick = () => {
+    selectTitle.textContent = '推荐 API';
+    recommendation.setAttribute('aria-label', selectTitle.textContent);
     choosePreset.replaceChildren();
     if (category === 'assistant' || category === 'all') {
       choosePreset.append(action('AI 助手供应商', () => {
@@ -235,6 +242,23 @@ export function bindGenerationSettings(root, request, onProfiles) {
         open(kind);
         fields.preset.value = provider.id;
         fields.preset.dispatchEvent(new Event('change'));
+      }));
+    }
+    recommendation.showModal();
+  };
+  addAll.onclick = () => {
+    selectTitle.textContent = '选择配置用途';
+    recommendation.setAttribute('aria-label', selectTitle.textContent);
+    choosePreset.replaceChildren();
+    for (const [kind, label] of Object.entries({image:'图片生成',video:'视频生成',assistant:'AI 助手',voice:'声音服务'})) {
+      choosePreset.append(action(label, () => {
+        recommendation.close();
+        if (kind === 'assistant') {
+          selectCategory('assistant');
+          root.querySelector('.add-provider').click();
+        } else {
+          open(kind);
+        }
       }));
     }
     recommendation.showModal();

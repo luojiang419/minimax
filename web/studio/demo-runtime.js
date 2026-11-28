@@ -4035,6 +4035,7 @@ async function refreshCompanions() {
 }
 
 const PROVIDERS_KEY = 'minimax-assistant-providers';
+const PROVIDER_CARD_ORDER_KEY = 'minimax-assistant-provider-card-order';
 function savedProviders() {
   try {
     const list = JSON.parse(localStorage.getItem(PROVIDERS_KEY) || 'null');
@@ -4193,7 +4194,12 @@ function bindAssistantSettings() {
   };
   const updateChoices = () => {
     const local = updateAssistantMode();
-    const providers = withCompanionProviders(apiProviders());
+    const configured = apiProviders();
+    const providers = [...configured, ...companionProviders];
+    const cardOrder = JSON.parse(localStorage.getItem(PROVIDER_CARD_ORDER_KEY) || '[]');
+    const positions = new Map(cardOrder.map((id, index) => [id, index]));
+    providers.sort((left, right) =>
+      (positions.get(left.id) ?? positions.size) - (positions.get(right.id) ?? positions.size));
     picker.replaceChildren();
     if (!providers.length) {
       const empty = document.createElement('div');
@@ -4202,7 +4208,7 @@ function bindAssistantSettings() {
       picker.append(empty);
       return;
     }
-    const defaultId = providers.find(item => item.enabled !== false)?.id;
+    const defaultId = withCompanionProviders(configured).find(item => item.enabled !== false)?.id;
     for (const item of providers) {
       const shared = item.id.startsWith('video_studio_');
       const isDefault = !local && item.id === defaultId;
@@ -4240,6 +4246,7 @@ function bindAssistantSettings() {
           } else {
             const ordered = [item, ...savedProviders().filter(row => row.id !== item.id)];
             const persisted = await persistAssistantProviders(ordered);
+            localStorage.setItem(PROVIDER_CARD_ORDER_KEY, JSON.stringify(providers.map(row => row.id)));
             localStorage.setItem(PROVIDERS_KEY, JSON.stringify(persisted));
             localStorage.removeItem(COMPANION_DEFAULT_API);
           }

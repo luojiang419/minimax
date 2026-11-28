@@ -78,6 +78,16 @@
   display:flex; flex-direction:column; align-items:flex-start; justify-content:flex-start;
   min-height:152px; gap:7px; min-width:0;
 }
+#minimax-plan [data-setting-pane="api-config"] .generation-api-profile-card[aria-pressed="true"] {
+  border-color:var(--mm-green,#79c99e);
+  background:color-mix(in srgb,var(--mm-green,#79c99e) 14%,var(--mm-surface,#222));
+  box-shadow:inset 0 0 14px color-mix(in srgb,var(--mm-green,#79c99e) 13%,transparent),
+    0 0 0 1px color-mix(in srgb,var(--mm-green,#79c99e) 32%,transparent),
+    0 0 16px color-mix(in srgb,var(--mm-green,#79c99e) 25%,transparent);
+}
+#minimax-plan [data-setting-pane="api-config"] .generation-api-profile-card[aria-pressed="true"] .provider-choice-status {
+  font-weight:700;
+}
 #minimax-plan [data-setting-pane="api-config"] .generation-api-card-address {
   display:block; width:100%; white-space:nowrap;
 }

@@ -4167,7 +4167,7 @@ function bindAssistantSettings() {
       card.disabled = local;
       card.className = `provider-choice-card${item.id === activeId ? ' active' : ''}${local || item.enabled === false ? ' disabled' : ''}`;
       card.setAttribute('role', 'listitem');
-      card.setAttribute('aria-pressed', String(shared ? preferred : item.id === activeId));
+      card.setAttribute('aria-pressed', String(item.id === activeId));
       const shared = item.id.startsWith('video_studio_');
       const preferred = shared && localStorage.getItem(COMPANION_DEFAULT_API) === item.id;
       card.title = shared ? '设为默认助手 · 在导演台编辑配置' : '编辑 API 配置';

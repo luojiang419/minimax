@@ -3645,24 +3645,23 @@
             </div>
           </div>
           <div class="settings-pane" data-setting-pane="api-config">
-            <div class="generation-api-tabs" role="group" aria-label="API 类型">
-              <button type="button" class="secondary" data-api-category="assistant" aria-controls="workbench-assistant-apis" aria-pressed="true">动作规划 / AI 助手</button>
-              <button type="button" class="secondary" data-api-category="image" aria-controls="workbench-image-apis" aria-pressed="false">图像生成</button>
-              <button type="button" class="secondary" data-api-category="video" aria-controls="workbench-video-apis" aria-pressed="false">H3 视频</button>
-              <button type="button" class="secondary" data-api-category="voice" aria-controls="workbench-voice-apis" aria-pressed="false">声音服务</button>
-            </div>
-            <section data-api-panel="assistant" id="workbench-assistant-apis">
-            <div class="provider-toolbar">
-              <div>
-                <h3>AI 助手 API</h3>
-                <p class="subtitle">用于图片、H3 视频和 AI 片场的提示词优化</p>
+            <div class="generation-api-catalog-toolbar">
+              <div class="generation-api-tabs" role="tablist" aria-label="配置用途">
+                <button type="button" class="secondary" role="tab" data-api-category="image" aria-controls="workbench-image-apis" aria-selected="true">图片生成</button>
+                <button type="button" class="secondary" role="tab" data-api-category="video" aria-controls="workbench-video-apis" aria-selected="false">视频生成</button>
+                <button type="button" class="secondary" role="tab" data-api-category="assistant" aria-controls="workbench-assistant-apis" aria-selected="false">AI 助手</button>
+                <button type="button" class="secondary" role="tab" data-api-category="all" aria-selected="false">全部配置 <span class="generation-api-count"></span></button>
               </div>
-              <div class="inline"><button class="secondary test-api-chat" type="button">测试 API</button><button class="primary add-provider" type="button">
-                添加 API
-              </button></div>
+              <div class="generation-api-catalog-actions">
+                <input class="generation-api-search" type="search" placeholder="搜索配置或模型" aria-label="搜索配置或模型">
+                <button type="button" class="secondary generation-api-recommend">推荐 API</button>
+              </div>
             </div>
+            <section data-api-panel="assistant" id="workbench-assistant-apis" hidden>
+            <div class="provider-toolbar"><div><h3>AI 助手</h3><p class="subtitle">用于生成提示词优化与对话</p></div><button class="secondary test-api-chat" type="button">测试 API</button></div>
             <div class="provider-list">
               <div class="provider-picker" role="list" aria-label="已保存的 AI 助手 API"></div>
+              <button class="secondary generation-api-add-card add-provider" type="button" aria-label="添加 AI 助手 API"><span aria-hidden="true">＋</span>添加配置</button>
               <dialog class="provider-dialog" aria-label="API 配置"><article class="provider-card">
                 <div class="provider-card-head">
                   <div>
@@ -3767,20 +3766,27 @@
             </section>
               <section class="generation-api-settings">
                 <section data-api-panel="image" id="workbench-image-apis" hidden>
-                  <div class="provider-toolbar"><h3>图像生成</h3><button type="button" class="secondary" data-add-generation-api="image">添加图片 API</button></div>
+                  <h3 class="generation-api-section-title">图片生成</h3>
                   <div class="provider-picker" data-api-profiles="image" aria-label="图片生成 API"></div>
+                  <button type="button" class="secondary generation-api-add-card" data-add-generation-api="image" aria-label="添加图片 API"><span aria-hidden="true">＋</span>添加配置</button>
                 </section>
                 <section data-api-panel="video" id="workbench-video-apis" hidden>
-                  <div class="provider-toolbar"><h3>H3 视频</h3><button type="button" class="secondary" data-add-generation-api="video">添加视频 API</button></div>
+                  <h3 class="generation-api-section-title">视频生成</h3>
                   <div class="provider-picker" data-api-profiles="video" aria-label="视频生成 API"></div>
+                  <button type="button" class="secondary generation-api-add-card" data-add-generation-api="video" aria-label="添加视频 API"><span aria-hidden="true">＋</span>添加配置</button>
                 </section>
                 <section data-api-panel="voice" id="workbench-voice-apis" hidden>
-                  <div class="provider-toolbar"><h3>声音服务</h3><button type="button" class="secondary" data-add-generation-api="voice">添加声音 API</button></div>
+                  <h3 class="generation-api-section-title">声音服务</h3>
                   <div class="provider-picker" data-api-profiles="voice" aria-label="声音 API"></div>
+                  <button type="button" class="secondary generation-api-add-card" data-add-generation-api="voice" aria-label="添加声音 API"><span aria-hidden="true">＋</span>添加配置</button>
                   <audio class="generation-voice-preview" aria-label="声音 API 试听" controls hidden></audio>
                 </section>
                 <p class="subtitle" role="status"></p>
               </section>
+              <dialog class="generation-api-dialog generation-api-recommend-dialog" aria-label="推荐 API">
+                <div class="provider-toolbar"><h2>推荐 API</h2><button type="button" class="secondary generation-api-close-recommend">关闭</button></div>
+                <div class="generation-api-recommend-list"></div>
+              </dialog>
               <dialog class="generation-api-dialog" aria-label="生成 API 配置">
                 <form>
                   <h2>添加生成 API</h2>
@@ -3789,7 +3795,7 @@
                     <label class="provider-field"><span>配置名称</span><input name="name" required></label>
                     <label class="provider-field"><span>接口协议</span><select name="protocol"><option value="openai">OpenAI 兼容</option><option value="json">自定义 JSON</option><option value="compshare">优云智算 MiniMax H3</option></select></label>
                     <label class="provider-field full"><span>API 基础地址</span><input name="base_url" type="url" required placeholder="https://example.com/v1"></label>
-                    <label class="provider-field"><span>模型 ID</span><input name="model" required></label>
+                    <label class="provider-field"><span>默认模型 ID</span><input name="model" required></label>
                     <label class="provider-field"><span>API Key</span><input name="api_key" type="password" autocomplete="off"></label>
                   </div>
                   <div class="generation-api-contract provider-form" hidden>
@@ -3802,6 +3808,12 @@
                     <label class="provider-field"><span>参考图字段</span><input name="reference_key" placeholder="images"></label>
                     <label class="provider-field"><span>固定参数 JSON</span><input name="extra" placeholder="{}"></label>
                   </div>
+                  <section class="generation-api-models">
+                    <div class="provider-toolbar"><h3>模型列表</h3><button type="button" class="secondary generation-api-fetch-models">拉取模型</button></div>
+                    <div class="generation-api-model-selection"></div>
+                    <label class="provider-field"><span>添加模型 ID</span><div class="inline"><input name="manual_model"><button type="button" class="secondary generation-api-add-model">添加模型</button></div></label>
+                    <div class="generation-api-model-editor-heading"><label class="provider-field"><span>编辑参数的模型</span><select name="edit_model"></select></label></div>
+                  </section>
                   <div class="generation-api-parameters-editor">
                     <div class="provider-toolbar"><h3>生成参数</h3><div class="inline"><button type="button" class="secondary generation-api-import">从接口读取</button><button type="button" class="secondary generation-api-reset">恢复预设</button><button type="button" class="secondary generation-api-add-parameter">添加参数</button></div></div>
                     <div class="generation-api-parameter-rows"></div>

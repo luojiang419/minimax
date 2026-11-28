@@ -54,6 +54,11 @@ class Parameter(BaseModel):
         return value
 
 
+class GenerationModel(BaseModel):
+    id: str = Field(min_length=1)
+    parameters: list[Parameter] = Field(default_factory=list)
+
+
 class Profile(BaseModel):
     id: str = Field(pattern=r'^[a-zA-Z0-9_-]{1,80}$')
     name: str = Field(min_length=1)
@@ -64,6 +69,7 @@ class Profile(BaseModel):
     base_url: HttpUrl
     model: str = Field(min_length=1)
     parameters: list[Parameter] = Field(default_factory=list)
+    models: list[GenerationModel] = Field(default_factory=list)
     submit_path: str = ''
     status_path: str = ''
     reference_key: str = Field(default='', pattern=r'^(?:[A-Za-z_][A-Za-z0-9_]*)?$')
@@ -76,9 +82,13 @@ class Profile(BaseModel):
 
     @model_validator(mode='after')
     def check_contract(self):
-        keys = [parameter.key for parameter in self.parameters]
-        if len(keys) != len(set(keys)) or {'model', 'prompt', self.reference_key} & set(keys):
-            raise ValueError('参数字段须唯一，model、prompt 和参考素材由工作台填写')
+        ids = [self.model, *(model.id for model in self.models)]
+        if len(ids) != len(set(ids)):
+            raise ValueError('同一平台的模型 ID 须唯一')
+        for parameters in (self.parameters, *(model.parameters for model in self.models)):
+            keys = [parameter.key for parameter in parameters]
+            if len(keys) != len(set(keys)) or {'model', 'prompt', self.reference_key} & set(keys):
+                raise ValueError('参数字段须唯一，model、prompt 和参考素材由工作台填写')
         if self.base_url.username or self.base_url.password or self.base_url.fragment or self.base_url.query:
             raise ValueError('服务地址请填写 API 基础地址，凭据填入 API Key')
         for path in (self.submit_path, self.status_path, self.content_path):
@@ -92,6 +102,14 @@ class Profile(BaseModel):
 
     def endpoint(self, path):
         return f'{str(self.base_url).rstrip("/")}/{path.lstrip("/")}'
+
+    def for_model(self, model_id):
+        if not model_id or model_id == self.model:
+            return self
+        selected = next((item for item in self.models if item.id == model_id), None)
+        if selected is None:
+            raise ValueError('所选模型已从此 API 配置移除')
+        return self.model_copy(update={'model': selected.id, 'parameters': selected.parameters})
 
     def payload(self, request):
         fields = {p.key: p for p in self.parameters}
@@ -116,7 +134,8 @@ class Profile(BaseModel):
 class CapabilityRequest(BaseModel):
     id: str
     base_url: HttpUrl
-    model: str
+    model: str = ''
+    kind: ProfileKind = 'image'
     api_key: str | None = None
 
 
@@ -142,6 +161,7 @@ def model_parameters(model):
 
 class Generation(BaseModel):
     profile_id: str
+    model: str | None = None
     request_id: str
     prompt: str = Field(min_length=1, max_length=12000)
     parameters: dict[str, Scalar] = Field(default_factory=dict)
@@ -275,20 +295,47 @@ def install_routes(app, root, jobs, image_studio):
         return [{**{name: value for name, value in row.items() if name != 'encrypted_key'},
                  'has_key': bool(row.get('encrypted_key'))} for row in read_json(path, [])]
 
-    @router.post('/capabilities')
-    def capabilities(request: CapabilityRequest):
+    def discovery_connection(request):
         if request.base_url.username or request.base_url.password or request.base_url.query or request.base_url.fragment:
             raise HTTPException(422, '服务地址请填写 API 基础地址')
         prior = next((row for row in read_json(path, []) if row['id'] == request.id), None)
         key = request.api_key
         if key is None and prior and prior.get('encrypted_key') and prior['base_url'] == str(request.base_url):
             key = protect_key(bytes.fromhex(prior['encrypted_key']), decrypt=True).decode()
-        headers = {'Authorization': f'Bearer {key}'} if key else {}
+        return f'{str(request.base_url).rstrip("/")}/models', {'Authorization': f'Bearer {key}'} if key else {}
+
+    @router.post('/models')
+    def discover_models(request: CapabilityRequest):
+        url, headers = discovery_connection(request)
         try:
-            url = f'{str(request.base_url).rstrip("/")}/models/{quote(request.model, safe="")}'
-            response = httpx.get(url, headers=headers, timeout=15)
+            upstream = _checked(httpx.get(url, headers=headers, timeout=15)).json()
+            models = []
+            seen = set()
+            for row in upstream.get('data', []):
+                if not isinstance(row, dict) or not isinstance(row.get('id'), str) or row['id'] in seen:
+                    continue
+                kinds = row.get('output_modalities') or row.get('modalities') or []
+                if not kinds:
+                    kind = row.get('type') or row.get('kind')
+                    kinds = [kind] if kind in {'image', 'video', 'audio', 'voice', 'text', 'chat', 'embedding'} else []
+                if isinstance(kinds, str):
+                    kinds = [kinds]
+                wanted = {'audio', 'voice'} if request.kind == 'voice' else {request.kind}
+                if kinds and wanted.isdisjoint(kinds):
+                    continue
+                seen.add(row['id'])
+                models.append({'id': row['id'], 'parameters': model_parameters(row)})
+            return {'models': models}
+        except (ValueError, httpx.HTTPError) as error:
+            raise HTTPException(422, f'拉取模型失败：{error}') from error
+
+    @router.post('/capabilities')
+    def capabilities(request: CapabilityRequest):
+        url, headers = discovery_connection(request)
+        try:
+            response = httpx.get(f'{url}/{quote(request.model, safe="")}', headers=headers, timeout=15)
             if response.status_code in (404, 405):
-                catalog = _checked(httpx.get(url.rsplit('/', 1)[0], headers=headers, timeout=15)).json()
+                catalog = _checked(httpx.get(url, headers=headers, timeout=15)).json()
                 model = next((row for row in catalog.get('data', []) if row.get('id') == request.model), {})
             else:
                 model = _checked(response).json()
@@ -347,8 +394,8 @@ def install_routes(app, root, jobs, image_studio):
             raise HTTPException(422, '生成 API 类型与当前创作页不一致')
         if not row.get('enabled', True):
             raise HTTPException(422, '此生成 API 已停用')
-        profile = Profile.model_validate(row)
         try:
+            profile = Profile.model_validate(row).for_model(request.model)
             body = profile.payload(request)
             if not body['prompt']:
                 raise ValueError('请输入生成提示词')

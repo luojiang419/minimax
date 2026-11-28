@@ -1,6 +1,28 @@
 const endpoint = '/api/generation-providers';
 const labels = {image:'图片', video:'视频', voice:'声音'};
 const storageKeyFor = kind => 'minimax-generation-api-' + kind;
+const modelsOf = profile => [{id:profile.model,parameters:profile.parameters}, ...(profile.models || [])];
+const sourceValue = (profileId, modelId) => modelId ? JSON.stringify([profileId, modelId]) : profileId;
+
+export function bindApiCard(card, select, edit) {
+  let clickTimer;
+  card.addEventListener('click', event => {
+    if (event.target.closest('.api-card-actions')) return;
+    clearTimeout(clickTimer);
+    clickTimer = setTimeout(select, 250);
+  });
+  card.addEventListener('dblclick', event => {
+    if (event.target.closest('.api-card-actions')) return;
+    clearTimeout(clickTimer);
+    edit?.();
+  });
+  card.addEventListener('keydown', event => {
+    if (event.target !== card) return;
+    if (['Enter',' '].includes(event.key)) { event.preventDefault(); select(); }
+    if (event.key === 'F2') { event.preventDefault(); edit?.(); }
+  });
+}
+
 const catalog = {
   image:[
     {id:'openai-image',name:'OpenAI 图像',base_url:'https://api.openai.com/v1',model:'gpt-image-1'},
@@ -64,14 +86,19 @@ export function bindGenerationPicker({kind, picker, fields, localFields, onChang
   function render() {
     picker.parentElement.hidden = !profiles.length || !enabled();
     const selected = localStorage.getItem(storageKey) || '';
-    picker.replaceChildren(new Option('本地工作流', ''), ...profiles.map(profile => new Option(profile.name, profile.id)));
-    picker.value = profiles.some(profile => profile.id === selected) ? selected : '';
-    current = enabled() ? profiles.find(profile => profile.id === picker.value) || null : null;
+    const sources = profiles.flatMap(profile => modelsOf(profile).map((model, index, all) => ({
+      ...profile, model:model.id, parameters:model.parameters,
+      value:sourceValue(profile.id, index ? model.id : ''),
+      label:all.length > 1 ? profile.name + ' · ' + model.id : profile.name,
+    })));
+    picker.replaceChildren(new Option('本地工作流', ''), ...sources.map(source => new Option(source.label, source.value)));
+    picker.value = sources.some(source => source.value === selected) ? selected : '';
+    current = enabled() ? sources.find(source => source.value === picker.value) || null : null;
     localFields.forEach(element => element.classList.toggle('generation-api-inactive', Boolean(current)));
     fields.hidden = !current;
     fields.replaceChildren();
     if (current) {
-      const values = fieldValues.get(current.id) || {};
+      const values = fieldValues.get(current.value) || {};
       for (const parameter of current.parameters) fields.append(createParameter(parameter, values[parameter.key], fields.classList.contains('canvas-parameter-grid')));
     }
     onChange?.(current);
@@ -81,7 +108,7 @@ export function bindGenerationPicker({kind, picker, fields, localFields, onChang
     render();
   });
   fields.addEventListener('change', () => {
-    if (current) fieldValues.set(current.id, Object.fromEntries(current.parameters.map(parameter => [
+    if (current) fieldValues.set(current.value, Object.fromEntries(current.parameters.map(parameter => [
       parameter.key, parameter.type === 'boolean'
         ? String(fields.querySelector('[name="' + parameter.key + '"]').checked)
         : fields.querySelector('[name="' + parameter.key + '"]').value,
@@ -94,6 +121,13 @@ export function bindGenerationPicker({kind, picker, fields, localFields, onChang
     },
     render,
     selected:() => current,
+    select(profileId, model) {
+      const profile = profiles.find(row => row.id === profileId);
+      if (!profile) return;
+      const alternative = profile.models?.some(item => item.id === model);
+      picker.value = sourceValue(profileId, alternative ? model : '');
+      picker.dispatchEvent(new Event('change'));
+    },
     payload(prompt, references = []) {
       const parameters = {};
       for (const parameter of current.parameters) {
@@ -106,7 +140,7 @@ export function bindGenerationPicker({kind, picker, fields, localFields, onChang
           else parameters[parameter.key] = control.value;
         }
       }
-      return {profile_id:current.id, parameters, prompt:prompt.trim(), references};
+      return {profile_id:current.id, model:current.model, parameters, prompt:prompt.trim(), references};
     },
   };
 }
@@ -142,21 +176,70 @@ function createParameter(parameter, saved, video) {
 
 export function bindGenerationSettings(root, request, onProfiles) {
   const section = root.querySelector('.generation-api-settings');
-  const dialog = root.querySelector('.generation-api-dialog');
+  const dialog = root.querySelector('.generation-api-dialog:not(.generation-api-recommend-dialog)');
   const form = dialog.querySelector('form');
   const fields = form.elements;
   const editor = form.querySelector('.generation-api-parameter-editor');
   const status = section.querySelector('[role="status"]');
   const feedback = form.querySelector('[role="status"]');
   let active = null;
+  let configuredModels = new Map();
+  let discoveredModels = [];
+  let editingModel = '';
+  const modelSelection = form.querySelector('.generation-api-model-selection');
   const parameterRows = form.querySelector('.generation-api-parameter-rows');
-  const categories = root.querySelectorAll('[data-api-category]');
-  for (const tab of categories) tab.onclick = () => {
-    for (const other of categories) other.setAttribute('aria-pressed', String(tab === other));
-    for (const panel of root.querySelectorAll('[data-api-panel]')) panel.hidden = panel.dataset.apiPanel !== tab.dataset.apiCategory;
-  };
+  const categories = [...root.querySelectorAll('[data-api-category]')];
+  const panels = [...root.querySelectorAll('[data-api-panel]')];
+  const search = root.querySelector('.generation-api-search');
+  const count = root.querySelector('.generation-api-count');
+  const assistantCards = root.querySelector('[data-api-panel="assistant"] .provider-picker');
+  const recommendation = root.querySelector('.generation-api-recommend-dialog');
+  const choosePreset = recommendation.querySelector('.generation-api-recommend-list');
+  let category = 'image';
   let rows = [];
   let preview = null;
+
+  function filterCards() {
+    const query = search.value.trim().toLocaleLowerCase();
+    for (const card of panels.flatMap(panel => [...panel.querySelectorAll('[data-api-card]')])) {
+      card.hidden = Boolean(query) && !card.dataset.apiCard.includes(query);
+    }
+    count.textContent = String(rows.length + assistantCards.querySelectorAll('[data-api-card]').length);
+  }
+
+  function selectCategory(kind) {
+    category = kind;
+    for (const tab of categories) tab.setAttribute('aria-selected', String(tab.dataset.apiCategory === category));
+    for (const panel of panels) panel.hidden = category !== 'all' && panel.dataset.apiPanel !== category;
+    filterCards();
+  }
+
+  for (const tab of categories) tab.onclick = () => selectCategory(tab.dataset.apiCategory);
+  search.oninput = filterCards;
+  new MutationObserver(filterCards).observe(assistantCards, {childList:true});
+  selectCategory(category);
+
+  root.querySelector('.generation-api-recommend').onclick = () => {
+    choosePreset.replaceChildren();
+    if (category === 'assistant' || category === 'all') {
+      choosePreset.append(action('AI 助手供应商', () => {
+        recommendation.close();
+        selectCategory('assistant');
+        root.querySelector('.add-provider').click();
+      }));
+    }
+    for (const kind of Object.keys(labels).filter(kind => category === 'all' || category === kind)) {
+      for (const provider of catalog[kind]) choosePreset.append(action(provider.name, () => {
+        recommendation.close();
+        selectCategory(kind === 'voice' ? 'all' : kind);
+        open(kind);
+        fields.preset.value = provider.id;
+        fields.preset.dispatchEvent(new Event('change'));
+      }));
+    }
+    recommendation.showModal();
+  };
+  recommendation.querySelector('.generation-api-close-recommend').onclick = () => recommendation.close();
 
   function update(items) {
     rows = items;
@@ -164,34 +247,56 @@ export function bindGenerationSettings(root, request, onProfiles) {
       const group = section.querySelector('[data-api-profiles="' + kind + '"]');
       group.replaceChildren();
       for (const profile of rows.filter(item => item.kind === kind)) {
+        const models = modelsOf(profile).map(model => model.id);
+        const selection = localStorage.getItem(storageKeyFor(kind)) || '';
+        const selected = selection === profile.id || models.some(id => selection === sourceValue(profile.id, id));
+        const enabled = profile.enabled !== false;
         const card = document.createElement('article');
-        card.className = 'provider-choice-card generation-api-profile-card';
-        const name = document.createElement('span');
+        card.className = 'provider-choice-card generation-api-profile-card' + (selected ? ' active' : '');
+        card.dataset.apiCard = [profile.name, profile.base_url, ...models].join(' ').toLocaleLowerCase();
+        card.tabIndex = 0;
+        card.setAttribute('role', 'button');
+        card.setAttribute('aria-label', profile.name + '，设为默认 API');
+        card.setAttribute('aria-pressed', String(selected));
+        const name = document.createElement('strong');
         name.className = 'provider-choice-name';
         name.textContent = profile.name;
-        const model = document.createElement('span');
-        model.className = 'provider-choice-meta';
-        model.textContent = profile.model;
+        const statusLine = document.createElement('span');
+        statusLine.className = 'provider-choice-status';
+        statusLine.textContent = !enabled ? '已停用' : selected ? '当前默认' : '已配置';
+        const address = document.createElement('span');
+        address.className = 'generation-api-card-address';
+        address.textContent = profile.base_url;
+        const modelList = document.createElement('div');
+        modelList.className = 'generation-api-card-models';
+        for (const id of models) {
+          const chip = document.createElement('span');
+          chip.textContent = id;
+          modelList.append(chip);
+        }
         const actions = document.createElement('div');
-        actions.className = 'inline';
-        const selected = localStorage.getItem(storageKeyFor(kind)) === profile.id;
-        const setDefault = action(selected ? '默认 API' : '设为默认', () => {
-          localStorage.setItem(storageKeyFor(kind), profile.id);
-          update(rows);
-        });
-        setDefault.disabled = selected || profile.enabled === false;
-        actions.append(setDefault, action('编辑', () => open(kind, profile)));
+        actions.className = 'api-card-actions';
+        const edit = () => open(kind, profile);
+        const editButton = action('✎', edit);
+        editButton.setAttribute('aria-label', '编辑 ' + profile.name);
+        editButton.title = '编辑配置';
+        actions.append(editButton);
         if (kind === 'voice') {
           const test = action('试听', () => void listen(profile, test));
-          test.disabled = profile.enabled === false;
+          test.disabled = !enabled;
           actions.append(test);
         }
-        if (profile.enabled === false) name.textContent += ' · 已停用';
-        card.append(name, model, actions);
+        bindApiCard(card, () => {
+          if (!enabled || selected) return;
+          localStorage.setItem(storageKeyFor(kind), profile.id);
+          update(rows);
+        }, edit);
+        card.append(name, statusLine, address, modelList, actions);
         group.append(card);
       }
     }
     onProfiles(rows);
+    filterCards();
   }
 
   function action(label, click) {
@@ -316,14 +421,120 @@ export function bindGenerationSettings(root, request, onProfiles) {
     try {setEditor([...readParameterRows(), {key:'',label:'',type:'text'}]);}
     catch (error) { feedback.textContent = error.message; }
   };
+  const readEditor = () => parametersFromJson ? JSON.parse(editor.value || '[]') : readParameterRows();
+
+  function saveModelEditor() {
+    if (editingModel) configuredModels.set(editingModel, readEditor());
+  }
+
+  function resetModels(profile, parameters) {
+    configuredModels = new Map((profile.models || []).map(model => [model.id, model.parameters]));
+    editingModel = fields.model.value.trim();
+    if (editingModel) configuredModels.set(editingModel, parameters);
+    discoveredModels = [];
+    setEditor(parameters);
+    renderModels();
+  }
+
+  function renderModels() {
+    const all = new Map([...configuredModels].map(([id,parameters]) => [id,{id,parameters}]));
+    for (const row of discoveredModels) if (!all.has(row.id)) all.set(row.id,row);
+    modelSelection.replaceChildren();
+    const defaultModel = fields.model.value.trim();
+    for (const {id,parameters} of all.values()) {
+      const label = document.createElement('label');
+      const choice = document.createElement('input');
+      choice.type = 'checkbox';
+      choice.checked = configuredModels.has(id);
+      choice.disabled = id === defaultModel;
+      choice.onchange = () => {
+        try {
+          saveModelEditor();
+          if (choice.checked) {
+            configuredModels.set(id, parameters);
+            if (!defaultModel) {
+              fields.model.value = id;
+              editingModel = id;
+              setEditor(parameters);
+            }
+          }
+          else configuredModels.delete(id);
+          if (editingModel === id && !choice.checked) {
+            editingModel = defaultModel;
+            setEditor(configuredModels.get(defaultModel) || []);
+          }
+          renderModels();
+        } catch (error) { feedback.textContent = error.message; }
+      };
+      label.append(choice, document.createTextNode(id));
+      modelSelection.append(label);
+    }
+    fields.edit_model.replaceChildren(...[...configuredModels.keys()].map(id => new Option(id,id)));
+    fields.edit_model.value = editingModel;
+    fields.edit_model.disabled = !configuredModels.size;
+  }
+
+  fields.model.addEventListener('change', () => {
+    try {
+      const id = fields.model.value.trim();
+      if (!id || id === editingModel) return;
+      const parameters = configuredModels.get(id) || (editingModel ? [] : readEditor());
+      saveModelEditor();
+      configuredModels.set(id, parameters);
+      editingModel = id;
+      setEditor(parameters);
+      renderModels();
+    } catch (error) { feedback.textContent = error.message; }
+  });
+  fields.edit_model.onchange = () => {
+    try {
+      saveModelEditor();
+      editingModel = fields.edit_model.value;
+      setEditor(configuredModels.get(editingModel));
+    } catch (error) {
+      fields.edit_model.value = editingModel;
+      feedback.textContent = error.message;
+    }
+  };
+  form.querySelector('.generation-api-add-model').onclick = () => {
+    const id = fields.manual_model.value.trim();
+    if (!id) return;
+    try {
+      saveModelEditor();
+      if (!fields.model.value.trim()) fields.model.value = id;
+      if (!configuredModels.has(id)) configuredModels.set(id, editingModel ? [] : readEditor());
+      editingModel = id;
+      setEditor(configuredModels.get(id));
+      fields.manual_model.value = '';
+      renderModels();
+    } catch (error) { feedback.textContent = error.message; }
+  };
+  form.querySelector('.generation-api-fetch-models').onclick = async event => {
+    if (!fields.base_url.reportValidity()) return;
+    const button = event.currentTarget;
+    const profile = active;
+    button.disabled = true;
+    feedback.textContent = '正在拉取模型…';
+    try {
+      const payload = {id:profile.id, kind:profile.kind, base_url:fields.base_url.value.trim()};
+      if (fields.api_key.value) payload.api_key = fields.api_key.value;
+      const {models} = await request(endpoint + '/models', generationRequest('POST', payload));
+      if (!dialog.open || active !== profile) return;
+      discoveredModels = models;
+      renderModels();
+      feedback.textContent = models.length ? '勾选要使用的模型' : '未返回该分类的模型，可手动添加模型 ID';
+    } catch (error) { if (active === profile) feedback.textContent = error.message; }
+    finally { button.disabled = false; }
+  };
+
   form.querySelector('.generation-api-import').onclick = async event => {
-    if (!fields.base_url.reportValidity() || !fields.model.reportValidity()) return;
+    if (!fields.base_url.reportValidity() || (!editingModel && !fields.model.reportValidity())) return;
     const button = event.currentTarget;
     const profile = active;
     button.disabled = true;
     feedback.textContent = '正在读取模型参数…';
     try {
-      const payload = {id:active.id, base_url:fields.base_url.value.trim(), model:fields.model.value.trim()};
+      const payload = {id:active.id, base_url:fields.base_url.value.trim(), model:editingModel || fields.model.value.trim()};
       if (fields.api_key.value) payload.api_key = fields.api_key.value;
       const {parameters} = await request(endpoint + '/capabilities', generationRequest('POST', payload));
       if (active !== profile || !dialog.open) return;
@@ -351,7 +562,7 @@ export function bindGenerationSettings(root, request, onProfiles) {
     fields.use_default.checked = !profile || localStorage.getItem(storageKeyFor(kind)) === profile.id;
     setConnectionFields(profile || {});
     fields.api_key.placeholder = profile?.has_key ? '留空保留现有 API Key' : '由生成服务提供';
-    setEditor(profile?.parameters || preset(kind, fields.protocol.value));
+    resetModels(profile || {}, profile?.parameters || preset(kind, fields.protocol.value));
     applyProtocol();
     dialog.showModal();
   }
@@ -368,7 +579,7 @@ export function bindGenerationSettings(root, request, onProfiles) {
     const profile = catalog[active.kind].find(item => item.id === fields.preset.value) || {};
     setConnectionFields(profile);
     fields.api_key.value = '';
-    setEditor(profile.parameters || preset(active.kind, fields.protocol.value));
+    resetModels(profile, profile.parameters || preset(active.kind, fields.protocol.value));
     applyProtocol();
   };
 
@@ -401,7 +612,13 @@ export function bindGenerationSettings(root, request, onProfiles) {
     const save = form.querySelector('[type="submit"]');
     save.disabled = true;
     try {
-      const row = {id:active.id, kind:active.kind, enabled:fields.enabled.checked, preset:fields.preset.value, parameters:parametersFromJson ? JSON.parse(editor.value || '[]') : readParameterRows(), extra:JSON.parse(fields.extra.value || '{}')};
+      const primary = fields.model.value.trim();
+      const editorParameters = readEditor();
+      saveModelEditor();
+      const row = {id:active.id, kind:active.kind, enabled:fields.enabled.checked, preset:fields.preset.value,
+        parameters:configuredModels.get(primary) || (editingModel ? [] : editorParameters),
+        models:[...configuredModels].filter(([id]) => id !== primary).map(([id,parameters]) => ({id,parameters})),
+        extra:JSON.parse(fields.extra.value || '{}')};
       for (const name of ['name','base_url','model','protocol','submit_path','status_path','task_id_path','status_field','result_path','content_path','reference_key'])
         row[name] = fields[name].value.trim();
       if (fields.api_key.value) row.api_key = fields.api_key.value;
@@ -417,7 +634,7 @@ export function bindGenerationSettings(root, request, onProfiles) {
       save.disabled = false;
     }
   });
-  return {refresh};
+  return {refresh, selectCategory};
 }
 
 export async function readGenerationProfiles(request) {

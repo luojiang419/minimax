@@ -40,7 +40,7 @@ import {IntervalEditor,isIntervalPlaybackKey} from './interval-editor.js';
 import {intervalCreationDraft} from './interval-creation.js';
 import {bindPreviewVideoControls} from './preview-video-controls.js';
 import {bindVideoSourceEditor,prepareVideoSourceDraft} from './video-source-editor.js';
-import {bindGenerationPicker,bindGenerationSettings,acceptsGenerationReferences,generationDataUrl,generationPath,generationRequest} from './generation-api.js';
+import {bindApiCard,bindGenerationPicker,bindGenerationSettings,acceptsGenerationReferences,generationDataUrl,generationPath,generationRequest} from './generation-api.js';
 const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
@@ -135,6 +135,7 @@ function showSettingsGroup(group, target) {
   if (group === 'qwen-api') qwenKeySettings.load();
   if (group === 'api-config' || group === 'assistant') void refreshCompanions();
   if (group === 'api-config') void generationApiSettings.refresh({showError:true});
+  if (group === 'assistant') generationApiSettings.selectCategory('assistant');
   if (['workflows','model-composer','model-downloads'].includes(group)) workflowCenterUI.load(group);
   const page = qs('[data-page="settings"]');
   if (target) {
@@ -2628,11 +2629,7 @@ async function editWork(work) {
     const draft = submissionQueue.snapshot(work.id);
     if (draft?.generationApi) {
       qs('.work-prompt').value = draft.brief;
-      const picker = qs('.video-generation-api');
-      if ([...picker.options].some(option => option.value === draft.generationApi.profile_id)) {
-        picker.value = draft.generationApi.profile_id;
-        picker.dispatchEvent(new Event('change'));
-      }
+      generationVideoPicker.select(draft.generationApi.profile_id, draft.generationApi.model);
       showPage('workbench');
       return;
     }
@@ -4180,7 +4177,7 @@ function bindAssistantSettings() {
     return local ? [local] : withCompanionProviders(apiProviders());
   }, () => assetPicker?.referenceMenu.entries() || []);
   const picker = qs('.provider-picker');
-  const apiDescription = qs('.provider-toolbar .subtitle');
+  const apiDescription = qs('#workbench-assistant-apis .provider-toolbar .subtitle');
   const apiDescriptionDefault = apiDescription.textContent;
   const updateAssistantMode = () => {
     const local = Boolean(activeLocalAssistant(savedProviders()));
@@ -4202,57 +4199,68 @@ function bindAssistantSettings() {
       picker.append(empty);
       return;
     }
+    const defaultId = providers.find(item => item.enabled !== false)?.id;
     for (const item of providers) {
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.disabled = local;
-      card.className = `provider-choice-card${item.id === activeId ? ' active' : ''}${local || item.enabled === false ? ' disabled' : ''}`;
-      card.setAttribute('role', 'listitem');
-      card.setAttribute('aria-pressed', String(item.id === activeId));
       const shared = item.id.startsWith('video_studio_');
-      const preferred = shared && localStorage.getItem(COMPANION_DEFAULT_API) === item.id;
-      card.title = shared ? '设为默认助手 · 在导演台编辑配置' : '编辑 API 配置';
-      if (shared) {
-        card.disabled = local || item.enabled === false;
-        card.classList.toggle('active', preferred);
-        card.setAttribute('aria-pressed', String(preferred));
-      }
-      const name = document.createElement('span');
+      const isDefault = !local && item.id === defaultId;
+      const models = item.models?.length ? item.models : [item.defaultModel].filter(Boolean);
+      const card = document.createElement('article');
+      card.className = 'provider-choice-card generation-api-profile-card' + (isDefault ? ' active' : '');
+      card.dataset.apiCard = [item.name, item.baseUrl, ...models].join(' ').toLocaleLowerCase();
+      card.tabIndex = 0;
+      card.setAttribute('role', 'button');
+      card.setAttribute('aria-label', (item.name || 'AI 助手') + '，设为默认 API');
+      card.setAttribute('aria-pressed', String(isDefault));
+      const name = document.createElement('strong');
       name.className = 'provider-choice-name';
       name.textContent = item.name || '未命名接口';
       const status = document.createElement('span');
       status.className = 'provider-choice-status';
-      status.textContent = shared ? (preferred ? '默认 · 导演台共享' : '导演台共享') : item.enabled === false ? '已停用' : local ? '暂不可用' : '已启用';
-      const meta = document.createElement('span');
-      meta.className = 'provider-choice-meta';
-      meta.textContent = item.defaultModel || item.apiType || '尚未选择模型';
-      card.append(name, status, meta);
-      card.addEventListener('click', () => {
-        if (shared) {
-          localStorage.setItem(COMPANION_DEFAULT_API, item.id);
-          compileState.fingerprint = '';
-          updateChoices();
-          updateCompiledState();
-          return;
-        }
-        localStorage.removeItem(COMPANION_DEFAULT_API);
-        displayProvider(item);
-        updatePreview();
-        qs('.provider-dialog').showModal();
-      });
-      card.addEventListener('dblclick', () => {
+      const availability = item.enabled === false ? '已停用' : local ? '本地模型运行中' : isDefault ? '当前默认' : '已配置';
+      status.textContent = shared ? availability + ' · 导演台共享' : availability;
+      const address = document.createElement('span');
+      address.className = 'generation-api-card-address';
+      address.textContent = item.baseUrl || '';
+      const chips = document.createElement('div');
+      chips.className = 'generation-api-card-models';
+      for (const model of models) chips.append(Object.assign(document.createElement('span'), {textContent:model}));
+      const edit = shared ? undefined : () => {
         displayProvider(item);
         updatePreview();
         setAssistantCardCollapsed(false);
         if (!qs('.provider-dialog').open) qs('.provider-dialog').showModal();
         els.name.focus();
-      });
-      card.addEventListener('keydown', event => {
-        if (event.key === 'F2') {
-          event.preventDefault();
-          card.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-        }
-      });
+      };
+      bindApiCard(card, async () => {
+        if (local || item.enabled === false || isDefault) return;
+        try {
+          if (shared) {
+            localStorage.setItem(COMPANION_DEFAULT_API, item.id);
+          } else {
+            const ordered = [item, ...savedProviders().filter(row => row.id !== item.id)];
+            const persisted = await persistAssistantProviders(ordered);
+            localStorage.setItem(PROVIDERS_KEY, JSON.stringify(persisted));
+            localStorage.removeItem(COMPANION_DEFAULT_API);
+          }
+          compileState.fingerprint = '';
+          updateChoices();
+          updateCompiledState();
+        } catch (error) { notifyError(error); }
+      }, edit);
+      card.append(name, status, address, chips);
+      if (edit) {
+        const actions = document.createElement('div');
+        actions.className = 'api-card-actions';
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'secondary';
+        button.setAttribute('aria-label', '编辑 ' + name.textContent);
+        button.title = '编辑配置';
+        button.textContent = '✎';
+        button.onclick = edit;
+        actions.append(button);
+        card.append(actions);
+      }
       picker.append(card);
     }
   };

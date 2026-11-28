@@ -36,7 +36,7 @@ def resources(tmp_path, monkeypatch):
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     catalog = {'resources': [], 'presets': []}
-    for id in ('rife49', 'seed3fp8', 'seed-vae'):
+    for id in ('rife49',):
         catalog['resources'].append({'id': id, 'name': id, 'filename': id+'.pth',
             'family': '后处理', 'category': '超分模型', 'category_dir': 'upscale',
             'bytes': len(payload), 'sha256': hashlib.sha256(payload).hexdigest(),
@@ -60,7 +60,6 @@ def resources(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize('engine,ids,runtime,module', [
     ('moody_fps', {'rife49'}, 'workflow-runtime', 'app.moody_video'),
-    ('seedvr2', {'seed3fp8', 'seed-vae'}, 'moss-runtime', 'app.seedvr_video'),
 ])
 def test_click_prepares_selected_engine_then_renders_and_reuses(resources, monkeypatch, engine, ids, runtime, module):
     center, payload, requests = resources
@@ -142,13 +141,13 @@ def test_cancel_or_unknown_source_does_not_start_partial_downloads(resources):
     center, _, requests = resources
     with pytest.raises(InterruptedError):
         prepare_upscale_resources(center.root, {'engine': 'moody_fps'}, canceled=lambda: True)
-    center.change(lambda data: data['resources'].update({'seed-vae': {'blocked': True}}))
+    center.change(lambda data: data['resources'].update({'rife49': {'blocked': True}}))
     with pytest.raises(ValueError, match='已核实的下载来源'):
-        prepare_upscale_resources(center.root, {'engine': 'seedvr2'})
+        prepare_upscale_resources(center.root, {'engine': 'moody_fps'})
     assert not requests and not list(center.runtime.glob('*.json'))
 
 
-@pytest.mark.parametrize('engine,module', [('moody_fps', 'app.moody_video'), ('seedvr2', 'app.seedvr_video')])
+@pytest.mark.parametrize('engine,module', [('moody_fps', 'app.moody_video')])
 def test_clone_worker_also_prepares_before_inference(resources, monkeypatch, engine, module):
     from app.clone_worker import upscale
     center, _, _ = resources
@@ -169,7 +168,7 @@ def test_clone_worker_also_prepares_before_inference(resources, monkeypatch, eng
     assert upscale({'source': 'source.mp4', 'output': 'target.mp4', 'upscale_settings': settings}) == 'completed'
 
 
-@pytest.mark.parametrize('engine', ['realesrgan', 'vosr2', 'topaz'])
+@pytest.mark.parametrize('engine', ['realesrgan', 'topaz'])
 def test_other_engines_keep_existing_preparation(tmp_path, monkeypatch, engine):
     monkeypatch.setattr(Center, 'resources', Mock(side_effect=AssertionError('无需访问其他超分资源')))
     prepare_upscale_resources(tmp_path, {'engine': engine})

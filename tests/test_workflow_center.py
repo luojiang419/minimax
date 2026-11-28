@@ -554,3 +554,36 @@ def test_h3_advanced_settings_reach_sampler_and_scheduler(tmp_path):
     assert result['9']['inputs']['scheduler'] == 'beta'
     assert result['9']['inputs']['denoise'] == .8
     assert result['9']['inputs']['steps'] == 24
+
+
+def test_adult_video_choices_follow_workbench_setting(tmp_path, monkeypatch):
+    from app import config
+
+    monkeypatch.delenv("MINIMAX_NSFW_ENABLED", raising=False)
+    center = Center(tmp_path)
+    adult = {"id": "adult", "name": "Adult", "type": "视频", "family": "H3",
+             "nsfw": True, "supported": True, "loras": [{"id": "adult-lora"}]}
+    standard = {"id": "standard", "name": "Standard", "type": "视频", "family": "H3", "supported": True}
+    custom = {**standard, "id": "custom", "loras": adult["loras"]}
+    atomic_json(tmp_path / "scripts/workflow-model-catalog.json",
+                {"presets": [adult, standard], "resources": []})
+    center.change(lambda data: (data["defaults"].update({"视频": "adult"}), data["workflows"].append(custom)))
+    monkeypatch.setattr("app.h3_auto_acceleration.ensure_policy", lambda root: {})
+    monkeypatch.setattr("app.h3_auto_acceleration.public_policy", lambda policy: policy)
+
+    def visible():
+        return {w["id"] for w in center.choices()["workflows"]}
+
+    assert visible() == {"standard"}
+    assert center.choices()["defaults"]["视频"] == ""
+    assert center.resolve("", "视频") is None
+    with pytest.raises(ValueError, match="工作流不存在"):
+        center.resolve("adult", "视频")
+
+    settings = tmp_path / "config/control-panel-settings.json"
+    atomic_json(settings, {"nsfw_enabled": True})
+    assert config.nsfw_enabled(settings)
+    assert visible() == {"standard", "adult", "custom"}
+    assert center.choices()["defaults"]["视频"] == "adult"
+    atomic_json(settings, {"nsfw_enabled": False})
+    assert visible() == {"standard"}

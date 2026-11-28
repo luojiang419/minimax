@@ -252,7 +252,8 @@ FEATURES = {
         'app/clone_center.py': ('include_audio=False', 'include_audio=audio'),
     },
     'selected-upscale-resource-auto-preparation': {
-        'app/workflow_preparation.py': ('def prepare_upscale_resources(', "'moody_fps': ('rife49', 'workflow-runtime')", "'seedvr2': ('seed3fp8', 'seed-vae', 'moss-runtime')", 'prepare_workflow_resources(root, pending, emit, canceled)'),
+        'app/upscale_settings.py': ('RETIRED_ENGINES',),
+        'app/workflow_preparation.py': ('def prepare_upscale_resources(', "'moody_fps': ('rife49', 'workflow-runtime')", 'prepare_workflow_resources(root, pending, emit, canceled)'),
         'app/upscale_task.py': ('prepare_upscale_resources(root, settings',),
         'app/clone_worker.py': ('prepare_upscale_resources(ROOT, settings',),
     },

@@ -82,30 +82,28 @@ def test_real_http_download_reuses_models_and_repairs_corruption(tmp_path):
         server.server_close()
 
 
-@patch("app.comfy_client.ComfyClient.probe", return_value={"ready": False, "state": "offline"})
-def test_vosr_settings_and_history_do_not_download_realesrgan(_probe, tmp_path):
-    settings = {**DEFAULTS, "engine": "vosr2"}
-    save_upscale_settings(settings, tmp_path)
-    assert load_upscale_settings(tmp_path) == settings
-    assert upscale_output_suffix(settings) == "-vosr2-2x"
+@pytest.mark.parametrize("engine", ["vosr2", "seedvr2"])
+def test_retired_engine_settings_keep_history_and_disable_auto(tmp_path, engine):
+    config = tmp_path / "config"
+    config.mkdir()
+    (config / "upscale-settings.json").write_text(
+        json.dumps({"engine": engine, "auto_upscale": True}), encoding="utf-8")
+    settings = load_upscale_settings(tmp_path)
+    assert settings["engine"] == "realesrgan"
+    assert not settings["auto_upscale"]
+    with pytest.raises(ValueError, match="不支持的超分引擎"):
+        save_upscale_settings({"engine": engine}, tmp_path)
+
     folder = tmp_path / "outputs/web"
     folder.mkdir(parents=True)
     source = folder / "clip.mp4"
     source.write_bytes(b"original")
-
-    def render(_source, target, *_args, **_kwargs):
-        target.write_bytes(b"vosr2")
-
-    with (
-        patch("app.vosr_upscale.run_vosr_upscale", side_effect=render) as run,
-        patch("app.upscale_task.prepare_auxiliary") as prepare,
-    ):
-        result = upscale_saved_video("clip.mp4", root=tmp_path)
-        assert result.name == "clip-vosr2-2x.mp4"
-        assert upscale_saved_video("clip.mp4", root=tmp_path) == result
-        assert run.call_count == 1
-        prepare.assert_not_called()
+    history = folder / f"clip-{engine}-2x.mp4"
+    history.write_bytes(b"historical")
+    with pytest.raises(ValueError, match="已下线"):
+        upscale_saved_video(source.name, root=tmp_path, settings={"engine": engine})
     assert source.read_bytes() == b"original"
+    assert history.read_bytes() == b"historical"
 
 
 def test_missing_python_dependencies_reuse_modelscope_runtime(tmp_path):
@@ -152,41 +150,13 @@ def test_upgrade_stage_rejects_missing_vosr_source_or_manifest(tmp_path):
         validate_source(ROOT, tmp_path)
 
 
-def test_clone_worker_vosr_branch_uses_common_adapter(tmp_path):
+@pytest.mark.parametrize("engine", ["vosr2", "seedvr2"])
+def test_clone_worker_rejects_retired_engine(engine):
     from app.clone_worker import upscale
 
-    task = {
-        "source": str(tmp_path / "source.mp4"),
-        "output": str(tmp_path / "out.mp4"),
-        "upscale_settings": {**DEFAULTS, "engine": "vosr2"},
-    }
-    with patch(
-        "app.vosr_upscale.run_vosr_upscale", return_value={"engine": "vosr2"}
-    ) as run:
-        assert upscale(task) == {"engine": "vosr2"}
-    assert run.call_args.args[:2] == (Path(task["source"]), Path(task["output"]))
+    with pytest.raises(ValueError, match="已下线"):
+        upscale({"upscale_settings": {"engine": engine}})
 
-
-@patch("app.comfy_client.ComfyClient.probe", return_value={"ready": False, "state": "offline"})
-def test_vosr_failed_history_preserves_original_and_no_partial(_probe, tmp_path):
-    folder = tmp_path / "outputs/web"
-    folder.mkdir(parents=True)
-    source = folder / "clip.mp4"
-    source.write_bytes(b"original")
-
-    def fail(_source, target, *_args, **_kwargs):
-        target.write_bytes(b"partial")
-        raise RuntimeError("inference failed")
-
-    with (
-        patch("app.vosr_upscale.run_vosr_upscale", side_effect=fail),
-        pytest.raises(RuntimeError),
-    ):
-        upscale_saved_video(
-            "clip.mp4", root=tmp_path, settings={**DEFAULTS, "engine": "vosr2"}
-        )
-    assert list(folder.iterdir()) == [source]
-    assert source.read_bytes() == b"original"
 
 
 @pytest.mark.parametrize("fails", [False, True])

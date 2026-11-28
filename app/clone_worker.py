@@ -719,8 +719,10 @@ def realesrgan_frame(model, rgb, device, profile):
 def upscale(task):
     # Topaz 使用自己的运行时，必须在导入 CUDA/PyTorch 之前分流。
     sys.path.insert(0, str(ROOT))
-    from app.upscale_settings import DLSS_DEFAULT_SCALE, load_upscale_settings
+    from app.upscale_settings import DLSS_DEFAULT_SCALE, RETIRED_ENGINES, load_upscale_settings
     settings = task.get("upscale_settings") or load_upscale_settings(ROOT)
+    if settings["engine"] in RETIRED_ENGINES:
+        raise ValueError("此超分引擎已下线")
     from app.workflow_preparation import prepare_upscale_resources
     prepare_upscale_resources(ROOT, settings, emit=emit)
     if settings["engine"] == "dlss":
@@ -730,15 +732,9 @@ def upscale(task):
     if settings["engine"] == "topaz":
         from app.topaz_upscale import run_topaz_upscale
         return run_topaz_upscale(Path(task["source"]), Path(task["output"]), settings, emit=emit)
-    if settings['engine'] == 'seedvr2':
-        from app.seedvr_video import run
-        return run(Path(task['source']), Path(task['output']), settings, root=ROOT, emit=emit)
     if settings['engine'] == 'moody_fps':
         from app.moody_video import run
         return run(Path(task['source']), Path(task['output']), settings, root=ROOT, emit=emit)
-    if settings["engine"] == "vosr2":
-        from app.vosr_upscale import run_vosr_upscale
-        return run_vosr_upscale(Path(task["source"]), Path(task["output"]), settings, emit=emit)
 
     import cv2
     import torch

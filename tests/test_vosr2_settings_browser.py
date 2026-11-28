@@ -1,4 +1,4 @@
-"""正式页面可保存 VOSR，且不要求安装 Topaz。"""
+"""正式页面移除旧超分选项，仍可保存通用超分。"""
 
 import sys
 import threading
@@ -12,7 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 from tests.test_topaz_settings_browser import ROOT, Handler
 
 
-def test_vosr_settings_browser():
+def test_retired_upscale_settings_browser():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
@@ -24,20 +24,20 @@ def test_vosr_settings_browser():
             page.goto(f"http://127.0.0.1:{server.server_port}/")
             page.wait_for_function("window.__ready")
             page.locator(".topaz-path").fill("D:/missing")
-            page.locator(".upscale-engine").select_option("vosr2")
-            expect(page.locator(".vosr2-install-info")).to_be_visible()
-            expect(page.locator(".vosr2-install-info")).to_contain_text("6.49 GiB")
+            expect(page.locator('.upscale-engine option[value="vosr2"]')).to_have_count(0)
+            expect(page.locator('.upscale-engine option[value="seedvr2"]')).to_have_count(0)
+            page.locator(".upscale-engine").select_option("realesrgan")
             page.locator(".upscale-save").click()
             expect(page.locator(".upscale-settings-state")).to_have_text(
-                "已保存 · VOSR 2.0 2×"
+                "已保存 · Real-ESRGAN 2×"
             )
-            assert page.evaluate("window.__saved.engine") == "vosr2"
+            assert page.evaluate("window.__saved.engine") == "realesrgan"
             output = ROOT / "outputs/vosr2-validation"
             output.mkdir(parents=True, exist_ok=True)
             for width in [640, 1024]:
                 page.set_viewport_size({"width": width, "height": 900})
-                page.locator(".vosr2-install-info").scroll_into_view_if_needed()
-                assert page.locator(".vosr2-install-info").evaluate(
+                page.locator(".upscale-engine").scroll_into_view_if_needed()
+                assert page.locator(".upscale-engine").evaluate(
                     "(e)=>e.scrollWidth<=e.clientWidth"
                 )
                 page.screenshot(path=str(output / f"settings-{width}.png"))

@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULTS = {"engine": "realesrgan", "auto_upscale": False, "topaz_path": "", "topaz_model": "prob-4",
             "topaz_parameters": TOPAZ_PARAMETER_DEFAULTS.copy()}
 DLSS_DEFAULT_SCALE = 2
+RETIRED_ENGINES = {"vosr2", "seedvr2"}
 
 
 def dlss_scale_percent(value) -> int:
@@ -34,6 +35,8 @@ def load_upscale_settings(root: Path = ROOT) -> dict:
     if not path.exists():
         return deepcopy(DEFAULTS)
     data = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(data, dict) and data.get("engine") in RETIRED_ENGINES:
+        data.update(engine=DEFAULTS["engine"], auto_upscale=False)
     return validate_upscale_settings(data)
 
 
@@ -43,7 +46,7 @@ def validate_upscale_settings(data: dict) -> dict:
     if not isinstance(data, dict):
         raise TypeError("超分设置必须是对象")
     result = {key: data.get(key, value) for key, value in DEFAULTS.items()}
-    if result["engine"] not in {"realesrgan", "topaz", "vosr2", "moody_fps", "seedvr2", "dlss"}:
+    if result["engine"] not in {"realesrgan", "topaz", "moody_fps", "dlss"}:
         raise ValueError("不支持的超分引擎")
     if not isinstance(result["auto_upscale"], bool):
         raise ValueError("生成完毕自动超分开关必须为布尔值")
@@ -123,15 +126,13 @@ def inspect_upscale_settings(configured_path: str | None = None, root: Path = RO
 
 
 def upscale_output_suffix(settings: dict) -> str:
+    if settings["engine"] in RETIRED_ENGINES:
+        raise ValueError("此超分引擎已下线")
     if settings["engine"] == "dlss":
         scale = dlss_scale_percent(settings.get("dlss_scale", DLSS_DEFAULT_SCALE)) / 100
         return f"-dlss5-{scale:g}x"
-    if settings['engine'] == 'seedvr2':
-        return '-seedvr2-2x'
     if settings['engine'] == 'moody_fps':
         from .moody_video import parameters
         values = parameters(settings.get('moody_fps'))
         return f"-moody-{values['scale']:g}x-{values['multiplier']}fps-s{values['speed']:g}"
-    if settings["engine"] == "vosr2":
-        return "-vosr2-2x"
     return f"-topaz-{settings['topaz_model']}-2x" if settings["engine"] == "topaz" else "-2x"

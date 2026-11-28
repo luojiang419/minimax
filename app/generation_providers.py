@@ -1,0 +1,316 @@
+from __future__ import annotations
+
+import base64
+from threading import Lock
+from time import monotonic, sleep
+from typing import Literal
+from urllib.parse import quote
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field, HttpUrl, JsonValue, StrictBool, StrictFloat, StrictInt, StrictStr, model_validator
+
+from .browser_settings import read_json, write_json
+from .qwen_keys import check_management_request, protect_key
+
+Scalar = StrictBool | StrictInt | StrictFloat | StrictStr
+Kind = Literal['image', 'video']
+
+
+class Parameter(BaseModel):
+    key: str = Field(pattern=r'^[A-Za-z_][A-Za-z0-9_]*$')
+    label: str = Field(min_length=1)
+    type: Literal['text', 'number', 'integer', 'select', 'boolean']
+    default: Scalar | None = None
+    options: list[Scalar] = Field(default_factory=list)
+    min: float | None = None
+    max: float | None = None
+    required: bool = False
+
+    @model_validator(mode='after')
+    def check_definition(self):
+        if self.type == 'select' and not self.options:
+            raise ValueError(f'{self.label}需要至少一个选项')
+        if self.min is not None and self.max is not None and self.min > self.max:
+            raise ValueError(f'{self.label}的最小值超过最大值')
+        if self.default is not None:
+            self.value(self.default)
+        return self
+
+    def value(self, value):
+        correct = {
+            'number': type(value) in (int, float),
+            'integer': type(value) is int,
+            'boolean': type(value) is bool,
+            'text': type(value) is str,
+            'select': any(type(value) is type(option) and value == option for option in self.options),
+        }
+        if not correct[self.type]:
+            raise ValueError(f'{self.label}的值不符合配置')
+        if self.type in ('number', 'integer') and (self.min is not None and value < self.min
+                                                  or self.max is not None and value > self.max):
+            raise ValueError(f'{self.label}超出允许范围')
+        return value
+
+
+class Profile(BaseModel):
+    id: str = Field(pattern=r'^[a-zA-Z0-9_-]{1,80}$')
+    name: str = Field(min_length=1)
+    kind: Kind
+    protocol: Literal['openai', 'json'] = 'openai'
+    base_url: HttpUrl
+    model: str = Field(min_length=1)
+    parameters: list[Parameter] = Field(default_factory=list)
+    submit_path: str = ''
+    status_path: str = ''
+    reference_key: str = Field(default='', pattern=r'^(?:[A-Za-z_][A-Za-z0-9_]*)?$')
+    result_path: str = ''
+    task_id_path: str = 'id'
+    status_field: str = 'status'
+    content_path: str = ''
+    extra: dict[str, JsonValue] = Field(default_factory=dict)
+    api_key: str | None = None
+
+    @model_validator(mode='after')
+    def check_contract(self):
+        keys = [parameter.key for parameter in self.parameters]
+        if len(keys) != len(set(keys)) or {'model', 'prompt', self.reference_key} & set(keys):
+            raise ValueError('参数字段须唯一，model、prompt 和参考素材由工作台填写')
+        if self.base_url.username or self.base_url.password or self.base_url.fragment or self.base_url.query:
+            raise ValueError('服务地址请填写 API 基础地址，凭据填入 API Key')
+        for path in (self.submit_path, self.status_path, self.content_path):
+            if path and (path.startswith('//') or '://' in path):
+                raise ValueError('接口路径须相对于 API 基础地址')
+        if self.protocol == 'json' and not self.submit_path:
+            raise ValueError('自定义 JSON 接口需要提交路径')
+        return self
+
+    def endpoint(self, path):
+        return f'{str(self.base_url).rstrip("/")}/{path.lstrip("/")}'
+
+    def payload(self, request):
+        fields = {p.key: p for p in self.parameters}
+        if request.parameters.keys() - fields.keys():
+            raise ValueError('生成参数已变化，请重新选择模型后提交')
+        body = {**self.extra, 'model': self.model, 'prompt': request.prompt.strip()}
+        for name, field in fields.items():
+            value = request.parameters.get(name, field.default)
+            if value is None or value == '' and field.type == 'text':
+                if field.required:
+                    raise ValueError(f'请填写{field.label}')
+            else:
+                body[name] = field.value(value)
+        if request.references:
+            if not self.reference_key and not (self.kind == 'video' and self.protocol == 'openai'):
+                raise ValueError('此 API 配置未声明参考素材')
+            if self.reference_key:
+                body[self.reference_key] = request.references
+        return body
+
+
+class CapabilityRequest(BaseModel):
+    id: str
+    base_url: HttpUrl
+    model: str
+    api_key: str | None = None
+
+
+def model_parameters(model):
+    definition = model.get('parameters') or model.get('input_schema')
+    if isinstance(definition, list):
+        return [Parameter.model_validate(field) for field in definition]
+    if not isinstance(definition, dict):
+        return []
+    fields = []
+    for key, item in definition.get('properties', {}).items():
+        if key in {'model', 'prompt'}:
+            continue
+        kind = 'select' if item.get('enum') else {'string':'text', 'boolean':'boolean', 'number':'number', 'integer':'integer'}.get(item.get('type'))
+        if kind:
+            fields.append(Parameter(
+                key=key, label=item.get('title') or key, type=kind, options=item.get('enum', []),
+                default=item.get('default'), min=item.get('minimum'), max=item.get('maximum'),
+                required=key in definition.get('required', []),
+            ))
+    return fields
+
+
+class Generation(BaseModel):
+    profile_id: str
+    request_id: str
+    prompt: str = Field(min_length=1, max_length=12000)
+    parameters: dict[str, Scalar] = Field(default_factory=dict)
+    references: list[str] = Field(default_factory=list, max_length=20)
+
+
+def _lookup(data, path):
+    for key in path.split('.'):
+        if isinstance(data, list) and key.isdecimal():
+            index = int(key)
+            data = data[index] if index < len(data) else None
+        elif isinstance(data, dict):
+            data = data.get(key)
+        else:
+            return None
+    return data
+
+
+def _checked(response):
+    if not response.is_success:
+        raise ValueError(f'生成服务返回 HTTP {response.status_code}')
+    return response
+
+
+def _media(client, item):
+    if isinstance(item, dict):
+        item = item.get('b64_json') or item.get('url') or item.get('video_url') or item.get('image_url')
+    if not isinstance(item, str):
+        raise ValueError('生成服务未返回媒体地址或 Base64 内容')
+    if item.startswith(('https://', 'http://')):
+        return _checked(client.get(item, follow_redirects=True)).content
+    return base64.b64decode(item.partition(',')[2] if item.startswith('data:') else item, validate=True)
+
+
+def _binary_response(response, kind):
+    content_type = response.headers.get('content-type', '').split(';', 1)[0]
+    if content_type.startswith(f'{kind}/') or content_type == 'application/octet-stream':
+        return response.content
+    return None
+
+
+def generate(profile, key, body, references, request_id, check):
+    headers = {'Idempotency-Key': request_id}
+    if key:
+        headers['Authorization'] = f'Bearer {key}'
+    kind = profile.kind
+    openai_video = profile.protocol == 'openai' and kind == 'video'
+    path = profile.submit_path or ('videos' if kind == 'video' else 'images/generations')
+    with httpx.Client(timeout=120) as client:
+        if openai_video:
+            if len(references) > 1:
+                raise ValueError('OpenAI 兼容视频 API 支持一张参考图')
+            parts = {name: (None, str(value).lower() if isinstance(value, bool) else str(value))
+                     for name, value in body.items()}
+            if references:
+                mime, separator, raw = references[0].partition(';base64,')
+                if not separator or mime not in ('data:image/png', 'data:image/jpeg', 'data:image/webp'):
+                    raise ValueError('请选择 PNG、JPG 或 WebP 视频参考图')
+                parts['input_reference'] = ('reference.' + mime.split('/')[-1], base64.b64decode(raw, validate=True), mime[5:])
+            response = client.post(profile.endpoint(path), headers=headers, files=parts)
+        else:
+            response = client.post(profile.endpoint(path), headers=headers, json=body)
+        response = _checked(response)
+        binary = _binary_response(response, kind)
+        if binary is not None:
+            return [binary]
+        data = response.json()
+        status_path = profile.status_path or ('videos/{id}' if openai_video else '')
+        content_path = profile.content_path or ('videos/{id}/content' if openai_video else '')
+        result_path = profile.result_path or ('data' if kind == 'image' else 'url')
+        result = _lookup(data, result_path) or (_lookup(data, 'video_url') if kind == 'video' and not profile.result_path else None)
+        identifier = _lookup(data, profile.task_id_path)
+        if result is None and identifier is not None and status_path:
+            identifier = quote(str(identifier), safe='')
+            deadline = monotonic() + 30 * 60
+            while True:
+                check()
+                status = str(_lookup(data, profile.status_field)).lower()
+                if status in {'failed', 'error', 'canceled', 'cancelled'}:
+                    raise ValueError(f'生成服务任务{status}')
+                result = _lookup(data, result_path) or (_lookup(data, 'video_url') if kind == 'video' and not profile.result_path else None)
+                if result is not None:
+                    break
+                if status in {'completed', 'succeeded', 'success', 'done'}:
+                    if not content_path:
+                        break
+                    response = _checked(client.get(profile.endpoint(content_path.replace('{id}', identifier)), headers=headers))
+                    return [response.content]
+                if monotonic() >= deadline:
+                    raise TimeoutError('等待生成服务完成超时')
+                sleep(2)
+                data = _checked(client.get(profile.endpoint(status_path.replace('{id}', identifier)), headers=headers)).json()
+        items = result if isinstance(result, list) else [result]
+        if not items or result is None:
+            raise ValueError('生成服务未返回可保存的作品')
+        output = []
+        for item in items:
+            check()
+            output.append(_media(client, item))
+        return output
+
+
+def install_routes(app, root, jobs, image_studio):
+    router = APIRouter(prefix='/api/generation-providers', dependencies=[Depends(check_management_request)])
+    path = root / 'config/generation-providers.json'
+    lock = Lock()
+
+    def get(profile_id):
+        row = next((row for row in read_json(path, []) if row['id'] == profile_id), None)
+        if row is None:
+            raise HTTPException(404, '生成 API 配置已删除')
+        return row
+
+    @router.get('')
+    def list_profiles():
+        return [{**{name: value for name, value in row.items() if name != 'encrypted_key'},
+                 'has_key': bool(row.get('encrypted_key'))} for row in read_json(path, [])]
+
+    @router.post('/capabilities')
+    def capabilities(request: CapabilityRequest):
+        if request.base_url.username or request.base_url.password or request.base_url.query or request.base_url.fragment:
+            raise HTTPException(422, '服务地址请填写 API 基础地址')
+        prior = next((row for row in read_json(path, []) if row['id'] == request.id), None)
+        key = request.api_key
+        if key is None and prior and prior.get('encrypted_key') and prior['base_url'] == str(request.base_url):
+            key = protect_key(bytes.fromhex(prior['encrypted_key']), decrypt=True).decode()
+        headers = {'Authorization': f'Bearer {key}'} if key else {}
+        try:
+            url = f'{str(request.base_url).rstrip("/")}/models/{quote(request.model, safe="")}'
+            response = httpx.get(url, headers=headers, timeout=15)
+            if response.status_code in (404, 405):
+                catalog = _checked(httpx.get(url.rsplit('/', 1)[0], headers=headers, timeout=15)).json()
+                model = next((row for row in catalog.get('data', []) if row.get('id') == request.model), {})
+            else:
+                model = _checked(response).json()
+            fields = model_parameters(model)
+        except (ValueError, httpx.HTTPError) as error:
+            raise HTTPException(422, f'读取模型参数失败：{error}') from error
+        return {'parameters': fields}
+
+    @router.put('')
+    def save_profile(profile: Profile):
+        with lock:
+            rows = read_json(path, [])
+            prior = next((row for row in rows if row['id'] == profile.id), {})
+            encrypted = (protect_key(profile.api_key.encode()).hex() if profile.api_key else '') if profile.api_key is not None else prior.get('encrypted_key', '')
+            row = {**profile.model_dump(mode='json', exclude={'api_key'}), 'encrypted_key': encrypted}
+            write_json(path, [item for item in rows if item['id'] != profile.id] + [row])
+        return list_profiles()
+
+    @router.delete('/{profile_id}')
+    def delete_profile(profile_id: str):
+        with lock:
+            write_json(path, [row for row in read_json(path, []) if row['id'] != profile_id])
+        return list_profiles()
+
+    @router.post('/{kind}/jobs', status_code=202)
+    def submit(kind: Kind, request: Generation):
+        row = get(request.profile_id)
+        if row['kind'] != kind:
+            raise HTTPException(422, '生成 API 类型与当前创作页不一致')
+        profile = Profile.model_validate(row)
+        try:
+            body = profile.payload(request)
+            if not body['prompt']:
+                raise ValueError('请输入生成提示词')
+            key = protect_key(bytes.fromhex(row['encrypted_key']), decrypt=True).decode() if row.get('encrypted_key') else ''
+            def perform(check):
+                return generate(profile, key, body, request.references, request.request_id, check)
+
+            if kind == 'image':
+                return image_studio.create_provider_job(profile, request, body, perform)
+            return jobs.create_provider_job(profile, request, body, perform)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+
+    app.include_router(router)

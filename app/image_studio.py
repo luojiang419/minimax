@@ -160,6 +160,7 @@ class ImageStudio:
             db.commit()
 
         self.keys = QwenKeys(self.db_path)
+        self._provider_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix='image-api')
 
     def db(self):
         return sqlite3.connect(self.db_path, timeout=30)
@@ -664,6 +665,73 @@ class ImageStudio:
             self.save("jobs", job)
             self._futures[job_id] = self.executor.submit(self.run, copy.deepcopy(job), references, external_settings)
         return job
+
+    def create_provider_job(self, profile, request, body, perform):
+        job_id = uuid.UUID(request.request_id.removeprefix('prepare-')).hex
+        with self._control:
+            try:
+                return self.get('jobs', job_id)
+            except HTTPException as error:
+                if error.status_code != 404:
+                    raise
+            count = body.get('n', 1)
+            job = {
+                'id': job_id, 'status': 'queued', 'phase': 'queued', 'created_at': time.time(),
+                'message': f'等待 {profile.name} 接收任务', 'prompt': body['prompt'], 'model': profile.model,
+                'requested_model': profile.model, 'size': str(body.get('size', '')),
+                'total': count if type(count) is int and count > 0 else 1, 'completed': 0, 'images': [],
+                'steps': body.get('steps'), 'seed': body.get('seed'), 'reference_count': len(request.references),
+                'workflow': {'id': profile.id, 'name': profile.name, 'family': 'API'},
+                'generation_mode': '参考图生成' if request.references else '文本生成',
+            }
+            self.save('jobs', job)
+            self._futures[job_id] = self._provider_executor.submit(self._run_provider_job, copy.deepcopy(job), perform)
+            return job
+
+    def _run_provider_job(self, job, perform):
+        def check():
+            self.check_canceled(job)
+
+        try:
+            job.update(status='running', phase='sampling', message='图片 API 正在生成', started_at=time.time())
+            self.save('jobs', job)
+            results = perform(check)
+            job['total'] = len(results)
+            for index, raw in enumerate(results, 1):
+                image_id = uuid.uuid4().hex
+                with Image.open(io.BytesIO(raw)) as source:
+                    image = source.convert('RGBA' if 'A' in source.getbands() else 'RGB')
+                item = {
+                    'id': image_id, 'job_id': job['id'], 'model': job['model'], 'workflow': job['workflow'],
+                    'requested_model': job['model'], 'prompt': job['prompt'], 'generation_prompt': job['prompt'],
+                    'width': image.width, 'height': image.height, 'steps': job['steps'], 'seed': job['seed'],
+                    'created_at': time.time(), 'elapsed_seconds': time.time()-job['started_at'],
+                    'url': f'/api/image-studio/images/{image_id}/file', 'filename': f'{image_id}.png',
+                    'batch_index': index, 'favorite': False, 'transparent': image.mode == 'RGBA',
+                    'native_resolution': True,
+                }
+                with self._control:
+                    check()
+                    image.save(self.directory / item['filename'])
+                    self.save('images', item)
+                    job['images'].append(item)
+                    job['completed'] = index
+                    job['size'] = f'{image.width}x{image.height}'
+                    self.save('jobs', job)
+            job.update(status='completed', phase='completed', message='图片已保存', finished_at=time.time())
+            self.save('jobs', job)
+        except Exception as error:
+            with self._control:
+                if job['id'] in self._canceled:
+                    saved = self.get('jobs', job['id'])
+                    saved.update(status='canceled', phase='canceled', message='图片生成已取消', finished_at=time.time())
+                    self._save_control(saved)
+                else:
+                    job.update(status='failed', phase='failed', message='图片 API 生成失败', error=str(error), finished_at=time.time())
+                    self.save('jobs', job)
+        finally:
+            with self._control:
+                self._futures.pop(job['id'], None)
 
     def run(self, job, references, external_settings=None):
         try:

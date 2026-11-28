@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><head><base href="/assets/studio/"><link rel="stylesheet" href="./cloud-errors.css"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MiniMax Studio</title><link rel="stylesheet" href="./platform-mode.css"><style>html,body{width:100%;height:100%;margin:0;min-width:320px;min-height:520px;background:#1b1b1b;overflow:hidden}#minimax-plan{width:100%;height:100%}#minimax-plan .app{height:100dvh;min-height:520px;border-radius:0}
+<!doctype html><html lang="zh-CN"><head><base href="/assets/studio/"><link rel="stylesheet" href="./cloud-errors.css"><link rel="stylesheet" href="./generation-api.css"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MiniMax Studio</title><link rel="stylesheet" href="./platform-mode.css"><style>html,body{width:100%;height:100%;margin:0;min-width:320px;min-height:520px;background:#1b1b1b;overflow:hidden}#minimax-plan{width:100%;height:100%}#minimax-plan .app{height:100dvh;min-height:520px;border-radius:0}
   </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="./external-model-settings.css?v=20261021"><link rel="stylesheet" href="./workflow-center.css?v=0.4.182"><link rel="stylesheet" href="./works-batch.css?v=20261029"><link rel="stylesheet" href="./cluster-settings.css"><link rel="stylesheet" href="./compute-pool.css"><link rel="stylesheet" href="/assets/desktop-browser.css?v=0.4.196"></head><body data-browser-workbench="true">
 <div id="minimax-plan" aria-label="MiniMax H3 一体化工作台">
   <style>
@@ -3122,7 +3122,10 @@
             </div>
           </div>
           <section class="canvas-controls" aria-label="生成参数与视频操作">
-            <div class="canvas-parameter-grid">
+            <label class="canvas-parameter generation-api-picker" hidden><span>生成来源</span><select class="video-generation-api" aria-label="视频生成来源"></select></label>
+            <div class="canvas-parameter-grid video-generation-fields" hidden></div>
+            <label class="canvas-parameter video-api-reference" hidden><span>API 参考图</span><input type="file" accept="image/png,image/jpeg,image/webp" aria-label="视频 API 参考图"></label>
+            <div class="canvas-parameter-grid video-local-fields">
               <label class="canvas-parameter aspect-parameter">
                 <span>画幅比例</span>
                 <select class="aspect-select"></select>
@@ -3644,7 +3647,7 @@
           <div class="settings-pane" data-setting-pane="api-config">
             <div class="provider-toolbar">
               <div>
-                <h3>API 配置</h3>
+                <h3>AI 助手 API</h3>
                 <p class="subtitle">用于图片、H3 视频和 AI 片场的提示词优化</p>
               </div>
               <div class="inline"><button class="secondary test-api-chat" type="button">测试 API</button><button class="primary add-provider" type="button">
@@ -3652,7 +3655,43 @@
               </button></div>
             </div>
             <div class="provider-list">
-              <div class="provider-picker" role="list" aria-label="已保存的 API 配置"></div>
+              <div class="provider-picker" role="list" aria-label="已保存的 AI 助手 API"></div>
+              <section class="generation-api-settings">
+                <div class="provider-toolbar"><h3>图片生成 API</h3><button type="button" class="secondary" data-add-generation-api="image">添加图片 API</button></div>
+                <div class="provider-picker" data-api-profiles="image" aria-label="图片生成 API"></div>
+                <div class="provider-toolbar"><h3>视频生成 API</h3><button type="button" class="secondary" data-add-generation-api="video">添加视频 API</button></div>
+                <div class="provider-picker" data-api-profiles="video" aria-label="视频生成 API"></div>
+                <p class="subtitle" role="status"></p>
+              </section>
+              <dialog class="generation-api-dialog" aria-label="生成 API 配置">
+                <form>
+                  <h2>添加生成 API</h2>
+                  <div class="provider-form">
+                    <label class="provider-field"><span>配置名称</span><input name="name" required></label>
+                    <label class="provider-field"><span>接口协议</span><select name="protocol"><option value="openai">OpenAI 兼容</option><option value="json">自定义 JSON</option></select></label>
+                    <label class="provider-field full"><span>API 基础地址</span><input name="base_url" type="url" required placeholder="https://example.com/v1"></label>
+                    <label class="provider-field"><span>模型 ID</span><input name="model" required></label>
+                    <label class="provider-field"><span>API Key</span><input name="api_key" type="password" autocomplete="off"></label>
+                  </div>
+                  <div class="generation-api-contract provider-form" hidden>
+                    <label class="provider-field"><span>提交路径</span><input name="submit_path"></label>
+                    <label class="provider-field"><span>结果字段</span><input name="result_path" placeholder="data 或 data.video_url"></label>
+                    <label class="provider-field"><span>查询路径</span><input name="status_path" placeholder="tasks/{id}"></label>
+                    <label class="provider-field"><span>媒体下载路径</span><input name="content_path" placeholder="tasks/{id}/content"></label>
+                    <label class="provider-field"><span>任务 ID 字段</span><input name="task_id_path" value="id"></label>
+                    <label class="provider-field"><span>任务状态字段</span><input name="status_field" value="status"></label>
+                    <label class="provider-field"><span>参考图字段</span><input name="reference_key" placeholder="images"></label>
+                    <label class="provider-field"><span>固定参数 JSON</span><input name="extra" placeholder="{}"></label>
+                  </div>
+                  <div class="generation-api-parameters-editor">
+                    <div class="provider-toolbar"><h3>生成参数</h3><div class="inline"><button type="button" class="secondary generation-api-import">从接口读取</button><button type="button" class="secondary generation-api-reset">恢复预设</button><button type="button" class="secondary generation-api-add-parameter">添加参数</button></div></div>
+                    <div class="generation-api-parameter-rows"></div>
+                    <details><summary>编辑参数 JSON</summary><textarea class="generation-api-parameter-editor" aria-label="生成参数 JSON" rows="7" spellcheck="false"></textarea></details>
+                  </div>
+                  <p class="subtitle" role="status"></p>
+                  <div class="inline generation-api-actions"><button type="button" class="secondary generation-api-delete" hidden>删除配置</button><button type="button" class="secondary generation-api-close">取消</button><button type="submit" class="primary">保存 API</button></div>
+                </form>
+              </dialog>
               <dialog class="provider-dialog" aria-label="API 配置"><article class="provider-card">
                 <div class="provider-card-head">
                   <div>

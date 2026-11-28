@@ -1448,6 +1448,9 @@ from .works_batch import install_routes as install_works_batch
 from .work_ratings import WorkRatings, install_routes as install_rating_routes
 work_ratings = WorkRatings(ROOT_DIR / "config/work-ratings.sqlite3")
 image_studio = None if public_release_enabled() else install_image_routes(app, jobs)
+if image_studio is not None:
+    from .generation_providers import install_routes as install_generation_providers
+    install_generation_providers(app, ROOT_DIR, jobs, image_studio)
 clone_manager = install_clone_routes(app, jobs, _archive_api_reference_payload)
 install_browser_routes(app, clone_manager=clone_manager)
 from .batch_tasks import install_routes as install_batch_routes

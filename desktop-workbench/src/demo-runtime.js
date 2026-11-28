@@ -40,6 +40,7 @@ import {IntervalEditor,isIntervalPlaybackKey} from './interval-editor.js';
 import {intervalCreationDraft} from './interval-creation.js';
 import {bindPreviewVideoControls} from './preview-video-controls.js';
 import {bindVideoSourceEditor,prepareVideoSourceDraft} from './video-source-editor.js';
+import {bindGenerationPicker,bindGenerationSettings,acceptsGenerationReferences,generationDataUrl,generationPath,generationRequest} from './generation-api.js';
 const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
@@ -133,6 +134,7 @@ function showSettingsGroup(group, target) {
   if (group === 'generation') upscaleSettingsUI.load();
   if (group === 'qwen-api') qwenKeySettings.load();
   if (group === 'api-config' || group === 'assistant') void refreshCompanions();
+  if (group === 'api-config') void generationApiSettings.refresh({showError:true});
   if (['workflows','model-composer','model-downloads'].includes(group)) workflowCenterUI.load(group);
   const page = qs('[data-page="settings"]');
   if (target) {
@@ -1404,7 +1406,7 @@ function syncVideoCreationInputs(editor){
 }
 function syncVideoGenerationButton(editor=videoIntervals) {
   const button=qs('.generate');
-  if(editor?.enabled)editor.syncButton(button);
+  if(editor?.enabled && !generationVideoPicker.selected())editor.syncButton(button);
   else {button.disabled=false;button.removeAttribute('title');}
   button.disabled ||= runtime.submitting || imageVideoImporting;
 }
@@ -1707,6 +1709,15 @@ function submitSnapshotCloud(payload, snapshot, context = {}) {
   return invoke('cloud_h3_submit', {payload,context:{...context,ownerId:snapshot.ownerId,personalScope:snapshot.personalScope,requestId:context.requestId,prompt:payload.content?.find(item=>item.type==='text')?.text}});
 }
 async function executeSubmission(draft, context) {
+  if (draft.generationApi) {
+    if (isNode()) throw new Error('请切回本地工作台后重试视频 API 任务');
+    await ensureLocalEndpoint(true);
+    const references = draft.apiReference ? [await generationDataUrl(draft.apiReference)] : [];
+    context.check();
+    await context.submitting();
+    return submissionApi(LOCAL_API, generationPath('video'),
+      generationRequest('POST', {...draft.generationApi, references, request_id:context.requestId}));
+  }
   if (draft.engine === 'local' && draft.remoteNode && !isNode()) throw new Error('运行模式已切换，请切回算力节点模式后重试');
   if (draft.engine === 'local') {
     if (!(await generationServiceAvailable())) throw new Error('生成服务尚未就绪，可稍后重试');
@@ -1802,6 +1813,24 @@ if(window.MinimaxCloudPortal){
 }
 
 async function submitGeneration() {
+  const profile = generationVideoPicker.selected();
+  if (profile) {
+    try {
+      const prompt = qs('.work-prompt').value.trim();
+      if (!prompt) throw new Error('请输入视频创作需求');
+      const generationApi = generationVideoPicker.payload(prompt);
+      const apiReference = acceptsGenerationReferences(profile)
+        ? qs('.video-api-reference input').files[0] || null : null;
+      const parameters = generationApi.parameters;
+      await enqueueVideoDraft({
+        generationApi, apiReference, engine:'local', mode:'keyframes', brief:prompt, seed:parameters.seed || '',
+        resolution:String(parameters.size ?? parameters.resolution ?? ''),
+        duration:Number(parameters.seconds ?? parameters.duration ?? 0),
+        steps:Number(parameters.steps ?? 0), references:[], frames:{},
+      });
+    } catch (error) { setPreview('提交失败', error.message || String(error)); }
+    return;
+  }
   if (videoIntervals?.enabled) return videoIntervals.preview();
   if (runtime.submitting) return;
   try {videoSourceEditor?.validate();videoSourceEditor?.syncDuration();}
@@ -1825,7 +1854,7 @@ async function enqueueVideoDraft(draft) {
   runtime.submitting = true;
   const button = qs('.generate'); button.disabled = true;
   try {
-    if (draft.engine === 'local' && !(await generationServiceAvailable())) return;
+    if (draft.engine === 'local' && !draft.generationApi && !(await generationServiceAvailable())) return;
     // 服务检查可能发现实际监听地址，仍保留检查前的全部创作参数。
     draft.apiBase = API;
     const pending = await submissionQueue.add(draft, {mode:draft.mode, prompt:draft.brief, user_brief:draft.brief,
@@ -2597,6 +2626,16 @@ async function editWork(work) {
   }
   if (work.pendingSubmission) {
     const draft = submissionQueue.snapshot(work.id);
+    if (draft?.generationApi) {
+      qs('.work-prompt').value = draft.brief;
+      const picker = qs('.video-generation-api');
+      if ([...picker.options].some(option => option.value === draft.generationApi.profile_id)) {
+        picker.value = draft.generationApi.profile_id;
+        picker.dispatchEvent(new Event('change'));
+      }
+      showPage('workbench');
+      return;
+    }
     if (!draft) throw new Error('任务快照已不存在');
     [...assetPicker.references, ...Object.values(assetPicker.frames)].forEach(item => assetPicker.dispose(item));
     assetPicker.references = []; assetPicker.frames = {first_frame:null,last_frame:null}; assetPicker.previousEntries = [];
@@ -3520,6 +3559,7 @@ function renderRuntimeCompatibility() {
 function renderPerformanceSettings(settings) {
   runtime.settings = settings;
   localStorage.setItem('minimax-active-generation-engine', settings.generation_engine);
+  generationVideoPicker.render();
   updateCompiledState();
   sendCloneState();
   qs('.performance-engine').value = isNode() ? 'node' : settings.generation_engine;
@@ -4431,6 +4471,21 @@ bindWorksPagination();
 bindInterface();
 bindPerformanceSettings();
 bindRemainingSettings();
+const generationVideoPicker = bindGenerationPicker({
+  kind:'video', picker:qs('.video-generation-api'), fields:qs('.video-generation-fields'),
+  localFields:[qs('.video-local-fields')], enabled:() => !isNode() && !isCloud() && !window.MinimaxCloudPortal,
+  onChange(profile) {
+    qs('.video-api-reference').hidden = !profile || !acceptsGenerationReferences(profile);
+    syncVideoGenerationButton();
+  },
+});
+const generationApiSettings = bindGenerationSettings(root, async (path, options) => {
+  await ensureLocalEndpoint(false, true);
+  return submissionApi(LOCAL_API, path, options);
+}, rows => {
+  generationVideoPicker.setProfiles(rows);
+  qs('.image-studio-frame')?.contentWindow?.postMessage({type:'generation-apis-changed'}, '*');
+});
 bindAssistantSettings();
 void refreshCompanions();
 window.addEventListener("focus", refreshCompanions);
@@ -4563,6 +4618,8 @@ if(new URLSearchParams(location.search).get('settings')==='assistant'&&window.Mi
   showPage('settings');showSettingsGroup('assistant');
 }
 intercept(qs('.quick-performance'), () => { showPage('settings'); showSettingsGroup('generation', qs('[data-setting-pane="performance"]')); });
+void generationApiSettings.refresh();
+window.addEventListener('workbench-service-changed', () => void generationApiSettings.refresh());
 for (const selector of ['.work-prompt', '.duration-input', '.steps-input', '.seed-input', '.resolution-select']) {
   qs(selector).addEventListener('input', saveDraft);
   qs(selector).addEventListener('change', saveDraft);

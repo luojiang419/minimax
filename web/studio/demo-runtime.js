@@ -3600,6 +3600,7 @@ async function savePerformanceSetting(control, command, args) {
   state.textContent = '保存中';
   try {
     renderPerformanceSettings(await invoke(command, args));
+    if (command === 'set_nsfw_enabled') window.dispatchEvent(new Event('workflow-center-changed'));
     if (command === 'set_default_steps' && !qs('.steps-input').disabled) {
       qs('.steps-input').value = runtime.settings.default_steps;
       saveDraft();

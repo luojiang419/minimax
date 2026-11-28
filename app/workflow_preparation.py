@@ -15,7 +15,6 @@ def prepare_upscale_resources(root, settings, emit=lambda *_: None, canceled=lam
         return
     required = {
         'moody_fps': ('rife49', 'workflow-runtime'),
-        'seedvr2': ('seed3fp8', 'seed-vae', 'moss-runtime'),
     }.get(settings.get('engine'))
     if not required:
         # 其他引擎沿用各自既有的模型/运行时准备入口。

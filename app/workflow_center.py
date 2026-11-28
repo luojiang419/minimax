@@ -48,8 +48,6 @@ class Center:
             word.lower() in str(workflow.get('name', '')).lower() for word in policy.get('excluded_names', []))
 
     def visible_defaults(self, data, workflows):
-        if not self.policy():
-            return data['defaults']
         ids = {w['id'] for w in workflows}
         return {kind: id if id in ids else '' for kind, id in data['defaults'].items()}
 
@@ -90,6 +88,7 @@ class Center:
         data = read(self.file, {'schema': 1, 'resources': {}, 'workflows': [],
                                 'defaults': {'图片': '', '视频': ''},
                                 'settings': {'directory': '', 'network': 'auto', 'proxy': '', 'auto_scan': True}})
+        data['resources'].pop('seed3fp8', None)
         if not data['settings'].get('routing_version') and data['settings'].get('network') == 'direct':
             data['settings']['network'] = 'auto'
         return data
@@ -232,7 +231,15 @@ class Center:
         resources = self.resources(data, catalog=catalog) if resources is None else resources
         workflows = [{**w, **data.get('workflow_overrides', {}).get(w['id'], {})}
                      for w in catalog['presets']] + [copy.deepcopy(w) for w in data['workflows']]
+        from .config import nsfw_enabled
+
+        show_nsfw = nsfw_enabled(self.root / 'config/control-panel-settings.json')
         workflows = [w for w in workflows if self.allowed(w)]
+        if not show_nsfw:
+            adult_loras = {item['id'] for preset in catalog['presets'] if preset.get('nsfw')
+                           for item in preset.get('loras', [])}
+            workflows = [w for w in workflows if not w.get('nsfw') and not (
+                w['type'] == '视频' and (w.get('director') == 'slop' or adult_loras.intersection(references(w))))]
         for w in workflows:
             if w.get('recipe'):
                 from .workflow_recipes import specification
@@ -510,7 +517,7 @@ class Center:
             if w:
                 w = copy.deepcopy(w)
                 w['missing'] = [key for key in references(w) if not resources.get(key, {}).get('ready')]
-        if not w and not explicit and self.policy():
+        if not w and not explicit:
             return None
         if not w or w['type'] != kind or not w.get('supported'):
             raise ValueError('工作流不存在、类型不符或尚未适配')

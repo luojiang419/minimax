@@ -40,7 +40,7 @@ import {IntervalEditor,isIntervalPlaybackKey} from './interval-editor.js';
 import {intervalCreationDraft} from './interval-creation.js';
 import {bindPreviewVideoControls} from './preview-video-controls.js';
 import {bindVideoSourceEditor,prepareVideoSourceDraft} from './video-source-editor.js';
-import {bindApiCard,bindGenerationPicker,bindGenerationSettings,acceptsGenerationReferences,generationDataUrl,generationPath,generationRequest} from './generation-api.js';
+import {bindApiCard,createApiCardModel,bindGenerationPicker,bindGenerationSettings,acceptsGenerationReferences,generationDataUrl,generationPath,generationRequest} from './generation-api.js';
 const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
@@ -604,7 +604,10 @@ function showPage(name) {
     button.setAttribute("aria-pressed", String(active));
   });
   localStorage.setItem("minimax-page", name);
-  if (name === 'settings') upscaleSettingsUI.load();
+  if (name === 'settings') {
+    upscaleSettingsUI.load();
+    queueMicrotask(() => generationApiSettings.refreshCards());
+  }
   if (name === "works") loadWorks({background:Boolean(runtime.worksSignature)}).catch(() => {});
   if (name === "workbench" || name === "overview") { runtime.taskSignature = ""; loadTasks().catch(() => {}); }
   if (name === "workbench") {
@@ -4221,9 +4224,7 @@ function bindAssistantSettings() {
       const address = document.createElement('span');
       address.className = 'generation-api-card-address';
       address.textContent = item.baseUrl || '';
-      const chips = document.createElement('div');
-      chips.className = 'generation-api-card-models';
-      for (const model of models) chips.append(Object.assign(document.createElement('span'), {textContent:model}));
+      const model = createApiCardModel(item.defaultModel || models[0]);
       const edit = shared ? undefined : () => {
         displayProvider(item);
         updatePreview();
@@ -4247,7 +4248,7 @@ function bindAssistantSettings() {
           updateCompiledState();
         } catch (error) { notifyError(error); }
       }, edit);
-      card.append(name, status, address, chips);
+      card.append(name, status, address, model);
       if (edit) {
         const actions = document.createElement('div');
         actions.className = 'api-card-actions';

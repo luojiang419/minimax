@@ -49,9 +49,9 @@
 }
 #minimax-plan .generation-api-profile-card > strong { padding-right:46px; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
 #minimax-plan .generation-api-card-address { max-width:100%; color:var(--mm-muted,#aaa); overflow:hidden; text-overflow:ellipsis; font-size:12px; }
-.generation-api-card-models { display:flex; flex-wrap:wrap; gap:6px; margin-top:auto; padding-top:8px; max-width:100%; }
-.generation-api-card-models span {
-  font-size:11px; padding:3px 7px; border:1px solid var(--mm-border,#404040); border-radius:6px;
+#minimax-plan .generation-api-card-model {
+  display:block; margin-top:auto; font-size:11px; padding:3px 7px;
+  border:1px solid var(--mm-border,#404040); border-radius:6px;
   max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
 #minimax-plan .generation-api-profile-card .api-card-actions { position:absolute; top:12px; right:10px; display:flex; gap:4px; }
@@ -80,9 +80,6 @@
 }
 #minimax-plan [data-setting-pane="api-config"] .generation-api-card-address {
   display:block; width:100%; white-space:nowrap;
-}
-#minimax-plan [data-setting-pane="api-config"] .generation-api-card-models {
-  justify-content:flex-start; margin-left:0; width:100%;
 }
 #minimax-plan .generation-api-add-all[hidden] { display:none; }
 #minimax-plan .show-all-apis {

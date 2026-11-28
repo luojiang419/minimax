@@ -4,6 +4,14 @@ const storageKeyFor = kind => 'minimax-generation-api-' + kind;
 const modelsOf = profile => [{id:profile.model,parameters:profile.parameters}, ...(profile.models || [])];
 const sourceValue = (profileId, modelId) => modelId ? JSON.stringify([profileId, modelId]) : profileId;
 
+export function createApiCardModel(model) {
+  const label = document.createElement('span');
+  label.className = 'generation-api-card-model';
+  label.textContent = model || '尚未选用模型';
+  if (model) label.title = model;
+  return label;
+}
+
 export function bindApiCard(card, select, edit) {
   let clickTimer;
   card.addEventListener('click', event => {
@@ -267,15 +275,15 @@ export function bindGenerationSettings(root, request, onProfiles) {
   };
   recommendation.querySelector('.generation-api-close-recommend').onclick = () => recommendation.close();
 
-  function update(items) {
-    rows = items;
+  function refreshCards() {
     for (const kind of Object.keys(labels)) {
       const group = section.querySelector('[data-api-profiles="' + kind + '"]');
       group.replaceChildren();
       for (const profile of rows.filter(item => item.kind === kind)) {
         const models = modelsOf(profile).map(model => model.id);
         const selection = localStorage.getItem(storageKeyFor(kind)) || '';
-        const selected = selection === profile.id || models.some(id => selection === sourceValue(profile.id, id));
+        const selectedModel = models.find(id => selection === sourceValue(profile.id, id));
+        const selected = selection === profile.id || Boolean(selectedModel);
         const enabled = profile.enabled !== false;
         const card = document.createElement('article');
         card.className = 'provider-choice-card generation-api-profile-card' + (selected ? ' active' : '');
@@ -293,13 +301,7 @@ export function bindGenerationSettings(root, request, onProfiles) {
         const address = document.createElement('span');
         address.className = 'generation-api-card-address';
         address.textContent = profile.base_url;
-        const modelList = document.createElement('div');
-        modelList.className = 'generation-api-card-models';
-        for (const id of models) {
-          const chip = document.createElement('span');
-          chip.textContent = id;
-          modelList.append(chip);
-        }
+        const model = createApiCardModel(selectedModel || profile.model);
         const actions = document.createElement('div');
         actions.className = 'api-card-actions';
         const edit = () => open(kind, profile);
@@ -317,12 +319,17 @@ export function bindGenerationSettings(root, request, onProfiles) {
           localStorage.setItem(storageKeyFor(kind), profile.id);
           update(rows);
         }, edit);
-        card.append(name, statusLine, address, modelList, actions);
+        card.append(name, statusLine, address, model, actions);
         group.append(card);
       }
     }
-    onProfiles(rows);
     filterCards();
+  }
+
+  function update(items) {
+    rows = items;
+    refreshCards();
+    onProfiles(rows);
   }
 
   function action(label, click) {
@@ -492,7 +499,9 @@ export function bindGenerationSettings(root, request, onProfiles) {
 
   async function refresh({showError = false} = {}) {
     try {
-      update(await request(endpoint));
+      const profiles = await request(endpoint);
+      if (!Array.isArray(profiles)) return;
+      update(profiles);
       status.textContent = '';
     } catch (error) {
       if (showError) status.textContent = '暂时无法读取生成 API，请确认本地 Web 服务已启动。';
@@ -552,7 +561,7 @@ export function bindGenerationSettings(root, request, onProfiles) {
       saveButton.disabled = configuredModels.size === 0;
     }
   });
-  return {refresh, selectCategory};
+  return {refresh, refreshCards, selectCategory};
 }
 
 export async function readGenerationProfiles(request) {

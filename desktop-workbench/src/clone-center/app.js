@@ -4,7 +4,7 @@ import {clipVideo} from './browser-clip.js';
 import {bindFileDrop,uploadJson,uploadText,createUploadPanel} from './media-upload.js';
 import {cloudErrorText, taskFailureText} from '../cloud-error-zh.js';
 import { lightweightSourcePrompt } from './cloud-source-prompt.js';
-import { bindResolutionSelectors } from '../resolution-selectors.js';
+import { bindResolutionSelectors, displayResolution, isSelectableResolution } from '../resolution-selectors.js';
 import { requestApiEndpoint, fetchApiResource, requestGenerationService } from '../generation-service.js';
 import { normalizeApiBase, submissionBase, rebaseServiceMedia } from '../service-endpoint.js';
 import '../generation-eta.js';
@@ -2312,8 +2312,8 @@ function renderQueue() {
     meta.className = "job-meta";
     const details = job.cloud
       ? `优云智算 H3 · ${job.resolution || "未知分辨率"} · ${job.duration || "?"}秒`
-      : request.input_mode === 'materials' ? `${request.resolution || '0.2MP'} · ${(request.reference_images || []).length} 张图`
-      : `${request.resolution || "0.2MP"} · ${(request.people || []).length}人`;
+      : request.input_mode === 'materials' ? `${displayResolution(request.resolution || '0.2MP')} · ${(request.reference_images || []).length} 张图`
+      : `${displayResolution(request.resolution || "0.2MP")} · ${(request.people || []).length}人`;
     const capability = request.reference_mode === 'prompt_video' ? '纯提示词轻量克隆'
       : request.reference_mode === 'region_video' ? '演员区域替换'
       : request.reference_mode === 'source_video' ? '自由参考 · 人物可能残留'
@@ -2816,9 +2816,10 @@ async function loadCloneConfig() {
     if (!Array.isArray(config.resolutions) || !config.resolutions.length || !config.settings ||
         !config.resolutions.every(value => typeof value === 'string' && presetAspect(value) && presetArea(value)))
       throw new Error('克隆配置缺少画幅预设');
+    const resolutions = config.resolutions.filter(isSelectableResolution);
     const previousResolution = $("resolution").value;
     $("resolution").replaceChildren(
-      ...config.resolutions.map((value) => new Option(value.replace(" - ", " · ").replace("x", "×"), value)),
+      ...resolutions.map((value) => new Option(value.replace(" - ", " · ").replace("x", "×"), value)),
     );
     state.depthModels = config.depth_models || [];
     const applyDefaults = !configDefaultsApplied && !generationSettingsEdited && !state.editingJobId;
@@ -2833,7 +2834,7 @@ async function loadCloneConfig() {
       $("seed").value = config.settings.seed;
     }
     const desired = state.desiredResolution || (applyDefaults && config.settings.resolution) || previousResolution;
-    if (config.resolutions.includes(desired)) $("resolution").value = desired;
+    if (resolutions.includes(desired)) $("resolution").value = desired;
     matchSourceResolution(Boolean(state.sourceDimensions));
     if (!state.sourceDimensions) $('aspectHint').textContent = '导入视频后自动匹配 H3 画幅';
     configBase = base;

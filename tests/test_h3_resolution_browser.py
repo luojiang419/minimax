@@ -5,7 +5,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-from app.h3_workflow import ALL_RESOLUTION_PRESETS
+from app.h3_workflow import ALL_RESOLUTION_PRESETS, SELECTABLE_RESOLUTION_PRESETS
 from tests.test_cloud_h3_browser import Handler, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,19 +26,21 @@ def test_all_local_resolution_menus():
     OUT.mkdir(parents=True, exist_ok=True)
     server = ThreadingHTTPServer(("127.0.0.1", 0), ResolutionHandler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    names = list(ALL_RESOLUTION_PRESETS)
+    names = list(SELECTABLE_RESOLUTION_PRESETS)
     failures = []
 
     def api(route):
         path = urlparse(route.request.url).path
         if path == "/api/config":
-            body = {"resolutions": names, "defaults": {
+            body = {"resolutions": list(ALL_RESOLUTION_PRESETS), "defaults": {
                 "resolution": "0.2MP 16:9 - 608x352", "duration": 7, "steps": 13},
                 "acceleration_mode": "standard"}
         elif path == "/api/clone/config":
-            body = {"resolutions": names, "settings": {
+            body = {"resolutions": list(ALL_RESOLUTION_PRESETS), "settings": {
                 "depth_mode": "portrait", "depth_model": "small", "steps": 17,
                 "seed": "", "upscale": False}, "models": {}}
+        elif path.endswith("/command/companion_integration"):
+            body = {"providers": [], "videoStudio": False, "audio": False}
         elif path == "/api/status":
             body = {"ready": False, "works_count": 0, "queue": {}, "h3_nodes": {"missing": [], "ok": False}}
         else:
@@ -54,14 +56,14 @@ def test_all_local_resolution_menus():
             origin = f"http://127.0.0.1:{server.server_port}"
             for path, selector, aspect_selector, size_selector, loaded in (
                 ("/", ".resolution-select", ".aspect-select", ".resolution-size-select", "document.querySelector('.duration-input').value === '7'"),
-                ("/web/index.html", "#resolution", "#aspect", "#resolutionSize", "document.querySelector('#duration').value === '7'"),
-                ("/web/clone-center/", "#resolution", "#resolutionAspect", "#resolutionSize", "document.querySelector('#steps').value === '17'"),
+                ("/web/index.html", ".resolution-select", ".aspect-select", ".resolution-size-select", "document.querySelector('.duration-input').value === '7'"),
+                ("/web/clone-center/legacy.html", "#resolution", "#resolutionAspect", "#resolutionSize", "document.querySelector('#steps').value === '17'"),
             ):
                 page.goto(origin + path)
                 page.wait_for_function(loaded)
                 select = page.locator(selector)
                 assert select.locator("option").evaluate_all("els => els.map(el => el.value)") == names
-                if path == "/":
+                if selector == ".resolution-select":
                     page.locator('.dock [data-target="workbench"]').click()
                 aspect = page.locator(aspect_selector)
                 size = page.locator(size_selector)
@@ -97,7 +99,7 @@ def test_all_local_resolution_menus():
             fallback.goto(origin)
             assert fallback.locator(".resolution-select option").evaluate_all("els => els.map(el => el.value)") == names
             fallback.locator('.aspect-select').select_option('9:16', force=True)
-            assert fallback.locator('.resolution-size-select option').count() == 14
+            assert fallback.locator('.resolution-size-select option').count() == 9
 
             restored = browser.new_page()
             restored.route('**/api/**', api)

@@ -15,7 +15,7 @@ import { bindQwenKeySettings } from './qwen-key-settings.js';
 import { readNativeMaterial, isNativeMaterial } from './clone-center/native-materials.js';
 import { prepareCloudReferenceVideo } from './clone-center/cloud-video.js';
 import { materialTemplate, materialReplacement } from './clone-center/material-template.js';
-import { bindResolutionSelectors } from "./resolution-selectors.js";
+import { bindResolutionSelectors, displayResolution, isSelectableResolution } from "./resolution-selectors.js";
 import {taskTimeLabel} from './task-time.js';
 import { SubmissionQueue } from './submission-queue.js';
 import {uploadJson,uploadText} from './media-upload.js';
@@ -1153,7 +1153,7 @@ function playTaskInPreview(job) {
     });
   }
   if (media.readyState >= 1) fitCenterPreview();
-  qs(".preview-spec").textContent = `历史任务 · ${job.resolution || "规格未知"}`;
+  qs(".preview-spec").textContent = `历史任务 · ${displayResolution(job.resolution || "规格未知")}`;
   qs(".preview-time").textContent = `${job.duration || "--"} 秒`;
   qsa(".task-card").forEach((card) => card.classList.toggle("selected", card.dataset.taskKey === taskKey(job)));
   media.play().catch(() => {});
@@ -1177,6 +1177,7 @@ function resolutionOptionLabel(name) {
 async function applyConfig() {
   if (isCloud()) { renderEngineControls(); restoreDraft(); return; }
   const config = await api("/api/config");
+  config.resolutions = config.resolutions.filter(isSelectableResolution);
   const select = qs(".resolution-select");
   const previous = select.value;
   select.innerHTML = "";
@@ -2062,8 +2063,8 @@ function renderTaskItems(items) {
     meta.className = "task-meta";
     const elapsed = document.createElement("div");
     elapsed.className="task-elapsed";elapsed.dataset.taskTimeId=key;elapsed.textContent=taskTimeLabel(job);
-    meta.title = ["failed","error"].includes(job.status) ? "点击任务查看失败原因" : job.resolution_adjustment || "";
-    meta.textContent = job.cloud ? `${taskStatusLabel(job)} · 优云智算 H3 · ${job.resolution} · ${job.ratio} · ${displayVideoDuration(job.duration)}秒${['failed','error'].includes(job.status) ? ' · 点击查看失败原因' : job.message ? ` · ${job.message}` : ''}` : `${taskStatusLabel(job)} · ${job.mode === "references" ? "多参考" : "首尾帧"} · ${job.resolution || "-"} · ${displayVideoDuration(job.duration)}秒 · ${job.steps || "-"} Steps${job.resolution_adjustment ? " · 显存保护已降档" : ""}`;
+    meta.title = ["failed","error"].includes(job.status) ? "点击任务查看失败原因" : displayResolution(job.resolution_adjustment || "");
+    meta.textContent = job.cloud ? `${taskStatusLabel(job)} · 优云智算 H3 · ${job.resolution} · ${job.ratio} · ${displayVideoDuration(job.duration)}秒${['failed','error'].includes(job.status) ? ' · 点击查看失败原因' : job.message ? ` · ${job.message}` : ''}` : `${taskStatusLabel(job)} · ${job.mode === "references" ? "多参考" : "首尾帧"} · ${displayResolution(job.resolution || "-")} · ${displayVideoDuration(job.duration)}秒 · ${job.steps || "-"} Steps${job.resolution_adjustment ? " · 显存保护已降档" : ""}`;
     if(job.remoteNode)meta.textContent += ` · ${job.source_name||computePool.label(job.sourceBase)} · ${job.localPath?'已自动保存本机':job.archiveError?'保存待重试':job.status==='done'?'正在自动保存':'任务已保存'}${job.archiveError?` · ${job.archiveError}`:''}`;
     copy.append(title, meta, elapsed);
     if (job.status === 'done' && outputAvailable) {
@@ -2154,7 +2155,7 @@ function renderTaskItems(items) {
     const videoName = taskVideoName(job);
     title.textContent = videoName || `任务 ${job.id.replace(/^prepare-/, '').slice(0, 8)}`;
     const meta = document.createElement("small");
-    meta.textContent = `${job.resolution || "-"} · ${displayVideoDuration(job.duration)} 秒 · ${job.steps || "-"} steps`;
+    meta.textContent = `${displayResolution(job.resolution || "-")} · ${displayVideoDuration(job.duration)} 秒 · ${job.steps || "-"} steps`;
     copy.append(title, meta);
     const badge = document.createElement("span");
     badge.className = `badge${missingOutput ? " is-missing" : ""}`;
@@ -2248,7 +2249,7 @@ function showTaskInPreview(job) {
     const loading = job.cloud ? !['failed','error','canceled'].includes(job.status) && cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status);
     setPreview(
       job.model_preparation ? (job.model_preparation.phase === 'verify' ? '正在校验生成模型' : '正在补齐生成模型') : job.phase === 'prompt' && job.status === 'running' ? '准备提示词' : job.cloud && job.status === 'done' && !job.output ? '正在获取视频地址' : titles[job.status] || job.status,
-      job.error || `${job.message || ''}${job.run_seconds != null ? ` · 已用${formatUsedSeconds(job.run_seconds)}` : ''}`,
+      job.error || `${displayResolution(job.message || '')}${job.run_seconds != null ? ` · 已用${formatUsedSeconds(job.run_seconds)}` : ''}`,
       job.model_preparation ? job.model_preparation.percent : job.sampling_timing?.total_steps > 0 ? 100 * job.sampling_timing.completed_steps / job.sampling_timing.total_steps : 0,
       { loading, jobId: job.id, job }
     );
@@ -2478,7 +2479,7 @@ function selectWork(work, card) {
   qs(".inspector-title").textContent = work.filename || `作品 ${String(work.id).slice(0, 8)}`;
   qs(".inspector-subtitle").textContent = isImageWork(work) ? "点击画面可全屏查看图片" : "点击画面可全屏播放";
   qs('[data-work-detail="id"]').textContent = work.id || "--";
-  qs('[data-work-detail="spec"]').textContent = isImageWork(work) ? `${work.resolution || '--'} · 图片` : `${work.resolution || "--"} · ${work.duration || "--"} 秒`;
+  qs('[data-work-detail="spec"]').textContent = isImageWork(work) ? `${work.resolution || '--'} · 图片` : `${displayResolution(work.resolution || "--")} · ${work.duration || "--"} 秒`;
   qs('[data-work-detail="mode"]').textContent = work.mode || "--";
   qs('[data-work-detail="elapsed"]').textContent = formatElapsedSeconds(work.elapsed_seconds) || "--";
 }
@@ -3167,7 +3168,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
       title.title = title.textContent;
       const meta = document.createElement("small");
       const elapsed = formatElapsedSeconds(work.elapsed_seconds);
-      meta.textContent = isImageWork(work) ? `${work.resolution || '规格未知'} · 图片` : `${work.resolution || "规格未知"} · ${work.duration || "--"} 秒 · 视频${elapsed ? ` · 生成耗时 ${elapsed}` : ""}`;
+      meta.textContent = isImageWork(work) ? `${work.resolution || '规格未知'} · 图片` : `${displayResolution(work.resolution || "规格未知")} · ${work.duration || "--"} 秒 · 视频${elapsed ? ` · 生成耗时 ${elapsed}` : ""}`;
       info.append(title, meta);
       if (clusterLabel(work)) {
         const source = document.createElement('span');

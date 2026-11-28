@@ -129,6 +129,9 @@ def _complete_resolution_presets() -> dict[str, tuple[int, int]]:
 ALL_RESOLUTION_PRESETS = _complete_resolution_presets()
 RESOLUTION_PRESETS = ALL_RESOLUTION_PRESETS if high_resolution_presets_enabled() else BASE_RESOLUTION_PRESETS
 
+# 旧任务和直接提交仍可使用原规格标识。
+SELECTABLE_RESOLUTION_PRESETS = tuple(name for name in RESOLUTION_PRESETS if not name.endswith(" (高显存实验)"))
+
 
 @dataclass(frozen=True)
 class H3Request:

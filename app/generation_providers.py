@@ -140,11 +140,11 @@ class CapabilityRequest(BaseModel):
 
 
 def model_parameters(model):
-    definition = model.get('parameters') or model.get('input_schema')
+    definition = model.get('parameters', model.get('input_schema'))
     if isinstance(definition, list):
         return [Parameter.model_validate(field) for field in definition]
     if not isinstance(definition, dict):
-        return []
+        return None
     fields = []
     for key, item in definition.get('properties', {}).items():
         if key in {'model', 'prompt'}:
@@ -342,7 +342,7 @@ def install_routes(app, root, jobs, image_studio):
             fields = model_parameters(model)
         except (ValueError, httpx.HTTPError) as error:
             raise HTTPException(422, f'读取模型参数失败：{error}') from error
-        return {'parameters': fields}
+        return {'parameters': fields or [], 'has_schema': fields is not None}
 
     @router.put('')
     def save_profile(profile: Profile):

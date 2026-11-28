@@ -50,7 +50,6 @@ const catalog = {
       protocol:'json',submit_path:'audio/speech',parameters:[]},
   ],
 };
-const types = {select:'选项', integer:'整数', number:'数值', boolean:'开关', text:'文本'};
 
 const selectField = (key, label, options, value) => ({key, label, type:'select', options, default:value});
 function preset(kind, protocol) {
@@ -179,15 +178,18 @@ export function bindGenerationSettings(root, request, onProfiles) {
   const dialog = root.querySelector('.generation-api-dialog:not(.generation-api-recommend-dialog)');
   const form = dialog.querySelector('form');
   const fields = form.elements;
-  const editor = form.querySelector('.generation-api-parameter-editor');
   const status = section.querySelector('[role="status"]');
   const feedback = form.querySelector('[role="status"]');
   let active = null;
   let configuredModels = new Map();
   let discoveredModels = [];
-  let editingModel = '';
+  let defaultModel = '';
+  let adapter = null;
+  let saving = false;
   const modelSelection = form.querySelector('.generation-api-model-selection');
-  const parameterRows = form.querySelector('.generation-api-parameter-rows');
+  const modelSearch = form.querySelector('.generation-api-model-search');
+  const fetchButton = form.querySelector('.generation-api-fetch-models');
+  const saveButton = form.querySelector('[type="submit"]');
   const categories = [...root.querySelectorAll('[data-api-category]')];
   const panels = [...root.querySelectorAll('[data-api-panel]')];
   const search = root.querySelector('.generation-api-search');
@@ -344,234 +346,106 @@ export function bindGenerationSettings(root, request, onProfiles) {
     finally { button.disabled = false; }
   }
 
-  function readParameterRows() {
-    return [...parameterRows.children].map(row => {
-      const field = name => row.querySelector('[data-param="' + name + '"]');
-      const kind = field('type').value;
-      const raw = field('default').value;
-      const parameter = {key:field('key').value.trim(), label:field('label').value.trim(), type:kind,
-        required:field('required').checked};
-      if (kind === 'select') {
-        parameter.options = JSON.parse(field('options').value || '[]');
-        if (raw !== '') parameter.default = parameter.options.find(value => String(value) === raw) ?? raw;
-      } else if (kind === 'integer' || kind === 'number') {
-        for (const name of ['min','max','default']) if (field(name).value !== '') parameter[name] = Number(field(name).value);
-      } else if (kind === 'boolean' && raw !== '') {
-        if (!['true','false'].includes(raw)) throw new Error('开关默认值请输入 true 或 false');
-        parameter.default = raw === 'true';
-      } else if (raw !== '') parameter.default = raw;
-      return parameter;
-    });
-  }
-
-  function renderParamRows(parameters) {
-    parameterRows.replaceChildren();
-    for (const parameter of parameters) {
-      const row = document.createElement('div');
-      row.className = 'generation-api-parameter-row';
-      function input(name, caption, control) {
-        const label = document.createElement('label');
-        label.className = 'provider-field';
-        const text = document.createElement('span');
-        text.textContent = caption;
-        control.dataset.param = name;
-        label.append(text, control);
-        row.append(label);
-        return control;
-      }
-      function text(name, caption, value = '', type = 'text') {
-        const control = document.createElement('input');
-        control.type = type;
-        if (type === 'number') control.step = 'any';
-        control.value = value ?? '';
-        return input(name, caption, control);
-      }
-      text('key','API 字段',parameter.key);
-      text('label','显示名称',parameter.label);
-      const type = document.createElement('select');
-      for (const [value, name] of Object.entries(types)) type.append(new Option(name,value));
-      type.value = parameter.type;
-      input('type','控件类型',type);
-      text('default','默认值',parameter.default);
-      text('options','选项 JSON',JSON.stringify(parameter.options || []));
-      text('min','最小值',parameter.min,'number');
-      text('max','最大值',parameter.max,'number');
-      const required = document.createElement('input');
-      required.type = 'checkbox';
-      required.checked = Boolean(parameter.required);
-      input('required','必填',required);
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.className = 'secondary';
-      remove.textContent = '移除参数';
-      remove.onclick = () => {row.remove(); syncRows();};
-      row.append(remove);
-      parameterRows.append(row);
-      const updateType = () => {
-        const numeric = ['integer','number'].includes(type.value);
-        row.querySelector('[data-param="options"]').parentElement.hidden = type.value !== 'select';
-        for (const name of ['min','max']) row.querySelector('[data-param="' + name + '"]').parentElement.hidden = !numeric;
-      };
-      updateType();
-      type.addEventListener('change', updateType);
-    }
-  }
-
-  let parametersFromJson = false;
-  function setEditor(parameters) {
-    parametersFromJson = false;
-    editor.value = JSON.stringify(parameters, null, 2);
-    renderParamRows(parameters);
-  }
-
-  function syncRows() {
-    parametersFromJson = false;
-    try {
-      editor.value = JSON.stringify(readParameterRows(), null, 2);
-      feedback.textContent = '';
-    } catch (error) { feedback.textContent = error.message; }
-  }
-
-  parameterRows.addEventListener('change',syncRows);
-  editor.addEventListener('input', () => { parametersFromJson = true; });
-  editor.addEventListener('change', () => {
-    try {
-      const parameters = JSON.parse(editor.value || '[]');
-      if (!Array.isArray(parameters)) throw new Error('生成参数须为数组');
-      renderParamRows(parameters);
-    } catch (error) { feedback.textContent = error.message; }
-  });
-  form.querySelector('.generation-api-add-parameter').onclick = () => {
-    try {setEditor([...readParameterRows(), {key:'',label:'',type:'text'}]);}
-    catch (error) { feedback.textContent = error.message; }
-  };
-  const readEditor = () => parametersFromJson ? JSON.parse(editor.value || '[]') : readParameterRows();
-
-  function saveModelEditor() {
-    if (editingModel) configuredModels.set(editingModel, readEditor());
-  }
-
-  function resetModels(profile, parameters) {
-    configuredModels = new Map((profile.models || []).map(model => [model.id, model.parameters]));
-    editingModel = fields.model.value.trim();
-    if (editingModel) configuredModels.set(editingModel, parameters);
-    discoveredModels = [];
-    setEditor(parameters);
-    renderModels();
-  }
-
   function renderModels() {
-    const all = new Map([...configuredModels].map(([id,parameters]) => [id,{id,parameters}]));
-    for (const row of discoveredModels) if (!all.has(row.id)) all.set(row.id,row);
+    const models = new Set([...configuredModels.keys(), ...discoveredModels.map(model => model.id)]);
+    const query = modelSearch.value.trim().toLowerCase();
+    modelSearch.hidden = models.size < 6;
+    saveButton.disabled = saving || configuredModels.size === 0;
     modelSelection.replaceChildren();
-    const defaultModel = fields.model.value.trim();
-    for (const {id,parameters} of all.values()) {
+    for (const id of models) {
+      if (query && !modelSearch.hidden && !id.toLowerCase().includes(query)) continue;
+      const row = document.createElement('div');
+      row.className = 'generation-api-model-row';
       const label = document.createElement('label');
       const choice = document.createElement('input');
       choice.type = 'checkbox';
       choice.checked = configuredModels.has(id);
-      choice.disabled = id === defaultModel;
       choice.onchange = () => {
-        try {
-          saveModelEditor();
-          if (choice.checked) {
-            configuredModels.set(id, parameters);
-            if (!defaultModel) {
-              fields.model.value = id;
-              editingModel = id;
-              setEditor(parameters);
-            }
-          }
-          else configuredModels.delete(id);
-          if (editingModel === id && !choice.checked) {
-            editingModel = defaultModel;
-            setEditor(configuredModels.get(defaultModel) || []);
-          }
-          renderModels();
-        } catch (error) { feedback.textContent = error.message; }
+        if (choice.checked) {
+          configuredModels.set(id, discoveredModels.find(model => model.id === id)?.parameters ?? null);
+          defaultModel ||= id;
+        } else {
+          configuredModels.delete(id);
+          if (defaultModel === id) defaultModel = configuredModels.keys().next().value || '';
+        }
+        const index = [...modelSelection.children].indexOf(row);
+        renderModels();
+        modelSelection.children[index]?.querySelector('input')?.focus();
       };
       label.append(choice, document.createTextNode(id));
-      modelSelection.append(label);
+      row.append(label);
+      if (id === defaultModel) {
+        row.append(Object.assign(document.createElement('small'), {textContent:'默认'}));
+      } else if (choice.checked) {
+        row.append(action('设为默认', () => {defaultModel = id; renderModels();}));
+      }
+      modelSelection.append(row);
     }
-    fields.edit_model.replaceChildren(...[...configuredModels.keys()].map(id => new Option(id,id)));
-    fields.edit_model.value = editingModel;
-    fields.edit_model.disabled = !configuredModels.size;
   }
 
-  fields.model.addEventListener('change', () => {
-    try {
-      const id = fields.model.value.trim();
-      if (!id || id === editingModel) return;
-      const parameters = configuredModels.get(id) || (editingModel ? [] : readEditor());
-      saveModelEditor();
-      configuredModels.set(id, parameters);
-      editingModel = id;
-      setEditor(parameters);
-      renderModels();
-    } catch (error) { feedback.textContent = error.message; }
+  function resetModels(profile) {
+    defaultModel = profile.model || '';
+    configuredModels = defaultModel
+      ? new Map(modelsOf(profile).map(model => [model.id, model.parameters ?? null])) : new Map();
+    discoveredModels = [];
+    modelSearch.value = '';
+    renderModels();
+  }
+
+  function serviceAddress() {
+    const raw = fields.base_url.value.trim();
+    if (!raw) throw new Error('请输入 API 地址');
+    const local = /^(?:localhost(?=[:/]|$)|127\.|\[::1\](?=[:/]|$))/i.test(raw);
+    let url;
+    try { url = new URL(/^https?:\/\//i.test(raw) ? raw : (local ? 'http://' : 'https://') + raw); }
+    catch { throw new Error('请输入有效的 API 地址'); }
+    if (url.username || url.password || url.search || url.hash) throw new Error('API 地址不应包含凭据或查询参数');
+    fields.base_url.value = url.href.replace(/\/+$/, '');
+    return fields.base_url.value;
+  }
+
+  const discoveryRequest = baseUrl => ({
+    id:active.id, kind:active.kind, base_url:baseUrl,
+    ...(fields.api_key.value ? {api_key:fields.api_key.value} : {}),
   });
-  fields.edit_model.onchange = () => {
-    try {
-      saveModelEditor();
-      editingModel = fields.edit_model.value;
-      setEditor(configuredModels.get(editingModel));
-    } catch (error) {
-      fields.edit_model.value = editingModel;
-      feedback.textContent = error.message;
-    }
-  };
-  form.querySelector('.generation-api-add-model').onclick = () => {
+
+  modelSearch.addEventListener('input',renderModels);
+  const manualAdd = form.querySelector('.generation-api-add-model');
+  manualAdd.onclick = () => {
     const id = fields.manual_model.value.trim();
     if (!id) return;
-    try {
-      saveModelEditor();
-      if (!fields.model.value.trim()) fields.model.value = id;
-      if (!configuredModels.has(id)) configuredModels.set(id, editingModel ? [] : readEditor());
-      editingModel = id;
-      setEditor(configuredModels.get(id));
-      fields.manual_model.value = '';
-      renderModels();
-    } catch (error) { feedback.textContent = error.message; }
+    if (!configuredModels.has(id)) configuredModels.set(id, discoveredModels.find(model => model.id === id)?.parameters ?? null);
+    defaultModel ||= id;
+    fields.manual_model.value = '';
+    renderModels();
   };
-  form.querySelector('.generation-api-fetch-models').onclick = async event => {
-    if (!fields.base_url.reportValidity()) return;
-    const button = event.currentTarget;
+
+  fields.manual_model.addEventListener('keydown', event => {
+    if (event.key === 'Enter') {event.preventDefault(); manualAdd.click();}
+  });
+
+  fetchButton.onclick = async () => {
     const profile = active;
-    button.disabled = true;
-    feedback.textContent = '正在拉取模型…';
+    const service = adapter;
+    fetchButton.disabled = true;
+    feedback.textContent = '正在获取模型…';
     try {
-      const payload = {id:profile.id, kind:profile.kind, base_url:fields.base_url.value.trim()};
-      if (fields.api_key.value) payload.api_key = fields.api_key.value;
-      const {models} = await request(endpoint + '/models', generationRequest('POST', payload));
-      if (!dialog.open || active !== profile) return;
+      const baseUrl = serviceAddress();
+      const {models} = await request(endpoint + '/models', generationRequest('POST', discoveryRequest(baseUrl)));
+      if (!dialog.open || active !== profile || service !== adapter || fields.base_url.value !== baseUrl) return;
       discoveredModels = models;
+      for (const model of models) {
+        if (model.parameters != null && configuredModels.has(model.id)) configuredModels.set(model.id, model.parameters);
+      }
+      modelSearch.value = '';
       renderModels();
-      feedback.textContent = models.length ? '勾选要使用的模型' : '未返回该分类的模型，可手动添加模型 ID';
-    } catch (error) { if (active === profile) feedback.textContent = error.message; }
-    finally { button.disabled = false; }
+      feedback.textContent = models.length ? '勾选要使用的模型' : '此地址未列出该类型的模型，可以手动添加模型 ID。';
+    } catch (error) {
+      if (active === profile && service === adapter) feedback.textContent = error.message;
+    } finally {
+      fetchButton.disabled = false;
+    }
   };
-
-  form.querySelector('.generation-api-import').onclick = async event => {
-    if (!fields.base_url.reportValidity() || (!editingModel && !fields.model.reportValidity())) return;
-    const button = event.currentTarget;
-    const profile = active;
-    button.disabled = true;
-    feedback.textContent = '正在读取模型参数…';
-    try {
-      const payload = {id:active.id, base_url:fields.base_url.value.trim(), model:editingModel || fields.model.value.trim()};
-      if (fields.api_key.value) payload.api_key = fields.api_key.value;
-      const {parameters} = await request(endpoint + '/capabilities', generationRequest('POST', payload));
-      if (active !== profile || !dialog.open) return;
-      if (parameters.length) setEditor(parameters);
-      feedback.textContent = parameters.length ? '已读取模型参数' : '接口未公布参数清单，可编辑预设或手动添加。';
-    } catch (error) { if (active === profile) feedback.textContent = error.message; }
-    finally { button.disabled = false; }
-  };
-
-  function applyProtocol() {
-    form.querySelector('.generation-api-contract').hidden = fields.protocol.value !== 'json';
-    if (!fields.submit_path.value) fields.submit_path.placeholder = active.kind === 'image' ? 'images/generations' : 'videos';
-  }
 
   function open(kind, profile) {
     active = profile || {kind, id:crypto.randomUUID()};
@@ -579,33 +453,42 @@ export function bindGenerationSettings(root, request, onProfiles) {
     feedback.textContent = '';
     form.querySelector('h2').textContent = (profile ? '编辑' : '添加') + labels[kind] + ' API';
     form.querySelector('.generation-api-delete').hidden = !profile;
-    fields.preset.replaceChildren(new Option('自定义 API',''), ...catalog[kind].map(item => new Option(item.name,item.id)));
+    form.querySelector('.generation-api-enable').hidden = !profile;
+    form.querySelector('.generation-api-manual').open = false;
+    fields.preset.replaceChildren(new Option('自定义（OpenAI 兼容）',''), ...catalog[kind].map(item => new Option(item.name,item.id)));
     fields.preset.value = profile?.preset || '';
-    fields.protocol.querySelector('[value="compshare"]').disabled = kind !== 'video';
     fields.enabled.checked = profile?.enabled !== false;
-    fields.use_default.checked = !profile || localStorage.getItem(storageKeyFor(kind)) === profile.id;
-    setConnectionFields(profile || {});
-    fields.api_key.placeholder = profile?.has_key ? '留空保留现有 API Key' : '由生成服务提供';
-    resetModels(profile || {}, profile?.parameters || preset(kind, fields.protocol.value));
-    applyProtocol();
+    adapter = profile || {};
+    fields.name.value = profile?.name || '';
+    fields.base_url.value = profile?.base_url || '';
+    fields.api_key.placeholder = profile?.has_key ? '留空保留现有 API Key' : '服务需要时填写';
+    resetModels(profile || {});
     dialog.showModal();
   }
 
-  function setConnectionFields(profile) {
-    for (const name of ['name','base_url','model','protocol','submit_path','status_path','task_id_path','status_field','result_path','content_path','reference_key']) {
-      fields[name].value = profile[name] ?? fields[name].defaultValue ?? '';
-    }
-    if (!fields.protocol.value) fields.protocol.value = 'openai';
-    fields.extra.value = profile.extra && Object.keys(profile.extra).length ? JSON.stringify(profile.extra, null, 2) : '';
-  }
-
   fields.preset.onchange = () => {
-    const profile = catalog[active.kind].find(item => item.id === fields.preset.value) || {};
-    setConnectionFields(profile);
+    adapter = catalog[active.kind].find(item => item.id === fields.preset.value) || {};
+    fields.name.value = adapter.name || '';
+    fields.base_url.value = adapter.base_url || '';
     fields.api_key.value = '';
-    resetModels(profile, profile.parameters || preset(active.kind, fields.protocol.value));
-    applyProtocol();
+    fields.api_key.placeholder = '服务需要时填写';
+    resetModels(adapter);
   };
+
+  async function resolveParameters(id, saved, connection) {
+    if (saved != null) return saved;
+    if (adapter.model === id && adapter.id && catalog[active.kind].some(item => item.id === adapter.id)) {
+      return adapter.parameters ?? preset(active.kind, adapter.protocol || 'openai');
+    }
+    try {
+      const {parameters, has_schema} = await request(endpoint + '/capabilities',
+        generationRequest('POST', {...connection, model:id}));
+      if (has_schema ?? Boolean(parameters.length)) return parameters;
+    } catch {
+      // 接口只提供模型名时，直接使用上游生成默认值。
+    }
+    return [];
+  }
 
   async function refresh({showError = false} = {}) {
     try {
@@ -619,11 +502,6 @@ export function bindGenerationSettings(root, request, onProfiles) {
   section.querySelectorAll('[data-add-generation-api]').forEach(button => {
     button.onclick = () => open(button.dataset.addGenerationApi);
   });
-  fields.protocol.onchange = () => {
-    setEditor(preset(active.kind, fields.protocol.value));
-    applyProtocol();
-  };
-  form.querySelector('.generation-api-reset').onclick = () => setEditor(preset(active.kind, fields.protocol.value));
   form.querySelector('.generation-api-close').onclick = () => dialog.close();
   form.querySelector('.generation-api-delete').onclick = async () => {
     try {
@@ -633,29 +511,45 @@ export function bindGenerationSettings(root, request, onProfiles) {
   };
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    const save = form.querySelector('[type="submit"]');
-    save.disabled = true;
+    if (saving || !configuredModels.size) return;
+    saving = true;
+    saveButton.disabled = true;
+    fetchButton.disabled = true;
+    const profile = active;
+    const service = adapter;
     try {
-      const primary = fields.model.value.trim();
-      const editorParameters = readEditor();
-      saveModelEditor();
-      const row = {id:active.id, kind:active.kind, enabled:fields.enabled.checked, preset:fields.preset.value,
-        parameters:configuredModels.get(primary) || (editingModel ? [] : editorParameters),
-        models:[...configuredModels].filter(([id]) => id !== primary).map(([id,parameters]) => ({id,parameters})),
-        extra:JSON.parse(fields.extra.value || '{}')};
-      for (const name of ['name','base_url','model','protocol','submit_path','status_path','task_id_path','status_field','result_path','content_path','reference_key'])
-        row[name] = fields[name].value.trim();
-      if (fields.api_key.value) row.api_key = fields.api_key.value;
+      const baseUrl = serviceAddress();
+      const connection = discoveryRequest(baseUrl);
+      const primary = defaultModel;
+      const name = fields.name.value.trim() || new URL(baseUrl).host;
+      const enabled = fields.enabled.checked;
+      const providerPreset = fields.preset.value;
+      const entries = [...configuredModels];
+      feedback.textContent = '正在保存配置…';
+      const models = await Promise.all(entries.map(async ([id, parameters]) => ({
+        id, parameters:await resolveParameters(id, parameters, connection),
+      })));
+      if (!dialog.open || active !== profile || adapter !== service) return;
+      const row = {
+        ...connection, name, enabled, preset:providerPreset, protocol:service.protocol || 'openai',
+        model:primary, parameters:models.find(model => model.id === primary).parameters,
+        models:models.filter(model => model.id !== primary),
+      };
+      for (const key of ['submit_path','status_path','task_id_path','status_field','result_path','content_path','reference_key','extra']) {
+        if (service[key] != null) row[key] = service[key];
+      }
       const updated = await request(endpoint, generationRequest('PUT', row));
-      const storageKey = storageKeyFor(active.kind);
-      if (fields.use_default.checked && row.enabled) localStorage.setItem(storageKey, row.id);
-      else if (localStorage.getItem(storageKey) === row.id) localStorage.removeItem(storageKey);
+      const storageKey = storageKeyFor(profile.kind);
+      if (!profile.model && !localStorage.getItem(storageKey)) localStorage.setItem(storageKey, row.id);
+      if (!row.enabled && localStorage.getItem(storageKey) === row.id) localStorage.removeItem(storageKey);
       update(updated);
-      dialog.close();
+      if (active === profile) dialog.close();
     } catch (error) {
-      feedback.textContent = error instanceof SyntaxError ? '请检查生成参数和固定参数的 JSON 格式。' : error.message;
+      if (active === profile) feedback.textContent = error.message;
     } finally {
-      save.disabled = false;
+      saving = false;
+      fetchButton.disabled = false;
+      saveButton.disabled = configuredModels.size === 0;
     }
   });
   return {refresh, selectCategory};

@@ -3794,38 +3794,18 @@
                 <form>
                   <h2>添加生成 API</h2>
                   <div class="provider-form">
-                    <label class="provider-field full"><span>供应商</span><select name="preset"></select></label>
-                    <label class="provider-field"><span>配置名称</span><input name="name" required></label>
-                    <label class="provider-field"><span>接口协议</span><select name="protocol"><option value="openai">OpenAI 兼容</option><option value="json">自定义 JSON</option><option value="compshare">优云智算 MiniMax H3</option></select></label>
-                    <label class="provider-field full"><span>API 基础地址</span><input name="base_url" type="url" required placeholder="https://example.com/v1"></label>
-                    <label class="provider-field"><span>默认模型 ID</span><input name="model" required></label>
-                    <label class="provider-field"><span>API Key</span><input name="api_key" type="password" autocomplete="off"></label>
-                  </div>
-                  <div class="generation-api-contract provider-form" hidden>
-                    <label class="provider-field"><span>提交路径</span><input name="submit_path"></label>
-                    <label class="provider-field"><span>结果字段</span><input name="result_path" placeholder="data 或 data.video_url"></label>
-                    <label class="provider-field"><span>查询路径</span><input name="status_path" placeholder="tasks/{id}"></label>
-                    <label class="provider-field"><span>媒体下载路径</span><input name="content_path" placeholder="tasks/{id}/content"></label>
-                    <label class="provider-field"><span>任务 ID 字段</span><input name="task_id_path" value="id"></label>
-                    <label class="provider-field"><span>任务状态字段</span><input name="status_field" value="status"></label>
-                    <label class="provider-field"><span>参考图字段</span><input name="reference_key" placeholder="images"></label>
-                    <label class="provider-field"><span>固定参数 JSON</span><input name="extra" placeholder="{}"></label>
+                    <label class="provider-field"><span>供应商</span><select name="preset"></select></label>
+                    <label class="provider-field"><span>配置名称</span><input name="name" placeholder="可选"></label>
+                    <label class="provider-field full"><span>API 地址</span><input name="base_url" required placeholder="https://example.com/v1"></label>
+                    <label class="provider-field full"><span>API Key</span><input name="api_key" type="password" autocomplete="new-password"></label>
                   </div>
                   <section class="generation-api-models">
-                    <div class="provider-toolbar"><h3>模型列表</h3><button type="button" class="secondary generation-api-fetch-models">拉取模型</button></div>
+                    <div class="provider-toolbar"><h3>选用模型</h3><button type="button" class="secondary generation-api-fetch-models">获取模型</button></div>
+                    <input class="generation-api-model-search" type="search" placeholder="搜索模型" aria-label="搜索模型" hidden>
                     <div class="generation-api-model-selection"></div>
-                    <label class="provider-field"><span>添加模型 ID</span><div class="inline"><input name="manual_model"><button type="button" class="secondary generation-api-add-model">添加模型</button></div></label>
-                    <div class="generation-api-model-editor-heading"><label class="provider-field"><span>编辑参数的模型</span><select name="edit_model"></select></label></div>
+                    <details class="generation-api-manual"><summary>手动添加模型</summary><div class="inline"><input name="manual_model" aria-label="模型 ID" placeholder="输入模型 ID"><button type="button" class="secondary generation-api-add-model">添加</button></div></details>
                   </section>
-                  <div class="generation-api-parameters-editor">
-                    <div class="provider-toolbar"><h3>生成参数</h3><div class="inline"><button type="button" class="secondary generation-api-import">从接口读取</button><button type="button" class="secondary generation-api-reset">恢复预设</button><button type="button" class="secondary generation-api-add-parameter">添加参数</button></div></div>
-                    <div class="generation-api-parameter-rows"></div>
-                    <details><summary>编辑参数 JSON</summary><textarea class="generation-api-parameter-editor" aria-label="生成参数 JSON" rows="7" spellcheck="false"></textarea></details>
-                  </div>
-                  <div class="inline generation-api-profile-options">
-                    <label><input type="checkbox" name="enabled" checked> 启用此配置</label>
-                    <label><input type="checkbox" name="use_default" checked> 保存后设为本类型默认 API</label>
-                  </div>
+                  <label class="generation-api-enable"><input type="checkbox" name="enabled" checked> 启用此配置</label>
                   <p class="subtitle" role="status"></p>
                   <div class="inline generation-api-actions"><button type="button" class="secondary generation-api-delete" hidden>删除配置</button><button type="button" class="secondary generation-api-close">取消</button><button type="submit" class="primary">保存 API</button></div>
                 </form>

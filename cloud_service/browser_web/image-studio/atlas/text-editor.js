@@ -248,7 +248,7 @@
     const doc = host.getDocument(); if (!doc || doc.document_id === docId) return;
     flushInput(); if (docId) void save(); const token = ++epoch; switching = true; endGesture(true); disable(); docId = doc.document_id; documentInfo = doc; base = null; layers = []; selected = ''; history = []; index = -1; output.hidden = true; regions.replaceChildren(); renderRows();
     try {
-      const original = new Image(); original.src = doc.base_url; await original.decode(); if (epoch !== token) return;
+      const original = new Image(); original.crossOrigin = 'use-credentials'; original.src = doc.base_url; await original.decode(); if (epoch !== token) return;
       const saved = await store(docId).catch(() => null); if (epoch !== token) return;
       if (saved) {
         if(saved.version!==2&&!(await store('legacy-replacement:'+doc.document_id)))await store('legacy-replacement:'+doc.document_id,saved);

@@ -35,7 +35,7 @@ from .config import (
     WEB_OUTPUT_DIR,
 )
 from .h3_memory import compatible_resolution, gpu_memory_total_gb
-from .h3_workflow import RESOLUTION_PRESETS
+from .h3_workflow import RESOLUTION_PRESETS, SELECTABLE_RESOLUTION_PRESETS
 from .process_lock import InterProcessLock
 from .upscale_settings import load_upscale_settings, upscale_output_suffix
 from .video_names import reserve_video_name
@@ -1583,7 +1583,7 @@ def install_routes(app, jobs, archive, *, manager=None, interval_generation=True
                              for key, value in DEPTH_MODELS.items()],
             "depth_auto_install": True,
             "aux_auto_install": True,
-            "resolutions": list(CLONE_RESOLUTIONS),
+            "resolutions": list(SELECTABLE_RESOLUTION_PRESETS),
             "min_duration": 2,
             "max_duration": 15,
             "max_images": 9,

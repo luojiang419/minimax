@@ -23,7 +23,7 @@
     async function asset(url,token){
       if(assets.has(url))return assets.get(url);
       const promise=(async()=>{
-        const image=new Image();image.src=url;await image.decode();if(token!==epoch)throw Error('预览已切换');
+        const image=new Image();image.crossOrigin='use-credentials';image.src=url;await image.decode();if(token!==epoch)throw Error('预览已切换');
         if(!gl)return image;
         const maximum=gl.getParameter(gl.MAX_TEXTURE_SIZE);let source=image;
         if(image.width>maximum||image.height>maximum){source=document.createElement('canvas');const ratio=maximum/Math.max(image.width,image.height);source.width=Math.round(image.width*ratio);source.height=Math.round(image.height*ratio);source.getContext('2d').drawImage(image,0,0,source.width,source.height);}

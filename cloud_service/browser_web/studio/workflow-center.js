@@ -457,10 +457,11 @@ export function bindVideoWorkflowSelector(root,getBase,{prepare=async()=>{},onUs
     const value=s.value,id=policy.automatic?(mode()==='references'?policy.reference_workflow:'__legacy__'):defaults;
     const def=workflows.find(w=>w.id===id);
     const text=(policy.effective_mode==='vsa_4step'?'':def?.name)||(policy.automatic&&id==='h3-ref-turbo4-flow'?'多参考视频 · 四步快速预览':'标准视频生成（H3）');
-    const legacy=new Option('标准视频生成（H3）','__legacy__');legacy.hidden=true;
+    const legacy=new Option('标准视频生成（H3）','__legacy__');
+    legacy.hidden=policy.effective_mode==='vsa_4step'||!id||id==='__legacy__'||id==='h3-default';
     s.replaceChildren(new Option(`默认：${text}`,''),legacy);
     for(const w of workflows){const o=new Option(`${w.name} · ${w.ready?'可用':w.supported===false?'待适配':'首次生成自动补齐'}`,w.id);o.title=w.description||w.name;o.disabled=w.supported===false||(mode()!=='references'&&w.route==='REF2VA');s.add(o);}
-    // 标准 H3 由默认入口提供；隐藏重复项，保留旧选择值的兼容性。
+    // 默认方案不是标准 H3 时提供独立标准入口；隐藏目录中的重复项。
     const standard=s.querySelector('option[value="h3-default"]');if(standard)standard.hidden=true;
     s.value=value==='__legacy__'||workflows.some(w=>w.id===value)?value:'';
     if(mode()!=='references'&&selected()?.route==='REF2VA')s.value='';

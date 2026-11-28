@@ -27,7 +27,7 @@
   `;document.head.append(generationStyle);
   let generationPreferences={},generationCapabilities={};
   const tabRuntime=new Map();
-  let documentTabs=(()=>{try{const saved=JSON.parse(window.minimaxAtlasStorage.getItem(tabsKey)||'[]');return Array.isArray(saved)?saved.filter(item=>/^[a-f0-9]{12}$/.test(item?.id)&&typeof item.name==='string').slice(0,30):[]}catch{return []}})();
+  let documentTabs=(()=>{try{const saved=JSON.parse(window.minimaxAtlasStorage.getItem(tabsKey)||'[]');return Array.isArray(saved)?saved.filter(item=>/^[a-f0-9]{12}$/.test(item?.id)&&typeof item.name==='string'):[]}catch{return []}})();
   $('#modeSelect').value=window.minimaxAtlasStorage.getItem('atlas-ai-mode')==='quick'?'quick':'precise';
   $('#modeSelect').addEventListener('change',()=>window.minimaxAtlasStorage.setItem('atlas-ai-mode',$('#modeSelect').value));
   const terminal=new Set(['succeeded','partial','failed','unknown','cancelled']);
@@ -240,7 +240,7 @@
   function rememberTab(data,name){
     const existing=documentTabs.find(item=>item.id===data.document_id);
     if(existing){if(name)existing.name=name;}
-    else {documentTabs.push({id:data.document_id,name:name||data.name||'设计图'});if(documentTabs.length>30)documentTabs.shift();}
+    else documentTabs.push({id:data.document_id,name:name||data.name||'设计图'});
     persistTabs();renderTabs();
   }
   function renderTabs(){
@@ -260,7 +260,7 @@
       close.disabled=busy||tabsBusy;close.onclick=()=>closeDocument(item.id);
       wrapper.append(button,close);bar.append(wrapper);
     }
-    const add=document.createElement('button');add.type='button';add.className='design-tab-add';add.textContent='＋';add.title='添加设计图';add.setAttribute('aria-label','添加设计图');add.disabled=busy||tabsBusy;add.onclick=()=>$('#templateInput').click();bar.append(add);
+    const add=document.createElement('button');add.type='button';add.className='design-tab-add';add.textContent='＋';add.title='添加一张或多张图片作为原图，也可将图片拖入画布';add.setAttribute('aria-label','添加设计图');add.disabled=busy||tabsBusy;add.onclick=()=>$('#templateInput').click();bar.append(add);
   }
   function showEmptyDocument(){
     doc=null;window.minimaxAtlasStorage.removeItem('atlas-ai-document');
@@ -687,6 +687,15 @@
     getSlots:()=>slots.map(s=>({...s})),
     getDocuments:()=>documentTabs.map(item=>({...item})),
     openDocument:async identifier=>{await switchDocument(identifier);if(doc?.document_id!==identifier)throw Error('无法切换到该结果的原设计，请结束当前操作后重试');},
+    openDocuments:async documents=>{
+      if(!documents.length)throw Error('请选择要编辑的图片');
+      if(busy||tabsBusy)throw Error('当前编辑仍在处理，请稍后重试');
+      await persistBeforeNavigation();
+      documentTabs=[...new Map(documents.map(data=>[data.document_id,{id:data.document_id,name:data.name||'图片'}])).values()];
+      persistTabs();renderTabs();
+      await switchDocument(documents[0].document_id);
+      if(doc?.document_id!==documents[0].document_id)throw Error('无法载入选中的图片');
+    },
     selectedSlotId:()=>slots[state.selected]?'SLOT_'+slots[state.selected].id:'',
     saveDocument:async()=>{if(!doc)throw Error('请先打开设计图');const identifier=doc.document_id;await persistCurrentTab();if(doc?.document_id!==identifier)throw Error('设计图已切换，请在对应设计图继续操作');return structuredClone(doc);},
     acceptDocument:acceptLocalDocument,

@@ -1,4 +1,14 @@
 // 保留完整规格值用于请求和历史任务，界面按画幅筛选分辨率。
+const retiredResolutionNote = " (高显存实验)";
+
+export function isSelectableResolution(value) {
+  return !value.endsWith(retiredResolutionNote);
+}
+
+export function displayResolution(value) {
+  return String(value).replaceAll(retiredResolutionNote, "");
+}
+
 export function resolutionAspect(value) {
   return String(value).match(/\b\d+:\d+\b/)?.[0] || (String(value).startsWith('Square') ? '1:1' : '');
 }

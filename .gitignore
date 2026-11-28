@@ -19,6 +19,7 @@ config/platform-cloud-session.json
 config/platform-cloud-login.json
 config/workbench-web-cache-version.txt
 config/assistant-providers.json
+config/generation-providers.json
 config/video-studio-assistant-providers.json
 config/assistant-node.key
 config/node-reporter.json

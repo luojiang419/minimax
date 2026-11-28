@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><head><base href="/assets/studio/"><link rel="stylesheet" href="./cloud-errors.css"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MiniMax Studio</title><link rel="stylesheet" href="./platform-mode.css"><style>html,body{width:100%;height:100%;margin:0;min-width:320px;min-height:520px;background:#1b1b1b;overflow:hidden}#minimax-plan{width:100%;height:100%}#minimax-plan .app{height:100dvh;min-height:520px;border-radius:0}
+<!doctype html><html lang="zh-CN"><head><base href="/assets/studio/"><link rel="stylesheet" href="./cloud-errors.css"><link rel="stylesheet" href="./generation-api.css"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MiniMax Studio</title><link rel="stylesheet" href="./platform-mode.css"><style>html,body{width:100%;height:100%;margin:0;min-width:320px;min-height:520px;background:#1b1b1b;overflow:hidden}#minimax-plan{width:100%;height:100%}#minimax-plan .app{height:100dvh;min-height:520px;border-radius:0}
   </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="./external-model-settings.css?v=20261021"><link rel="stylesheet" href="./workflow-center.css?v=0.4.182"><link rel="stylesheet" href="./works-batch.css?v=20261029"><link rel="stylesheet" href="./cluster-settings.css"><link rel="stylesheet" href="./compute-pool.css"><link rel="stylesheet" href="/assets/desktop-browser.css?v=0.4.196"></head><body data-browser-workbench="true">
 <div id="minimax-plan" aria-label="MiniMax H3 一体化工作台">
   <style>
@@ -3122,7 +3122,10 @@
             </div>
           </div>
           <section class="canvas-controls" aria-label="生成参数与视频操作">
-            <div class="canvas-parameter-grid">
+            <label class="canvas-parameter generation-api-picker" hidden><span>生成来源</span><select class="video-generation-api" aria-label="视频生成来源"></select></label>
+            <div class="canvas-parameter-grid video-generation-fields" hidden></div>
+            <label class="canvas-parameter video-api-reference" hidden><span>API 参考图</span><input type="file" accept="image/png,image/jpeg,image/webp" aria-label="视频 API 参考图"></label>
+            <div class="canvas-parameter-grid video-local-fields">
               <label class="canvas-parameter aspect-parameter">
                 <span>画幅比例</span>
                 <select class="aspect-select"></select>
@@ -3598,7 +3601,7 @@
             <div class="settings-pane-head"><div><h2>视频超分</h2><p>应用于本机生成的视频、作品和克隆超分。算力节点使用节点自身配置。</p></div><span class="badge upscale-settings-state" role="status">尚未检测</span></div>
             <section class="settings-section">
               <div class="setting"><div><strong>生成完毕自动超分</strong><small>保存后，本服务生成的 H3 视频完成即按下方设置排队超分，原片会保留。</small></div><button class="toggle off upscale-auto" type="button" role="switch" aria-label="生成完毕自动超分" aria-checked="false" disabled></button></div>
-              <div class="setting"><div><strong>超分引擎</strong><small>应用于作品和克隆视频</small></div><select class="upscale-engine" aria-label="超分引擎"><option value="realesrgan">Real-ESRGAN 2×</option><option value="topaz">Topaz Video 2×</option><option value="vosr2">VOSR 2.0 2×</option><option value="moody_fps">Moody 放大 + RIFE 补帧</option><option value="seedvr2">SeedVR2 视频 2×</option><option value="dlss">NVIDIA DLSS 5</option></select></div>
+              <div class="setting"><div><strong>超分引擎</strong><small>应用于作品和克隆视频</small></div><select class="upscale-engine" aria-label="超分引擎"><option value="realesrgan">Real-ESRGAN 2×</option><option value="topaz">Topaz Video 2×</option><option value="moody_fps">Moody 放大 + RIFE 补帧</option><option value="dlss">NVIDIA DLSS 5</option></select></div>
               <div class="setting dlss-install-info" hidden>
                 <div><strong>NVIDIA DLSS 5 Neural Rendering</strong><p class="subtitle">需要 Windows 和 NVIDIA RTX 30/40/50 系列显卡。支持固定帧率 SDR 视频，保留原音轨。</p><p class="subtitle dlss-runtime-state"></p></div>
                 <div class="upscale-number-fields"><label class="upscale-number-field"><span>放大倍数</span><input class="dlss-scale" aria-label="DLSS 放大倍数" aria-describedby="dlss-scale-range" type="number" min="1.25" max="4" step="0.01" value="2" required><small id="dlss-scale-range">1.25×–4×</small></label></div>
@@ -3606,7 +3609,6 @@
               <div class="setting topaz-path-row"><div><strong>Topaz 安装路径</strong><small>选择包含 ffmpeg.exe 的安装目录，或留空自动识别</small></div><div class="topaz-controls"><input class="topaz-path" aria-label="Topaz 安装路径" type="text" placeholder="自动识别本机 Topaz" /><button type="button" class="secondary topaz-pick">选择目录</button><button type="button" class="secondary topaz-detect">检测路径</button><button type="button" class="secondary topaz-auto">自动识别</button></div></div>
               <div class="setting"><div><strong>Topaz 模型</strong><small class="topaz-install-info">检测后显示当前安装中的经典模型；首次使用缺失权重时由 Topaz 下载</small></div><select class="topaz-model" aria-label="Topaz 模型" disabled><option value="">请先检测 Topaz</option></select></div>
               <div class="setting topaz-status-row"><div><strong>星光 2.6 / Starlight Precise</strong><small class="topaz-starlight">检测后显示兼容情况</small></div></div>
-              <div class="setting vosr2-install-info" hidden><div><strong>VOSR 2.0 · 单步细节修复</strong><p class="subtitle">首次使用从魔塔自动下载约 6.49 GiB 配套模型，校验并修复缺失文件；已有模型不重复下载。使用 NVIDIA CUDA，512px 分块逐帧超分，保留原片与音频。该模型不提供多帧时序修复。</p></div></div>
               <div class="setting moody-fps-settings" hidden>
                 <div><strong>Moody Video Upscale + FPS Boost V1</strong><small>原工作流：Lanczos 放大、RIFE 4.9 补帧和音轨变速；保留原视频。</small></div>
                 <div class="upscale-number-fields">
@@ -3643,17 +3645,24 @@
             </div>
           </div>
           <div class="settings-pane" data-setting-pane="api-config">
-            <div class="provider-toolbar">
-              <div>
-                <h3>API 配置</h3>
-                <p class="subtitle">用于图片、H3 视频和 AI 片场的提示词优化</p>
+            <div class="generation-api-catalog-toolbar">
+              <div class="generation-api-tabs" role="tablist" aria-label="配置用途">
+                <button type="button" class="secondary" role="tab" data-api-category="image" aria-controls="workbench-image-apis" aria-selected="true">图片生成</button>
+                <button type="button" class="secondary" role="tab" data-api-category="video" aria-controls="workbench-video-apis" aria-selected="false">视频生成</button>
+                <button type="button" class="secondary" role="tab" data-api-category="assistant" aria-controls="workbench-assistant-apis" aria-selected="false">AI 助手</button>
+                <button type="button" class="secondary" role="tab" data-api-category="all" aria-selected="false">全部配置 <span class="generation-api-count"></span></button>
               </div>
-              <div class="inline"><button class="secondary test-api-chat" type="button">测试 API</button><button class="primary add-provider" type="button">
-                添加 API
-              </button></div>
+              <div class="generation-api-catalog-actions">
+                <input class="generation-api-search" type="search" placeholder="搜索配置或模型" aria-label="搜索配置或模型">
+                <button type="button" class="secondary generation-api-recommend">推荐 API</button>
+              </div>
             </div>
+            <div class="generation-api-catalog-body" id="workbench-api-catalog">
+            <section data-api-panel="assistant" id="workbench-assistant-apis" hidden>
+            <div class="provider-toolbar"><div><h3>AI 助手</h3><p class="subtitle">用于生成提示词优化与对话</p></div><button class="secondary test-api-chat" type="button">测试 API</button></div>
             <div class="provider-list">
-              <div class="provider-picker" role="list" aria-label="已保存的 API 配置"></div>
+              <div class="provider-picker" role="list" aria-label="已保存的 AI 助手 API"></div>
+              <button class="secondary generation-api-add-card add-provider" type="button" aria-label="添加 AI 助手 API"><span aria-hidden="true">＋</span>添加配置</button>
               <dialog class="provider-dialog" aria-label="API 配置"><article class="provider-card">
                 <div class="provider-card-head">
                   <div>
@@ -3755,8 +3764,53 @@
               </div>
               <span class="badge">已内置</span>
             </div>
+            </section>
+              <section class="generation-api-settings">
+                <section data-api-panel="image" id="workbench-image-apis" hidden>
+                  <h3 class="generation-api-section-title">图片生成</h3>
+                  <div class="provider-picker" data-api-profiles="image" aria-label="图片生成 API"></div>
+                  <button type="button" class="secondary generation-api-add-card" data-add-generation-api="image" aria-label="添加图片 API"><span aria-hidden="true">＋</span>添加配置</button>
+                </section>
+                <section data-api-panel="video" id="workbench-video-apis" hidden>
+                  <h3 class="generation-api-section-title">视频生成</h3>
+                  <div class="provider-picker" data-api-profiles="video" aria-label="视频生成 API"></div>
+                  <button type="button" class="secondary generation-api-add-card" data-add-generation-api="video" aria-label="添加视频 API"><span aria-hidden="true">＋</span>添加配置</button>
+                </section>
+                <section data-api-panel="voice" id="workbench-voice-apis" hidden>
+                  <h3 class="generation-api-section-title">声音服务</h3>
+                  <div class="provider-picker" data-api-profiles="voice" aria-label="声音 API"></div>
+                  <button type="button" class="secondary generation-api-add-card" data-add-generation-api="voice" aria-label="添加声音 API"><span aria-hidden="true">＋</span>添加配置</button>
+                  <audio class="generation-voice-preview" aria-label="声音 API 试听" controls hidden></audio>
+                </section>
+                <p class="subtitle" role="status"></p>
+              </section>
+              <button type="button" class="secondary generation-api-add-card generation-api-add-all" hidden><span aria-hidden="true">＋</span>添加配置</button>
+            </div>
+              <dialog class="generation-api-dialog generation-api-recommend-dialog" aria-label="推荐 API">
+                <div class="provider-toolbar"><h2>推荐 API</h2><button type="button" class="secondary generation-api-close-recommend">关闭</button></div>
+                <div class="generation-api-recommend-list"></div>
+              </dialog>
+              <dialog class="generation-api-dialog" aria-label="生成 API 配置">
+                <form>
+                  <h2>添加生成 API</h2>
+                  <div class="provider-form">
+                    <label class="provider-field"><span>供应商</span><select name="preset"></select></label>
+                    <label class="provider-field"><span>配置名称</span><input name="name" placeholder="可选"></label>
+                    <label class="provider-field full"><span>API 地址</span><input name="base_url" required placeholder="https://example.com/v1"></label>
+                    <label class="provider-field full"><span>API Key</span><input name="api_key" type="password" autocomplete="new-password"></label>
+                  </div>
+                  <section class="generation-api-models">
+                    <div class="provider-toolbar"><h3>选用模型</h3><button type="button" class="secondary generation-api-fetch-models">获取模型</button></div>
+                    <input class="generation-api-model-search" type="search" placeholder="搜索模型" aria-label="搜索模型" hidden>
+                    <div class="generation-api-model-selection"></div>
+                    <details class="generation-api-manual"><summary>手动添加模型</summary><div class="inline"><input name="manual_model" aria-label="模型 ID" placeholder="输入模型 ID"><button type="button" class="secondary generation-api-add-model">添加</button></div></details>
+                  </section>
+                  <label class="generation-api-enable"><input type="checkbox" name="enabled" checked> 启用此配置</label>
+                  <p class="subtitle" role="status"></p>
+                  <div class="inline generation-api-actions"><button type="button" class="secondary generation-api-delete" hidden>删除配置</button><button type="button" class="secondary generation-api-close">取消</button><button type="submit" class="primary">保存 API</button></div>
+                </form>
+              </dialog>
           </div>
-
 
           <div class="settings-pane" data-setting-pane="storage">
             <div class="settings-pane-head">

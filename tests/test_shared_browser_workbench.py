@@ -60,6 +60,8 @@ def install(studio,*,admin=True,compatibility=False,public=False,managed=False,a
         if path.startswith(('/api/workbench/command/','/api/public-settings/command/')):
             name=path.split('/')[-1];args=route.request.post_data_json
             data['commands'].append((name,args))
+            if name=='companion_integration':
+                return route.fulfill(json={'providers':[], 'companions':[]})
             if name=='set_assistant_enabled':
                 data['assistant_enabled']=args['enabled'];return route.fulfill(json={'enabled':args['enabled']})
             if name=='get_upscale_settings':
@@ -293,12 +295,12 @@ def test_server_settings_save_reload_and_assistant_edit_without_key_echo(studio)
     assert 'test-browser-key' not in page.evaluate('JSON.stringify(localStorage)')
     page.reload()
     page.locator('[data-setting="assistant"]').click()
-    page.locator('.provider-choice-card').click()
+    page.locator('.provider-choice-card').get_by_role('button', name='编辑', exact=False).click()
     expect(page.locator('.provider-api-key')).to_have_value('')
     page.locator('.provider-config-name').fill('改名后助手')
     page.locator('.save-provider').click()
     expect(page.locator('.provider-choice-card')).to_contain_text('改名后助手')
-    page.locator('.provider-choice-card').click()
+    page.locator('.provider-choice-card').get_by_role('button', name='编辑', exact=False).click()
     page.locator('.delete-provider').click()
     expect(page.locator('.provider-choice-card')).to_have_count(0)
     assert not any(name in ('unprotect_assistant_key','protect_assistant_key') for name,_ in data['commands'])
@@ -466,3 +468,35 @@ def test_model_provisioning_and_verification_percentage_in_center(studio):
     expect(page.locator('.preview-sampling-label')).to_have_text('校验 65%')
     OUT.mkdir(exist_ok=True,parents=True);page.screenshot(path=str(OUT/'model-provisioning-fixture.png'))
     assert not errors,errors
+
+
+def test_nsfw_setting_refreshes_video_workflow_menu(studio):
+    page, _, data, errors, _ = install(studio)
+    adult = {"id": "mystic-fl-flow", "name": "Mystic", "type": "视频", "ready": True,
+             "supported": True, "route": "FL2VA", "steps": 20}
+
+    def workflows(route):
+        enabled = data["settings"]["nsfw_enabled"]
+        route.fulfill(json={"defaults": {"视频": adult["id"] if enabled else ""},
+                            "workflows": [adult] if enabled else []})
+
+    def set_nsfw(route):
+        data["settings"]["nsfw_enabled"] = route.request.post_data_json["enabled"]
+        route.fulfill(json=data["settings"])
+
+    page.route("**/api/workflows", workflows)
+    page.route("**/api/workbench/command/set_nsfw_enabled", set_nsfw)
+    page.locator('.dock [data-target="settings"]').click()
+    page.locator('[data-setting="generation"]').click()
+    page.locator('[data-setting-pane="performance"] .settings-advanced > summary').click()
+    toggle = page.locator(".performance-nsfw")
+    option = page.locator('.video-workflow-select option[value="mystic-fl-flow"]')
+    expect(option).to_have_count(0)
+    expect(toggle).to_have_attribute("aria-pressed", "false")
+    with page.expect_response("**/api/workbench/command/set_nsfw_enabled"):
+        toggle.click()
+    expect(toggle).to_have_attribute("aria-pressed", "true")
+    expect(option).to_have_count(1)
+    toggle.click()
+    expect(option).to_have_count(0)
+    assert not errors

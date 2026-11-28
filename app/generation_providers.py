@@ -15,6 +15,7 @@ from .qwen_keys import check_management_request, protect_key
 
 Scalar = StrictBool | StrictInt | StrictFloat | StrictStr
 Kind = Literal['image', 'video']
+ProfileKind = Literal['image', 'video', 'voice']
 
 
 class Parameter(BaseModel):
@@ -56,8 +57,10 @@ class Parameter(BaseModel):
 class Profile(BaseModel):
     id: str = Field(pattern=r'^[a-zA-Z0-9_-]{1,80}$')
     name: str = Field(min_length=1)
-    kind: Kind
-    protocol: Literal['openai', 'json'] = 'openai'
+    kind: ProfileKind
+    protocol: Literal['openai', 'json', 'compshare'] = 'openai'
+    enabled: bool = True
+    preset: str = ''
     base_url: HttpUrl
     model: str = Field(min_length=1)
     parameters: list[Parameter] = Field(default_factory=list)
@@ -81,6 +84,8 @@ class Profile(BaseModel):
         for path in (self.submit_path, self.status_path, self.content_path):
             if path and (path.startswith('//') or '://' in path):
                 raise ValueError('接口路径须相对于 API 基础地址')
+        if self.protocol == 'compshare' and self.kind != 'video':
+            raise ValueError('优云智算 H3 用于视频生成')
         if self.protocol == 'json' and not self.submit_path:
             raise ValueError('自定义 JSON 接口需要提交路径')
         return self
@@ -101,7 +106,7 @@ class Profile(BaseModel):
             else:
                 body[name] = field.value(value)
         if request.references:
-            if not self.reference_key and not (self.kind == 'video' and self.protocol == 'openai'):
+            if not self.reference_key and not (self.kind == 'video' and self.protocol in {'openai', 'compshare'}):
                 raise ValueError('此 API 配置未声明参考素材')
             if self.reference_key:
                 body[self.reference_key] = request.references
@@ -184,9 +189,17 @@ def generate(profile, key, body, references, request_id, check):
         headers['Authorization'] = f'Bearer {key}'
     kind = profile.kind
     openai_video = profile.protocol == 'openai' and kind == 'video'
+    compshare = profile.protocol == 'compshare'
     path = profile.submit_path or ('videos' if kind == 'video' else 'images/generations')
     with httpx.Client(timeout=120) as client:
-        if openai_video:
+        if compshare:
+            content = [{'type': 'text', 'text': body['prompt']}]
+            content.extend({'type': 'image_url', 'image_url': {'url': reference}, 'role': 'reference_image'}
+                           for reference in references)
+            payload = {name: value for name, value in body.items() if name != 'prompt'}
+            response = client.post(profile.endpoint('minimax/v2/video_generation'), headers=headers,
+                                   json={**payload, 'content': content})
+        elif openai_video:
             if len(references) > 1:
                 raise ValueError('OpenAI 兼容视频 API 支持一张参考图')
             parts = {name: (None, str(value).lower() if isinstance(value, bool) else str(value))
@@ -207,15 +220,22 @@ def generate(profile, key, body, references, request_id, check):
         status_path = profile.status_path or ('videos/{id}' if openai_video else '')
         content_path = profile.content_path or ('videos/{id}/content' if openai_video else '')
         result_path = profile.result_path or ('data' if kind == 'image' else 'url')
+        task_id_path = profile.task_id_path
+        status_field = profile.status_field
+        if compshare:
+            status_path = 'minimax/v2/query/video_generation/{id}'
+            result_path = 'task.content.url'
+            task_id_path = 'task_id'
+            status_field = 'task.status'
         result = _lookup(data, result_path) or (_lookup(data, 'video_url') if kind == 'video' and not profile.result_path else None)
-        identifier = _lookup(data, profile.task_id_path)
+        identifier = _lookup(data, task_id_path)
         if result is None and identifier is not None and status_path:
             identifier = quote(str(identifier), safe='')
             deadline = monotonic() + 30 * 60
             while True:
                 check()
-                status = str(_lookup(data, profile.status_field)).lower()
-                if status in {'failed', 'error', 'canceled', 'cancelled'}:
+                status = str(_lookup(data, status_field)).lower()
+                if status in {'failed', 'error', 'canceled', 'cancelled', 'violation'}:
                     raise ValueError(f'生成服务任务{status}')
                 result = _lookup(data, result_path) or (_lookup(data, 'video_url') if kind == 'video' and not profile.result_path else None)
                 if result is not None:
@@ -282,7 +302,10 @@ def install_routes(app, root, jobs, image_studio):
         with lock:
             rows = read_json(path, [])
             prior = next((row for row in rows if row['id'] == profile.id), {})
-            encrypted = (protect_key(profile.api_key.encode()).hex() if profile.api_key else '') if profile.api_key is not None else prior.get('encrypted_key', '')
+            same_service = prior.get('base_url') == str(profile.base_url) and prior.get('protocol') == profile.protocol
+            encrypted = prior.get('encrypted_key', '') if same_service else ''
+            if profile.api_key is not None:
+                encrypted = protect_key(profile.api_key.encode()).hex() if profile.api_key else ''
             row = {**profile.model_dump(mode='json', exclude={'api_key'}), 'encrypted_key': encrypted}
             write_json(path, [item for item in rows if item['id'] != profile.id] + [row])
         return list_profiles()
@@ -293,11 +316,37 @@ def install_routes(app, root, jobs, image_studio):
             write_json(path, [row for row in read_json(path, []) if row['id'] != profile_id])
         return list_profiles()
 
+    @router.post('/voice/{profile_id}/preview')
+    def preview_voice(profile_id: str):
+        row = get(profile_id)
+        if row['kind'] != 'voice' or not row.get('enabled', True):
+            raise HTTPException(422, '请选择已启用的声音服务')
+        profile = Profile.model_validate(row)
+        key = protect_key(bytes.fromhex(row['encrypted_key']), decrypt=True).decode() if row.get('encrypted_key') else ''
+        headers = {'Authorization': f'Bearer {key}'} if key else {}
+        payload = {**profile.extra, 'model': profile.model, 'input': '你好，这是一段声音服务测试。'}
+        if profile.protocol == 'openai':
+            payload.setdefault('voice', 'alloy')
+        for parameter in profile.parameters:
+            if parameter.default is not None:
+                payload[parameter.key] = parameter.default
+        try:
+            response = _checked(httpx.post(profile.endpoint(profile.submit_path or 'audio/speech'),
+                                           headers=headers, json=payload, timeout=90))
+            kind = response.headers.get('content-type', 'audio/wav').split(';', 1)[0]
+            if kind != 'application/octet-stream' and not kind.startswith('audio/'):
+                raise ValueError('声音服务未返回音频')
+            return {'audio': f'data:{kind};base64,' + base64.b64encode(response.content).decode('ascii')}
+        except (ValueError, httpx.HTTPError) as error:
+            raise HTTPException(422, str(error)) from error
+
     @router.post('/{kind}/jobs', status_code=202)
     def submit(kind: Kind, request: Generation):
         row = get(request.profile_id)
         if row['kind'] != kind:
             raise HTTPException(422, '生成 API 类型与当前创作页不一致')
+        if not row.get('enabled', True):
+            raise HTTPException(422, '此生成 API 已停用')
         profile = Profile.model_validate(row)
         try:
             body = profile.payload(request)

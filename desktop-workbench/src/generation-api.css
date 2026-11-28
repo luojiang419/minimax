@@ -33,3 +33,13 @@
 @media (max-width:640px) {
   .generation-api-parameter-row { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
+
+.generation-api-tabs { display:flex; flex-wrap:wrap; gap:8px; padding-bottom:12px; border-bottom:1px solid var(--mm-border,#404040); }
+.generation-api-tabs button[aria-pressed="true"] { border-color:var(--mm-accent,#8ddab1); }
+.generation-api-profile-options { margin-top:12px; }
+.generation-api-profile-options label { display:inline-flex; align-items:center; gap:6px; }
+.generation-api-profile-options input { width:auto; }
+.generation-api-profile-card { display:flex; flex-direction:column; align-items:stretch; text-align:left; }
+.generation-api-profile-card .inline { margin-top:6px; }
+.generation-voice-preview { width:min(420px,100%); margin-top:12px; }
+.generation-api-tabs + [hidden],.generation-api-settings [data-api-panel][hidden],.generation-voice-preview[hidden] { display:none; }

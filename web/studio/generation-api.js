@@ -1,10 +1,45 @@
 const endpoint = '/api/generation-providers';
-const labels = {image:'图片', video:'视频'};
+const labels = {image:'图片', video:'视频', voice:'声音'};
+const storageKeyFor = kind => 'minimax-generation-api-' + kind;
+const catalog = {
+  image:[
+    {id:'openai-image',name:'OpenAI 图像',base_url:'https://api.openai.com/v1',model:'gpt-image-1'},
+    {id:'shiying',name:'SHIYING AI · OpenAI 兼容',base_url:'https://api.tiantoken.com/v1',model:'gpt-image-2',
+      submit_path:'images/generations', parameters:[
+        {key:'size',label:'画面尺寸',type:'select',options:['auto','1024x1024','1536x1024','1024x1536'],default:'auto'},
+        {key:'quality',label:'画质',type:'select',options:['auto','low','medium','high'],default:'auto'},
+      ]},
+    ...[['grsai-cn','Grsai 国内节点','https://grsai.dakka.com.cn'],['grsai-global','Grsai 全球节点','https://grsaiapi.com']].map(
+      ([id,name,base_url]) => ({id,name,base_url,model:'nano-banana-2',protocol:'json',submit_path:'v1/api/generate',
+        status_path:'v1/api/result?id={id}', result_path:'results', reference_key:'images', extra:{replyType:'json'},
+        parameters:[
+          {key:'aspectRatio',label:'画幅',type:'select',options:['1:1','16:9','9:16','4:3','3:4','3:2','2:3'],default:'1:1'},
+          {key:'imageSize',label:'分辨率',type:'select',options:['1K','2K','4K'],default:'2K'},
+        ]})),
+  ],
+  video:[
+    {id:'compshare-h3',name:'优云智算 MiniMax H3',base_url:'https://cp.compshare.cn',model:'MiniMax-H3',protocol:'compshare',
+      extra:{use_context_ir:false,mute_audio:false,aigc_watermark:false}},
+    {id:'openai-video',name:'OpenAI 兼容视频',base_url:'https://api.openai.com/v1',model:''},
+  ],
+  voice:[
+    {id:'openai-voice',name:'OpenAI Speech',base_url:'https://api.openai.com/v1',model:'gpt-4o-mini-tts'},
+    {id:'voxcpm',name:'本机 VoxCPM Studio',base_url:'http://127.0.0.1:8818/v1',model:'VoxCPM2',
+      protocol:'json',submit_path:'audio/speech',parameters:[]},
+  ],
+};
 const types = {select:'选项', integer:'整数', number:'数值', boolean:'开关', text:'文本'};
 
 const selectField = (key, label, options, value) => ({key, label, type:'select', options, default:value});
 function preset(kind, protocol) {
   if (protocol === 'json') return [];
+  if (kind === 'voice') return [selectField('voice', '声音', ['alloy', 'ash', 'coral', 'echo', 'nova', 'onyx', 'sage', 'shimmer'], 'alloy')];
+  if (protocol === 'compshare') return [
+    selectField('resolution', '分辨率', ['480P', '768P', '1080P', '2K', '4K'], '768P'),
+    selectField('ratio', '画幅', ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'], '16:9'),
+    {key:'duration', label:'时长（秒）', type:'integer', min:4, max:30, default:6},
+    {key:'mute_audio', label:'静音', type:'boolean', default:false},
+  ];
   if (kind === 'video') return [
     selectField('size', '画面尺寸', ['1280x720', '720x1280'], '1280x720'),
     selectField('seconds', '时长（秒）', ['4', '8', '12'], '4'),
@@ -22,7 +57,7 @@ export const generationRequest = (method, payload) => ({
 });
 
 export function bindGenerationPicker({kind, picker, fields, localFields, onChange, enabled = () => true}) {
-  const storageKey = 'minimax-generation-api-' + kind;
+  const storageKey = storageKeyFor(kind);
   const fieldValues = new Map();
   let profiles = [];
   let current = null;
@@ -54,7 +89,7 @@ export function bindGenerationPicker({kind, picker, fields, localFields, onChang
   });
   return {
     setProfiles(rows) {
-      profiles = rows.filter(profile => profile.kind === kind);
+      profiles = rows.filter(profile => profile.kind === kind && profile.enabled !== false);
       render();
     },
     render,
@@ -115,27 +150,69 @@ export function bindGenerationSettings(root, request, onProfiles) {
   const feedback = form.querySelector('[role="status"]');
   let active = null;
   const parameterRows = form.querySelector('.generation-api-parameter-rows');
+  const categories = root.querySelectorAll('[data-api-category]');
+  for (const tab of categories) tab.onclick = () => {
+    for (const other of categories) other.setAttribute('aria-pressed', String(tab === other));
+    for (const panel of root.querySelectorAll('[data-api-panel]')) panel.hidden = panel.dataset.apiPanel !== tab.dataset.apiCategory;
+  };
+  let rows = [];
+  let preview = null;
 
-  function update(rows) {
+  function update(items) {
+    rows = items;
     for (const kind of Object.keys(labels)) {
       const group = section.querySelector('[data-api-profiles="' + kind + '"]');
       group.replaceChildren();
       for (const profile of rows.filter(item => item.kind === kind)) {
-        const card = document.createElement('button');
-        card.type = 'button';
-        card.className = 'provider-choice-card';
+        const card = document.createElement('article');
+        card.className = 'provider-choice-card generation-api-profile-card';
         const name = document.createElement('span');
         name.className = 'provider-choice-name';
         name.textContent = profile.name;
         const model = document.createElement('span');
         model.className = 'provider-choice-meta';
         model.textContent = profile.model;
-        card.append(name, model);
-        card.onclick = () => open(kind, profile);
+        const actions = document.createElement('div');
+        actions.className = 'inline';
+        const selected = localStorage.getItem(storageKeyFor(kind)) === profile.id;
+        const setDefault = action(selected ? '默认 API' : '设为默认', () => {
+          localStorage.setItem(storageKeyFor(kind), profile.id);
+          update(rows);
+        });
+        setDefault.disabled = selected || profile.enabled === false;
+        actions.append(setDefault, action('编辑', () => open(kind, profile)));
+        if (kind === 'voice') {
+          const test = action('试听', () => void listen(profile, test));
+          test.disabled = profile.enabled === false;
+          actions.append(test);
+        }
+        if (profile.enabled === false) name.textContent += ' · 已停用';
+        card.append(name, model, actions);
         group.append(card);
       }
     }
     onProfiles(rows);
+  }
+
+  function action(label, click) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'secondary';
+    button.textContent = label;
+    button.onclick = click;
+    return button;
+  }
+
+  async function listen(profile, button) {
+    button.disabled = true;
+    try {
+      const {audio} = await request(endpoint + '/voice/' + profile.id + '/preview', generationRequest('POST', {}));
+      preview ||= section.querySelector('.generation-voice-preview');
+      preview.src = audio;
+      preview.hidden = false;
+      status.textContent = '';
+    } catch (error) { status.textContent = error.message; }
+    finally { button.disabled = false; }
   }
 
   function readParameterRows() {
@@ -267,15 +344,33 @@ export function bindGenerationSettings(root, request, onProfiles) {
     feedback.textContent = '';
     form.querySelector('h2').textContent = (profile ? '编辑' : '添加') + labels[kind] + ' API';
     form.querySelector('.generation-api-delete').hidden = !profile;
-    for (const name of ['name','base_url','model','protocol','submit_path','status_path','task_id_path','status_field','result_path','content_path','reference_key']) {
-      if (profile?.[name] != null) fields[name].value = profile[name];
-    }
-    fields.extra.value = profile?.extra && Object.keys(profile.extra).length ? JSON.stringify(profile.extra, null, 2) : '';
+    fields.preset.replaceChildren(new Option('自定义 API',''), ...catalog[kind].map(item => new Option(item.name,item.id)));
+    fields.preset.value = profile?.preset || '';
+    fields.protocol.querySelector('[value="compshare"]').disabled = kind !== 'video';
+    fields.enabled.checked = profile?.enabled !== false;
+    fields.use_default.checked = !profile || localStorage.getItem(storageKeyFor(kind)) === profile.id;
+    setConnectionFields(profile || {});
     fields.api_key.placeholder = profile?.has_key ? '留空保留现有 API Key' : '由生成服务提供';
     setEditor(profile?.parameters || preset(kind, fields.protocol.value));
     applyProtocol();
     dialog.showModal();
   }
+
+  function setConnectionFields(profile) {
+    for (const name of ['name','base_url','model','protocol','submit_path','status_path','task_id_path','status_field','result_path','content_path','reference_key']) {
+      fields[name].value = profile[name] ?? fields[name].defaultValue ?? '';
+    }
+    if (!fields.protocol.value) fields.protocol.value = 'openai';
+    fields.extra.value = profile.extra && Object.keys(profile.extra).length ? JSON.stringify(profile.extra, null, 2) : '';
+  }
+
+  fields.preset.onchange = () => {
+    const profile = catalog[active.kind].find(item => item.id === fields.preset.value) || {};
+    setConnectionFields(profile);
+    fields.api_key.value = '';
+    setEditor(profile.parameters || preset(active.kind, fields.protocol.value));
+    applyProtocol();
+  };
 
   async function refresh({showError = false} = {}) {
     try {
@@ -306,11 +401,15 @@ export function bindGenerationSettings(root, request, onProfiles) {
     const save = form.querySelector('[type="submit"]');
     save.disabled = true;
     try {
-      const row = {id:active.id, kind:active.kind, parameters:parametersFromJson ? JSON.parse(editor.value || '[]') : readParameterRows(), extra:JSON.parse(fields.extra.value || '{}')};
+      const row = {id:active.id, kind:active.kind, enabled:fields.enabled.checked, preset:fields.preset.value, parameters:parametersFromJson ? JSON.parse(editor.value || '[]') : readParameterRows(), extra:JSON.parse(fields.extra.value || '{}')};
       for (const name of ['name','base_url','model','protocol','submit_path','status_path','task_id_path','status_field','result_path','content_path','reference_key'])
         row[name] = fields[name].value.trim();
       if (fields.api_key.value) row.api_key = fields.api_key.value;
-      update(await request(endpoint, generationRequest('PUT', row)));
+      const updated = await request(endpoint, generationRequest('PUT', row));
+      const storageKey = storageKeyFor(active.kind);
+      if (fields.use_default.checked && row.enabled) localStorage.setItem(storageKey, row.id);
+      else if (localStorage.getItem(storageKey) === row.id) localStorage.removeItem(storageKey);
+      update(updated);
       dialog.close();
     } catch (error) {
       feedback.textContent = error instanceof SyntaxError ? '请检查生成参数和固定参数的 JSON 格式。' : error.message;
@@ -325,7 +424,7 @@ export async function readGenerationProfiles(request) {
   return request(endpoint);
 }
 
-export const acceptsGenerationReferences = profile => Boolean(profile.reference_key || profile.kind === 'video' && profile.protocol === 'openai');
+export const acceptsGenerationReferences = profile => Boolean(profile.reference_key || profile.kind === 'video' && ['openai','compshare'].includes(profile.protocol));
 
 export async function generationDataUrl(input) {
   const blob = input instanceof Blob ? input : await fetch(input).then(response => {

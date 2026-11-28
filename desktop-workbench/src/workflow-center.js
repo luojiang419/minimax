@@ -81,11 +81,13 @@ export function bindWorkflowCenter(root,invoke){
     const family=select('工作流架构',allowedFamilies().map(f=>[f,f]),draft.family);family.onchange=()=>{draft=structuredClone(state.workflows.find(w=>w.family===family.value&&w.supported));renderComposer();};
     const save=btn('保存修改',()=>run(async()=>{
       if(!paneValid(pane))return;
+      await pendingLoras;
       const result=await mutate({action:'update',workflow:{...draft,name:name.value}});draft=structuredClone(result.workflow);status.textContent='工作流修改已保存，后续生成使用新设置';renderComposer();
     }));save.disabled=!state.workflows.some(w=>w.id===draft.id);
     save.className='primary';
     const saveNew=btn('保存为新工作流',()=>run(async()=>{
       if(!paneValid(pane))return;
+      await pendingLoras;
       const result=await mutate({action:'save',workflow:{...draft,name:name.value}});draft=structuredClone(result.workflow);status.textContent='工作流已保存，可在默认下拉和对应创作页选择';renderComposer();
     }));
     bar.append(toolbarGroup('fields',label('基础工作流',base),label('架构',family),label('名称',name)),toolbarGroup('actions',save,saveNew));
@@ -98,12 +100,31 @@ export function bindWorkflowCenter(root,invoke){
       drop(row,key);component.append(row);
     }
     const loras=el('section',null,'wc-components');loras.append(el('strong','LoRA 与采样'));grid.append(loras);
-    for(const [index,item] of draft.loras.entries()){
-      const row=el('div',null,'wc-lora');const enabled=input('启用 LoRA','', 'checkbox');enabled.checked=item.enabled!==false;enabled.onchange=()=>item.enabled=enabled.checked;
-      const s=select(`LoRA ${index+1}`,choices(draft.family,['LoRA'],item.id),item.id);s.onchange=()=>{item.id=s.value;};const strength=input(`LoRA ${index+1} 强度`,item.strength,'number');strength.min=-2;strength.max=2;strength.step=.05;strength.oninput=()=>item.strength=Number(strength.value);
-      row.append(enabled,s,strength,btn('移除',()=>{draft.loras.splice(index,1);renderComposer();}));drop(row,'lora',index);loras.append(row);
+    const workflow=draft;
+    for(const [index,item] of workflow.loras.entries()){
+      const row=el('div',null,'wc-lora');const enabled=input('启用 LoRA','', 'checkbox');enabled.checked=item.enabled!==false;enabled.onchange=()=>{item.enabled=enabled.checked;saveLoras(workflow);};
+      const s=select(`LoRA ${index+1}`,choices(draft.family,['LoRA'],item.id),item.id);s.options[0].disabled=true;s.onchange=()=>{item.id=s.value;saveLoras(workflow);};const strength=input(`LoRA ${index+1} 强度`,item.strength,'number');strength.min=-2;strength.max=2;strength.step='any';strength.onchange=()=>{
+        if(strength.value===''||!strength.validity.valid){strength.value=item.strength;status.textContent='请输入 -2 到 2 之间的强度';return;}
+        item.strength=strength.valueAsNumber;saveLoras(workflow);
+      };
+      row.append(enabled,s,strength,btn('移除',()=>{workflow.loras.splice(index,1);renderComposer();saveLoras(workflow);}));drop(row,'lora',index);loras.append(row);
     }
-    const add=btn('＋ 添加 LoRA / 拖入文件',()=>{draft.loras.push({id:'',strength:1,enabled:true});renderComposer();});drop(add,'lora');loras.append(add);
+    const picker=input('选择 LoRA 文件','','file');picker.hidden=true;picker.accept='.safetensors,.gguf';
+    picker.onchange=()=>{const file=picker.files[0];if(file)run(()=>addLora(workflow,{file}));};
+    const add=btn('＋ 添加 LoRA / 拖入文件',()=>{
+      if(window.MinimaxBrowser){picker.click();return;}
+      run(async()=>{
+        const path=await invoke('pick_external_model_path',{kind:'file'});
+        if(path)await addLora(workflow,{path});
+      });
+    });
+    drop(add,'lora');loras.append(picker,add);
+    const library=choices(workflow.family,['LoRA']).slice(1);
+    if(library.length){
+      const existing=select('从模型库添加 LoRA',[['','从模型库添加…'],...library],'');
+      existing.onchange=()=>attachLora(workflow,existing.value);
+      loras.append(existing);
+    }
     const sampling=el('div',null,'wc-sampling');loras.append(sampling);
     if(draft.family==='H3'){const route=select('H3 路线',[['FL2VA','FL2VA 首尾帧 / 视频参考'],['REF2VA','REF2VA 参考素材']],draft.route||'FL2VA');route.onchange=()=>draft.route=route.value;sampling.append(label('生成路线',route));}
     const steps=input('工作流采样步数',draft.steps,'number');steps.required=true;steps.disabled=draft.family==='MiniMaxImage';steps.min=draft.family==='H3'||draft.recipe?4:1;steps.max=80;steps.oninput=()=>draft.steps=Number(steps.value);sampling.append(label(draft.recipe?'主采样步数':'采样步数',steps));
@@ -140,16 +161,60 @@ export function bindWorkflowCenter(root,invoke){
     }
     details.append(btn('恢复高级参数为自动',()=>{delete draft.advanced;renderComposer();}));pane.append(details);
   }
-  async function importModel(path,key,index){
+  let pendingLoras=Promise.resolve();
+  function saveLoras(workflow){
+    const loras=structuredClone(workflow.loras);
+    status.textContent='正在应用 LoRA…';
+    pendingLoras=pendingLoras.then(async()=>{
+      const saved=state.workflows.find(w=>w.id===workflow.id);
+      const result=await command({action:'update',workflow:{...saved,loras}});
+      setState(result.state);announce();
+      status.textContent='LoRA 设置已应用到「'+saved.name+'」，下次生成生效';
+    }).catch(error=>{status.textContent='LoRA 设置未应用：'+(error.message||error);});
+    return pendingLoras;
+  }
+  function attachLora(workflow,id,index){
+    if(index!=null)workflow.loras[index].id=id;
+    else if(!workflow.loras.some(item=>item.id===id))workflow.loras.push({id,strength:1,enabled:true});
+    if(workflow===draft)renderComposer();
+    return saveLoras(workflow);
+  }
+  async function addLora(workflow,{path,file},index){
+    status.textContent='正在导入 LoRA…';
+    let result;
+    if(path){
+      result=await command({action:'import',path,family:workflow.family,role:'lora'});
+    }else{
+      const form=new FormData();form.append('file',file);form.append('family',workflow.family);
+      const base=window.MinimaxBrowser?location.origin:(await invoke('service_endpoint')).web_url;
+      const response=await fetch(new URL('/api/workbench/workflow-lora',base),{method:'POST',body:form});
+      result=await response.json();
+      if(!response.ok)throw Error(result.detail||'LoRA 导入失败');
+    }
+    if(!result.ids.length)throw Error(result.warnings.join('；')||'未识别到兼容的 LoRA');
+    setState(result.state);
+    await attachLora(workflow,result.ids[0],index);
+  }
+  async function importModel(path,key){
     const result=await command({action:'import',path,family:draft.family,role:fields.find(([k])=>k===key)?.[0]==='main'&&draft.route==='REF2VA'?'ref_model':({main:'model',base:'base_model',encoder:'clip',audio:'audio_vae'}[key]||key)});
     setState(result.state);if(!result.ids.length)throw Error(result.warnings.join('；')||'未识别到兼容模型');
-    if(key==='lora'){if(index!=null)draft.loras[index].id=result.ids[0];else draft.loras.push({id:result.ids[0],strength:1,enabled:true});}else draft[key]=result.ids[0];
+    draft[key]=result.ids[0];
     renderComposer();status.textContent=result.warnings.join('；')||'已引用原文件；保存工作流后应用';
   }
-  async function pickModel(key,index){let path;try{path=await invoke('pick_external_model_path',{kind:'file'});}catch{const selected=resource(key==='lora'?draft.loras[index]?.id:draft[key]);path=await browse(selected?.path?.replace(/[\\/][^\\/]+$/,'')||state.settings.directory,true);}if(path)await importModel(path,key,index);}
+  async function pickModel(key){let path;try{path=await invoke('pick_external_model_path',{kind:'file'});}catch{const selected=resource(draft[key]);path=await browse(selected?.path?.replace(/[\\/][^\\/]+$/,'')||state.settings.directory,true);}if(path)await importModel(path,key);}
   function drop(node,key,index){
     node.classList.add('wc-drop');node.addEventListener('dragover',e=>{e.preventDefault();e.stopPropagation();node.classList.add('wc-dragging');});node.addEventListener('dragleave',()=>node.classList.remove('wc-dragging'));
-    node.addEventListener('drop',event=>{event.preventDefault();event.stopPropagation();node.classList.remove('wc-dragging');const payload=externalDropPayload(event.dataTransfer);payload.catch(()=>{});run(async()=>{const value=await payload;let path=value.paths[0];if(!path&&value.files.length){const found=await command({action:'resolve_drop',files:value.files});path=found.paths[0];}if(!path){status.textContent='浏览器隐藏了原文件路径，请定位此模型的原文件';path=await browse('',true);}if(path)await importModel(path,key,index);});});
+    node.addEventListener('drop',event=>{event.preventDefault();event.stopPropagation();node.classList.remove('wc-dragging');if(key==='lora'){
+      const workflow=draft, files=Array.from(event.dataTransfer.files);
+      if(files.length){
+        run(async()=>{for(const [offset,file] of files.entries())await addLora(workflow,{file,path:file.path},offset===0?index:undefined);});
+      }else{
+        const payload=externalDropPayload(event.dataTransfer);
+        run(async()=>{const {paths}=await payload;for(const [offset,path] of paths.entries())await addLora(workflow,{path},offset===0?index:undefined);});
+      }
+      return;
+    }
+    const payload=externalDropPayload(event.dataTransfer);payload.catch(()=>{});run(async()=>{const value=await payload;let path=value.paths[0];if(!path&&value.files.length){const found=await command({action:'resolve_drop',files:value.files});path=found.paths[0];}if(!path){status.textContent='浏览器隐藏了原文件路径，请定位此模型的原文件';path=await browse('',true);}if(path)await importModel(path,key);});});
   }
   function renderDownloads(){
     const pane=panes['model-downloads'],bar=toolbar(pane);bar.append(el('span',`默认位置：${state.settings.directory||state.model_root+'（按类别）'}`,'wc-path'));

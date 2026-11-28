@@ -48,6 +48,10 @@ def execute(request):
     action = request.get('action', 'catalog')
     if action == 'catalog':
         return catalog(request.get('refresh') is True)
+    if action == 'status':
+        return runtime.status()
+    if action == 'load':
+        return runtime.load(request.get('model'))
     if action == 'config':
         return runtime.save_settings(request)
     if action == 'add_directory':
@@ -66,6 +70,9 @@ def execute(request):
     if action == 'delete':
         return models.delete_copy(request.get('id'))
     if action == 'release':
+        from .config import OUTPUT_DIR
+        from .local_assistant_residency import release
+        release(OUTPUT_DIR)
         return runtime.close()
     if action == 'chat':
         return chat(request)

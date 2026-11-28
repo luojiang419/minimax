@@ -1,4 +1,4 @@
-import {bindCloneComparison} from './clone-center/comparison.js';
+import {bindCloneComparison, comparisonUpscaleScheme, renderComparisonPairs} from './clone-center/comparison.js';
 import {comparisonDialog} from './video-comparison-dialog.js';
 import {fileDataUrl} from './cloud-h3.js';
 import {loadBatchDraft,storeBatchDraft} from './batch-draft-store.js';
@@ -9,10 +9,10 @@ export function bindVideoComparison({root,getApiBase,invoke,onError,resultUrl,up
   root.insertAdjacentHTML('beforeend',comparisonDialog);
   const style=document.createElement('link');style.rel='stylesheet';style.href=new URL('./video-comparison.css',import.meta.url).href;document.head.append(style);
   const $=id=>root.querySelector('#'+id),owned=new Set();
-  let current=null,sources=[],selected=0,revision=0,variant='original';
+  let current=null,sources=[],selected=0,revision=0,pair='';
   const url=(value,base)=>new URL(value,base+'/').href;
   const objectUrl=file=>{const value=URL.createObjectURL(file);owned.add(value);return value;};
-  const player=bindCloneComparison({getApiBase,onError,onVariant:value=>{variant=value;},exportComparison:async(job,value)=>{
+  const player=bindCloneComparison({getApiBase,onError,exportComparison:async(job,value,comparisonView)=>{
     const work=value==='upscaled'?job.upscaled:job.original;
     const source=job.source;if(!source)throw new Error('请先选择对比原片');
     let blob;
@@ -29,8 +29,10 @@ export function bindVideoComparison({root,getApiBase,invoke,onError,resultUrl,up
     if(String.fromCharCode(...signature)!=='ftyp'||file.size>50*1024*1024)file=await transcodeCloudVideo(file);
     const sourceDataUrl=await fileDataUrl(file),base=work.sourceBase||getApiBase();
     let resultVideo=work.output;
+    const upscaled = value === 'upscaled';
+    const upscaleScheme = upscaled ? job.upscaleScheme : undefined;
     if(window.MinimaxBrowser){
-      const response=await fetch(`${base}/api/workbench/video/${encodeURIComponent(job.id)}/comparison`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sourceDataUrl,resultVideo})});
+      const response=await fetch(`${base}/api/workbench/video/${encodeURIComponent(job.id)}/comparison`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sourceDataUrl,resultVideo,comparisonView,upscaleOnly:job.upscaleOnly,upscaled,upscaleScheme})});
       if(!response.ok){const error=await response.json().catch(()=>({}));throw new Error(error.detail||'对比视频导出失败');}
       const download=URL.createObjectURL(await response.blob()),link=document.createElement('a');link.href=download;link.download=`视频-${job.id.slice(0,8)}-对比.mp4`;link.click();setTimeout(()=>URL.revokeObjectURL(download),60000);return;
     }
@@ -45,35 +47,36 @@ export function bindVideoComparison({root,getApiBase,invoke,onError,resultUrl,up
       const saved=await invoke('archive_node_work',{task});
       if(!saved.localPath)throw new Error('节点成片尚未保存到本机，请稍后重试');resultVideo=saved.localPath;
     }
-    const result=await invoke('export_clone_comparison',{sourceDataUrl,taskId:job.id,resultVideo});
+    const result=await invoke('export_clone_comparison',{sourceDataUrl,taskId:job.id,resultVideo,comparisonView,upscaleOnly:job.upscaleOnly,upscaled,upscaleScheme});
     if(result?.saved)$('videoCompareTitle').textContent='对比视频已导出';
   }});
   function display(){
-    const wanted=variant;
-    const original={...current,output:current.output||current.result?.original_video||current.result?.video};
+    const original={...current,output:current.result?.original_video||current.output||current.result?.video};
     const upscaled=upscaledWork(current);
     const originalUrl=resultUrl(original),upscaledUrl=upscaled?resultUrl(upscaled):null;
     const result={video:originalUrl,original_video:originalUrl,upscaled_video:upscaledUrl!==originalUrl?upscaledUrl:null};
-    const automatic=!sources.length&&Boolean(result.upscaled_video);
-    const source=automatic?{url:originalUrl}:sources[selected];
-    player.open({id:current.id,title:current.filename||`视频 ${current.id.slice(0,8)}`,allow_empty_source:true,
-      source_url:source?.url,source,result,original,upscaled});
+    pair = renderComparisonPairs($('videoComparePair'), sources.length > 0, Boolean(result.upscaled_video), pair);
+    const upscaleOnly = pair === 'generated-upscaled';
+    const source = upscaleOnly ? {url:originalUrl} : sources[selected];
+    const job = {id:current.id, title:current.filename||`视频 ${current.id.slice(0,8)}`, allow_empty_source:true,
+      source_url:source?.url, source, result, original, upscaled, upscaleOnly,
+      variant:pair.endsWith('-upscaled') ? 'upscaled' : 'original',
+      upscaleScheme:comparisonUpscaleScheme(upscaled?.filename || upscaledUrl)};
+    if ($('videoCompareDialog').open) player.update(job);
+    else player.open(job);
     const picker=$('videoCompareSources');
     picker.replaceChildren(...sources.map((source,index)=>new Option(source.name,String(index),false,index===selected)));
-    picker.closest('label').hidden=sources.length<2;
-    $('videoComparePickSource').hidden=automatic;
-    $('videoCompareVariants').hidden=automatic||!result.upscaled_video;
-    root.querySelector('.video-compare-pane.source span').textContent=automatic?'原片 · 未超分':'原视频';
-    if(!automatic&&wanted==='original'&&result.upscaled_video)$('videoCompareOriginal').click();
+    picker.closest('label').hidden=upscaleOnly||sources.length<2;
   }
   $('videoCompareDialog').addEventListener('close',()=>{if(!$('videoCompareDialog').open){for(const value of owned)URL.revokeObjectURL(value);owned.clear();}});
+  $('videoComparePair').onchange=()=>{pair=$('videoComparePair').value;display();};
   $('videoCompareSources').onchange=()=>{selected=Number($('videoCompareSources').value);display();};
   $('videoComparePickSource').onclick=()=>$('videoCompareFile').click();
-  $('videoCompareFile').onchange=()=>{const file=$('videoCompareFile').files[0];if(file){sources.push({name:file.name,url:objectUrl(file)});selected=sources.length-1;display();}$('videoCompareFile').value='';};
+  $('videoCompareFile').onchange=()=>{const file=$('videoCompareFile').files[0];if(file){sources.push({name:file.name,url:objectUrl(file)});selected=sources.length-1;if(pair==='generated-upscaled')pair='source-upscaled';display();}$('videoCompareFile').value='';};
   return {close:()=>{revision++;player.close();for(const value of owned)URL.revokeObjectURL(value);owned.clear();},
     async open(job){
       if(job.status!=='done'||!(job.output||job.localPath||job.result?.video))return;
-      const token=++revision;root.querySelectorAll('video').forEach(video=>video.pause());player.close();for(const value of owned)URL.revokeObjectURL(value);owned.clear();current=job;sources=[];selected=0;variant='upscaled';
+      const token=++revision;root.querySelectorAll('video').forEach(video=>video.pause());player.close();for(const value of owned)URL.revokeObjectURL(value);owned.clear();current=job;sources=[];selected=0;pair='';
       const base=job.sourceBase||getApiBase();
       if(!job.cloud&&!job.reference_videos&&!job.request){
         try{

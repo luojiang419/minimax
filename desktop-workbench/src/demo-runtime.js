@@ -85,7 +85,7 @@ const computePool = new ComputePool({persist:async nodes=>{
   return settings.compute_nodes;
 }});
 let computePoolUI;
-const clusterSettingsUI = bindClusterSettings(root,()=>API);
+const clusterSettingsUI = bindClusterSettings(root,()=>API,{pool:window.MinimaxBrowser ? null : computePool});
 const videoWorkflowUI=bindVideoWorkflowSelector(root,()=>API,{onUseExample:useVideoWorkflowExample,prepare:async()=>{
   // 首次读取也必须先发现实际端口，不能抢在服务地址初始化之前访问默认端口。
   await Promise.resolve();
@@ -128,7 +128,7 @@ function showSettingsGroup(group, target) {
   });
   qsa('[data-setting-pane]').forEach(pane => pane.classList.toggle('active', panes.includes(pane.dataset.settingPane)));
   if (group === 'files') loadStorageSettings();
-  if (group === 'cluster') { if(!window.MinimaxBrowser)openComputeNodeDialog();else clusterSettingsUI.load(); }
+  if (group === 'cluster') clusterSettingsUI.load();
   if (group === 'generation') upscaleSettingsUI.load();
   if (group === 'qwen-api') qwenKeySettings.load();
   if (['workflows','model-composer','model-downloads'].includes(group)) workflowCenterUI.load(group);
@@ -246,7 +246,7 @@ function renderEngineControls() {
   renderVideoSteps();
   qs('.seed-input').disabled = cloud;
   for (const selector of ['.performance-reference-model','.performance-acceleration','.performance-default-steps','.performance-default-steps-preset',
-    '.performance-vram-reserve','.performance-free-cache','.performance-nsfw','.performance-nsfw-profile']) {
+    '.performance-free-cache','.performance-nsfw','.performance-nsfw-profile']) {
     qs(selector).disabled = cloud || isNode();
   }
   qs('.preflight-state').hidden = !cloud;
@@ -426,10 +426,151 @@ function mountCloneEditorModeToolbar(){
   slot.querySelectorAll('.ie-page-toolbar[data-ie-scope="clone"]').forEach(old=>old.remove());
   slot.append(toolbar);syncEditorModeToolbar();
 }
+function aiSetAvailable() {
+  return !window.MinimaxCloudPortal && window.MinimaxBrowser?.canManage !== false;
+}
+
+const isWhiteboxWork = work => work?.media_type === 'whitebox';
+let aiSetConnecting;
+let aiSetServiceStartup;
+let aiSetReady;
+const aiSetTheme = () => ({ivory:'light',pure:'pure-white'})[localStorage.getItem('minimax-theme')] || 'dark';
+
+async function aiSetBase() {
+  if (window.MinimaxBrowser) return location.origin;
+  const endpoint = await invoke('service_endpoint');
+  syncLocalEndpoint(endpoint, true);
+  try {
+    const result = await fetch(LOCAL_API + '/api/node-info',{signal:AbortSignal.timeout(1200)});
+    if (result.ok) return LOCAL_API;
+  } catch { /* 服务尚未启动，使用辅助服务入口。 */ }
+  aiSetServiceStartup ||= invoke('start_aux_service').finally(() => { aiSetServiceStartup = null; });
+  const result = await aiSetServiceStartup;
+  syncLocalEndpoint(result.status, true);
+  return LOCAL_API;
+}
+
+function postAISet(type, payload, requestId) {
+  const frame = qs('.ai-set-frame');
+  if (!frame?.hasAttribute('src')) return;
+  frame.contentWindow?.postMessage({type,payload,requestId},new URL(frame.src).origin);
+}
+
+async function connectAISet() {
+  if (aiSetConnecting) return aiSetConnecting;
+  aiSetConnecting = (async () => {
+    const apiBase = await aiSetBase();
+    if (runtime.page !== 'ai-set') return;
+    const frame = qs('.ai-set-frame');
+    if (!frame.hasAttribute('src')) {
+      const path = window.MinimaxBrowser
+        ? new URL('ai-set/index.html',window.MinimaxBrowser.assetBase)
+        : new URL('./ai-set/index.html',import.meta.url);
+      frame.src = path.href;
+    } else if (aiSetReady) {
+      postAISet('storyai:ai-set-active',{active:true,apiBase});
+    }
+  })().finally(() => { aiSetConnecting = null; });
+  return aiSetConnecting;
+}
+
+async function listWhitebox(params, signal) {
+  const sourceBase = await aiSetBase();
+  const data = await submissionApi(sourceBase,`/api/ai-set/whitebox?${params}`,{signal});
+  return {...data,items:data.items.map(work => ({...work,sourceBase}))};
+}
+
+async function attachWhitebox(work, blob) {
+  if (!isWhiteboxWork(work) || !/^[a-f0-9]{32}$/.test(work.id)) throw new Error('白模参考 ID 无效');
+  let item = assetPicker.references.find(reference => reference.video && reference.whiteboxId === work.id);
+  if (!item) {
+    const checkSpace = () => {
+      if (assetPicker.references.filter(reference=>reference.video).length >= 3) {
+        throw new Error('视频参考最多支持 3 个，请移除一个再设为参考');
+      }
+    };
+    checkSpace();
+    if (!blob) {
+      const base = work.sourceBase || await aiSetBase();
+      const response = await fetch(`${base}/api/ai-set/whitebox/${work.id}/media`,{signal:AbortSignal.timeout(120000)});
+      if (!response.ok) throw new Error('无法读取白模参考视频');
+      blob = await response.blob();
+    }
+    checkSpace();
+    const file = new File([blob],work.filename,{type:'video/mp4'});
+    assetPicker.addFiles([file],{mode:'references'});
+    item = assetPicker.references.find(reference => reference.file === file);
+    if (!item) throw new Error('白模视频未能加入视频参考');
+    item.whiteboxId = work.id;
+    item.clipRange = {start:0,end:Math.min(work.duration,15)};
+  }
+  // 保留其他素材，并让现有裁切器选择这份白模。重排时由 AssetPicker 同步提示词标签。
+  const index = assetPicker.references.indexOf(item);
+  const firstVideo = assetPicker.references.findIndex(reference=>reference.video);
+  assetPicker.references.splice(firstVideo,0,assetPicker.references.splice(index,1)[0]);
+  if (videoIntervals.enabled) videoIntervals.setEnabled(false);
+  assetPicker.setMode('references');
+  showPage('workbench');
+  videoSourceEditor.showSource();
+  updateCompiledState();updateSpecs();saveDraft();
+  qs('.workbench-subtitle').textContent = work.duration > 15
+    ? '已添加白模参考，默认选取前 15 秒，可调整入点和出点'
+    : '已添加白模参考，可调整入点和出点';
+}
+
+window.addEventListener('message', async event => {
+  const frame = qs('.ai-set-frame');
+  if (!frame?.hasAttribute('src') || event.source !== frame.contentWindow || event.origin !== new URL(frame.src).origin) return;
+  const {type,payload,requestId} = event.data || {};
+  if (type === 'storyai:ai-set-ready') {
+    try {
+      const apiBase = await aiSetBase();
+      const instanceId = 'workbench';
+      const {project} = await submissionApi(apiBase,`/api/ai-set/workspaces/${instanceId}`);
+      aiSetReady = true;
+      postAISet('storyai:ai-set-session',{apiBase,instanceId,project,theme:aiSetTheme(),accountId:'local'});
+      postAISet('storyai:ai-set-active',{active:runtime.page==='ai-set',apiBase});
+    } catch (error) {
+      frame.removeAttribute('src');
+      notifyError(error);
+    }
+    return;
+  }
+  if (type === 'storyai:ai-set-close') { showPage('workbench');return; }
+  if (type === 'storyai:ai-set-settings') {
+    showPage('settings');qs('[data-setting="assistant"]')?.click();return;
+  }
+  if (!['storyai:ai-set-reference','storyai:ai-set-media'].includes(type)) return;
+  try {
+    if (type === 'storyai:ai-set-reference') await attachWhitebox(payload.work,payload.blob);
+    else {
+      const items = payload.items;
+      if (!Array.isArray(items) || !items.length || items.some(item=>item.blob?.type!=='image/png')) throw new Error('分镜图组无效');
+      if (payload.generation==='video') {
+        const free = 9-assetPicker.references.filter(item=>!item.video&&!item.audio).length;
+        if (free < items.length) throw new Error(`当前还可添加 ${free} 张参考图，请减少分镜或移除已有素材`);
+        assetPicker.addFiles(items.map(item=>new File([item.blob],item.fileName,{type:'image/png'})),{mode:'references'});
+        assetPicker.setMode('references');showPage('workbench');
+      } else {
+        await connectImageStudio();
+        const imageFrame = qs('.image-studio-frame');
+        const send = () => imageFrame.contentWindow.postMessage({type:'image-studio-ai-set',items},new URL(imageFrame.src).origin);
+        showPage('image');
+        if (imageFrame.contentDocument?.readyState==='complete'&&imageFrame.contentDocument.URL!=='about:blank') send();
+        else imageFrame.addEventListener('load',send,{once:true});
+      }
+    }
+    postAISet('storyai:ai-set-result',{ok:true},requestId);
+  } catch (error) {
+    postAISet('storyai:ai-set-result',{ok:false,error:error.message},requestId);
+  }
+});
+
 function showPage(name) {
   if(name==='clone')name='workbench';
   if (window.MinimaxBrowser?.canManage === false && name === 'settings') name = 'overview';
-  if (!["overview", "workbench", "image", "clone", "works", "settings"].includes(name)) name = "overview";
+  if (name === 'ai-set' && !aiSetAvailable()) name = 'overview';
+  if (!["overview", "workbench", "image", "ai-set", "clone", "works", "settings"].includes(name)) name = "overview";
   if (name !== 'image') {
     root.classList.remove('image-viewer-open');
     qs('.image-studio-frame')?.contentWindow?.postMessage({type:'image-studio-viewer-close'}, '*');
@@ -438,6 +579,8 @@ function showPage(name) {
   runtime.page = name;
   syncEditorModeToolbar();
   if (name === 'image') connectImageStudio().catch(notifyError);
+  if (name === 'ai-set') connectAISet().catch(notifyError);
+  else if (changed) postAISet('storyai:ai-set-active', {active:false});
   qs(".app").classList.toggle("show-mode-titlebar", ['overview','workbench','clone'].includes(name) || (isPlatform() && name === 'settings'));
   const cloneFrame = qs('.clone-center-frame');
   if (name === 'clone' && cloneFrame && !cloneFrame.hasAttribute('src')) connectCloneFrame().catch(notifyError);
@@ -477,6 +620,7 @@ function setTheme(name) {
   localStorage.setItem("minimax-theme", name);
   qs('.platform-shell').contentWindow?.postMessage({type:'platform-theme',theme:name}, '*');
   sendImageStudioTheme();
+  postAISet('storyai:ai-set-theme', {theme:aiSetTheme()});
   sendCloneState();
 }
 
@@ -505,6 +649,10 @@ window.addEventListener('message',async event=>{
 window.addEventListener('message', async event => {
   const frame = qs('.image-studio-frame');
   if (!frame?.hasAttribute('src') || event.source !== frame.contentWindow || event.origin !== new URL(frame.src).origin) return;
+  if (event.data?.type === 'image-studio-settings') {
+    if(window.MinimaxBrowser?.canManage===false){notifyError('请联系服务管理员配置 AI 助手');return;}
+    showPage('settings');showSettingsGroup('assistant');return;
+  }
   if (event.data?.type === 'image-studio-ready') { root.classList.remove('image-viewer-open'); sendImageStudioTheme(); return; }
   if (event.data?.type === 'image-studio-edit-received') { runtime.imageEditId = null; return; }
   if (event.data?.type === 'image-studio-viewer-state') {
@@ -770,7 +918,7 @@ window.addEventListener('message', async event => {
     return;
   }
   if (event.data?.type === 'clone-export-compare') {
-    const {nonce,taskId,cloud,variant} = event.data;
+    const {nonce,taskId,cloud,variant,comparisonView} = event.data;
     try {
       const job = cloud
         ? savedCloudTasks().find(row => row.id === taskId && row.clone)
@@ -790,7 +938,7 @@ window.addEventListener('message', async event => {
         const references = await nativeCloneReferences({...request,reference_images:[]},API);
         sourceDataUrl = await fileDataUrl(references[0].file);
       }
-      const result = await invoke('export_clone_comparison', {depthId,sourceId,variant,...(sourceDataUrl ? {sourceDataUrl} : {}),
+      const result = await invoke('export_clone_comparison', {depthId,sourceId,variant,comparisonView,upscaled:variant !== 'original' && Boolean(upscaledVideo),...(sourceDataUrl ? {sourceDataUrl} : {}),
         start:extractedDepth ? null : request.start,end:extractedDepth ? null : request.end,taskId,resultVideo});
       event.source.postMessage({type:'clone-export-compare-result',nonce,result}, '*');
     } catch (error) { event.source.postMessage({type:'clone-export-compare-result',nonce,error:String(error)}, '*'); }
@@ -813,6 +961,10 @@ function bindInterface() {
     if (!loaded) frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'clone-settings'},'*'),{once:true});
     showPage('clone');if(loaded)frame.contentWindow.postMessage({type:'clone-settings'},'*');
   });
+  if (!aiSetAvailable()) {
+    qs('.dock [data-target="ai-set"]').style.display = 'none';
+    qs('[data-works-type="whitebox"]').style.display = 'none';
+  }
   qsa(".dock button[data-target]").forEach((button) => button.addEventListener("click", () => showPage(button.dataset.target)));
   qsa(".goto-workbench").forEach((button) => button.addEventListener("click", () => showPage("workbench")));
   qsa(".goto-works").forEach((button) => button.addEventListener("click", () => showPage("works")));
@@ -1415,7 +1567,7 @@ function compileFingerprint() {
   const assets = mode === 'references' ? assetPicker.references : [assetPicker.frames.first_frame, assetPicker.frames.last_frame].filter(Boolean);
   return JSON.stringify({brief:qs('.work-prompt').value, mode,
     workflow:videoWorkflowUI?.selected(),
-    assets:assets.map(item => [item.id,item.file.name,item.file.size,item.file.lastModified]),
+    assets:assets.map(item => [item.id,item.file.name,item.file.size,item.file.lastModified,item.whiteboxId ? item.clipRange : null]),
     sourceClip:videoSourceEditor?.snapshot(),
     duration:qs('.duration-input').value, resolution:qs('.resolution-select').value,
     engine:runtime.settings?.generation_engine,
@@ -1710,7 +1862,9 @@ const remoteArchive = new RemoteTaskArchive(invoke, async (base,path) => {
 window.addEventListener('task-persistence-error', event => {qs('.workbench-subtitle').textContent=`任务记录保存失败：${event.detail}。请暂时保持工作台运行。`;});
 function cachedTaskItems(){
   const rows=[...visiblePendingTasks().filter(row=>!row.clone&&(!isPlatform()||row.cloud)),...savedCloudTasks(true),...(!isPlatform()?[...remoteArchive.rows().filter(row=>row.kind!=='image'),...(runtime.visibleLocalTasks||[])]:[])];
-  return [...new Map(rows.map(row=>[taskKey(row),row])).values()].sort((a,b)=>(b.created_at||0)-(a.created_at||0)).slice(0,100);
+  // 兼容旧服务和已保存的远端历史：超分文件只作为原任务的可选版本。
+  const tasks=rows.filter(row=>!row.isUpscaleVariant && !(String(row.id).startsWith('file:')&&isUpscaleVideo(taskVideoName(row))));
+  return [...new Map(tasks.map(row=>[taskKey(row),row])).values()].sort((a,b)=>(b.created_at||0)-(a.created_at||0)).slice(0,100);
 }
 function renderCachedTasks(){renderTaskItems(cachedTaskItems());}
 function scheduleCloudSave(row){
@@ -2151,6 +2305,7 @@ function createThumbnail(work) {
     image.alt = work.filename || '图片作品'; image.decoding = 'async';
     image.dataset.src = mediaUrl(work); thumbnails.observe(image); return image;
   }
+  if (isWhiteboxWork(work)) return createWorkMedia(work);
   if (work.cloud && !work.localPath) {
     const video = document.createElement('video');
     video.src = work.output; video.muted = true; video.playsInline = true; video.preload = 'metadata';
@@ -2316,6 +2471,7 @@ function closePlayer() {
 
 function selectWork(work, card) {
   const unchanged = runtime.selectedWork?.id === work.id;
+  syncWhiteboxInspector(work);
   runtime.selectedWork = work;
   qsa(".work-card").forEach((item) => item.classList.toggle("selected", item === card));
   const preview = qs(".large-preview");
@@ -2553,6 +2709,11 @@ function openPromptDialog(prompt, title = '作品提示词') {
   qs('.prompt-modal').classList.add('open');
 }
 
+async function openWorkPath(work) {
+  if (!work.localPath && (work.cloud || work.remoteNode || isNode())) return downloadWork(work);
+  await invoke('open_work_video_path', { sourceFilename: work.filename || taskVideoName(work) });
+}
+
 function openTaskMenu(job, trigger) {
   const layer = qs(".task-menu-layer");
   if (!layer) return;
@@ -2565,6 +2726,7 @@ function openTaskMenu(job, trigger) {
     { label: "重新编辑", run: () => editWork(job) },
     { label: "查看生成提示词", disabled: !job.prompt, run: () => openPromptDialog(job.prompt, '实际生成提示词') },
     { label: "复制提示词", run: async (button) => { await navigator.clipboard.writeText(job.prompt || ""); button.textContent = "已复制"; } },
+    { label: "打开路径", disabled: !outputAvailable, run: () => openWorkPath(selectedTaskWork(job)) },
     { label: "下载视频", disabled: !outputAvailable, run: () => downloadWork(selectedTaskWork(job)) },
     { label: "删除视频", disabled: !outputAvailable || job.archivedDeleted, danger: true, run: () => deleteTaskVideo(job) },
   ];
@@ -2649,6 +2811,15 @@ function bindWorkViewer() {
     openPromptDialog(runtime.selectedWork.prompt);
   });
   intercept(qs('[data-inspector-action="edit"]'), editSelectedWork);
+  qs('[data-inspector-action="reference"]').addEventListener('click', async event => {
+    const button = event.currentTarget;
+    const work = runtime.selectedWork;
+    if (!isWhiteboxWork(work)) return;
+    button.disabled = true;
+    try { await attachWhitebox(work); }
+    catch (error) { notifyError(error); }
+    finally { button.disabled = false; }
+  });
   qs('[data-inspector-action="delete"]').addEventListener("click", async () => {
     const work = runtime.selectedWork;
     if (!work || !window.confirm("确定删除这个作品吗？")) return;
@@ -2688,8 +2859,16 @@ function bindWorkViewer() {
   });
 }
 
+function syncWhiteboxInspector(work) {
+  const whitebox = isWhiteboxWork(work);
+  qs('[data-inspector-action="reference"]').hidden = !whitebox;
+  qs('[data-inspector-action="prompt"]').hidden = whitebox;
+  qs('[data-inspector-action="edit"]').hidden = whitebox;
+}
+
 function clearSelectedWork() {
   runtime.selectedWork = null;
+  syncWhiteboxInspector(null);
   const preview = qs(".large-preview");
   thumbnails.release(preview);
   preview.textContent = "选择作品查看详情";
@@ -2933,18 +3112,20 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
     const params = new URLSearchParams({ offset, limit: size, order, query, refresh: String(force), media_type:mediaType });
     for (const [name,value] of Object.entries(worksBatch.params())) params.set(name,value);
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15000)]);
-    const service = isNode() ? runtime.serviceStatus : await invoke("service_status").catch(() => runtime.serviceStatus);
-    const offline = !window.MinimaxBrowser && (isPlatform() || isNode() || service?.running === false);
-    let data = offline
-      ? await invoke("list_local_works", { offset, limit: size, order, query, refresh: force, mediaType, ...worksBatch.params() })
-      : await api(`/api/works/page?${params}`, { signal });
+    const whitebox = mediaType === 'whitebox';
+    const service = whitebox || isNode() ? runtime.serviceStatus : await invoke("service_status").catch(() => runtime.serviceStatus);
+    const offline = !whitebox && !window.MinimaxBrowser && (isPlatform() || isNode() || service?.running === false);
+    const readPage = () => whitebox
+      ? listWhitebox(params, signal)
+      : offline
+        ? invoke("list_local_works", { offset, limit: size, order, query, refresh: force, mediaType, ...worksBatch.params() })
+        : api(`/api/works/page?${params}`, { signal });
+    let data = await readPage();
     if (!request.current()) return;
     if (offset > lastOffset(data.total, size)) {
       offset = lastOffset(data.total, size);
       params.set("offset", offset);
-      data = offline
-        ? await invoke("list_local_works", { offset, limit: size, order, query, refresh: force, mediaType, ...worksBatch.params() })
-        : await api(`/api/works/page?${params}`, { signal });
+      data = await readPage();
       if (!request.current()) return;
     }
     const changedPage = runtime.worksOffset !== offset || size !== runtime.worksViewSize || query !== runtime.worksViewQuery || order !== runtime.worksViewOrder || mediaType !== runtime.worksViewType;
@@ -2960,7 +3141,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
     status.textContent = offline
       ? (query ? `离线浏览：找到 ${data.total} 个作品` : `离线浏览：${data.total} 个作品`)
       : (query ? `找到 ${data.total} 个作品` : `${data.total} 个作品`);
-    data.items = enrichUnifiedWorks(filterVisibleWorks(data.items || []));
+    if (!whitebox) data.items = enrichUnifiedWorks(filterVisibleWorks(data.items || []));
     const signature = JSON.stringify([offset, size, query, order, mediaType, data.items]);
     if (signature === runtime.worksSignature && !force) return data.items;
     runtime.worksSignature = signature;
@@ -2997,7 +3178,8 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
       }
       const actions = document.createElement("div");
       actions.className = "work-actions";
-      const workActions = [[isImageWork(work) ? '打开图片路径' : '打开视频路径', 'open-path'], ['下载', 'download'], ...(!isImageWork(work)&&!window.MinimaxCloudPortal ? [['超分','upscale']] : []), ['复制提示词','copy'], ['重新编辑','edit'], ['删除','delete']];
+      const workActions = whitebox ? [['设为参考','reference'], ['下载','download'], ['删除','delete']]
+        : [[isImageWork(work) ? '打开图片路径' : '打开视频路径', 'open-path'], ['下载', 'download'], ...(!isImageWork(work)&&!window.MinimaxCloudPortal ? [['超分','upscale']] : []), ['复制提示词','copy'], ['重新编辑','edit'], ['删除','delete']];
       for (const [label, action] of workActions) {
         const button = document.createElement("button");
         button.type = "button";
@@ -3006,11 +3188,9 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
         button.addEventListener("click", async (event) => {
           event.stopPropagation();
           try {
-            if (action === "open-path") {
-              if (isNode() && !work.cloud && !work.localPath) await downloadWork(work);
-              else await invoke('open_work_video_path', { sourceFilename: work.filename });
-            }
+            if (action === "open-path") await openWorkPath(work);
             if (action === "download") await downloadWork(work);
+            if (action === "reference") await attachWhitebox(work);
             if (action === 'upscale') await upscaleWork(work);
             if (action === "copy") { await navigator.clipboard.writeText(work.prompt || ""); button.textContent = "已复制"; }
             if (action === "edit") { selectWork(work, card); await editSelectedWork(); }
@@ -3034,7 +3214,8 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
     if (!data.items?.length) {
       const empty = document.createElement("p");
       empty.className = "subtitle works-empty";
-      empty.textContent = query || Object.keys(worksBatch.params()).length ? "没有匹配的作品，请调整搜索或筛选条件。" : "还没有作品，完成生成后会显示在这里。";
+      empty.textContent = whitebox && !query ? '还没有白模参考。从 AI片场导出后可在这里管理。'
+        : query || Object.keys(worksBatch.params()).length ? "没有匹配的作品，请调整搜索或筛选条件。" : "还没有作品，完成生成后会显示在这里。";
       fragment.append(empty);
     }
     grid.replaceChildren(fragment);
@@ -3343,7 +3524,6 @@ function renderPerformanceSettings(settings) {
   qs(".performance-acceleration").value = settings.acceleration_mode;
   renderRuntimeCompatibility();
   qs(".performance-default-steps").value = String(settings.default_steps);
-  qs(".performance-vram-reserve").value = String(settings.vram_reserve_gb);
   qs(".performance-nsfw-profile").value = settings.nsfw_profile;
   setToggleState(qs(".performance-free-cache"), settings.free_gpu_cache_after_task);
   setToggleState(qs(".performance-nsfw"), settings.nsfw_enabled);
@@ -3354,7 +3534,7 @@ function renderPerformanceSettings(settings) {
   renderSettingsMode();
   renderEngineControls();
   for (const selector of ['.performance-reference-model','.performance-acceleration','.performance-default-steps','.performance-default-steps-preset',
-    '.performance-vram-reserve','.performance-nsfw-profile','.performance-free-cache','.performance-nsfw']) {
+    '.performance-nsfw-profile','.performance-free-cache','.performance-nsfw']) {
     qs(selector).disabled = isNode();
   }
   updateCloudPointBadges();
@@ -3495,7 +3675,6 @@ function bindPerformanceSettings() {
   const cloudCloneReference = qs(".performance-cloud-clone-reference");
   const steps = qs(".performance-default-steps");
   const stepPresets = qs(".performance-default-steps-preset");
-  const vram = qs(".performance-vram-reserve");
   const freeCache = qs(".performance-free-cache");
   const nsfw = qs(".performance-nsfw");
   const profile = qs(".performance-nsfw-profile");
@@ -3517,7 +3696,6 @@ function bindPerformanceSettings() {
     stepPresets.value = '';
     steps.dispatchEvent(new Event('change'));
   });
-  vram.addEventListener("change", () => savePerformanceSetting(vram, "set_vram_reserve", { reserveGb: Number(vram.value) }));
   freeCache.addEventListener("click", () => savePerformanceSetting(freeCache, "set_free_gpu_cache_after_task", { enabled: freeCache.classList.contains("off") }));
   nsfw.addEventListener("click", () => savePerformanceSetting(nsfw, "set_nsfw_enabled", { enabled: nsfw.classList.contains("off") }));
   profile.addEventListener("change", () => savePerformanceSetting(profile, "set_nsfw_profile", { profile: profile.value }));
@@ -3900,15 +4078,18 @@ function bindAssistantSettings() {
   });
   let activeId = '';
   const apiProviders = () => savedProviders().filter(item => item?.baseUrl !== 'local://assistant');
-  const openChat = bindAssistantChat(root, invoke, apiProviders, () => assetPicker?.referenceMenu.entries() || []);
+  const openChat = bindAssistantChat(root, invoke, () => {
+    const local = activeLocalAssistant(savedProviders());
+    return local ? [local] : apiProviders();
+  }, () => assetPicker?.referenceMenu.entries() || []);
   const picker = qs('.provider-picker');
   const apiDescription = qs('.provider-toolbar .subtitle');
   const apiDescriptionDefault = apiDescription.textContent;
-  const apiButtons = [qs('.test-api-chat'), qs('.add-provider')];
   const updateAssistantMode = () => {
     const local = Boolean(activeLocalAssistant(savedProviders()));
-    apiDescription.textContent = local ? '本地模型已开启，关闭后可使用 API 配置。' : apiDescriptionDefault;
-    for (const button of apiButtons) button.disabled = local;
+    apiDescription.textContent = local ? '本地模型已开启，可点击“测试 API”测试当前本地模型；关闭后可使用 API 配置。' : apiDescriptionDefault;
+    qs('.test-api-chat').disabled = false;
+    qs('.add-provider').disabled = local;
     qs('.assistant-global-state').textContent = !assistantSettings.enabled ? '已关闭'
       : local ? '本地模型' : enabledPromptProviders().length ? 'API 模式' : '未配置';
     return local;
@@ -4303,6 +4484,9 @@ taskStartup.then(()=>pollers.forEach((poller) => poller.wake()))
 
 qsa('[data-quick-mode]').forEach(button => button.addEventListener('click', () => assetPicker.setMode(button.dataset.quickMode)));
 intercept(qs('.quick-open-output'), () => isNode() ? showPage('works') : invoke('open_generated_directory'));
+if(new URLSearchParams(location.search).get('settings')==='assistant'&&window.MinimaxBrowser?.canManage!==false){
+  showPage('settings');showSettingsGroup('assistant');
+}
 intercept(qs('.quick-performance'), () => { showPage('settings'); showSettingsGroup('generation', qs('[data-setting-pane="performance"]')); });
 for (const selector of ['.work-prompt', '.duration-input', '.steps-input', '.seed-input', '.resolution-select']) {
   qs(selector).addEventListener('input', saveDraft);
@@ -4332,7 +4516,9 @@ function showWorkDeleteError(error, dialog = false) {
 }
 
 async function deleteWorkFromGallery(work) {
-  await deleteLibraryWork(work);
+  if (isWhiteboxWork(work)) {
+    await requestWorkDelete(work.sourceBase || await aiSetBase(), `/api/ai-set/whitebox/${encodeURIComponent(work.id)}`);
+  } else await deleteLibraryWork(work);
   if (runtime.selectedWork?.id === work.id) clearSelectedWork();
   if (runtime.page === 'works') await loadWorks({force:true});
 }
@@ -4409,6 +4595,13 @@ function deleteLibraryWork(work, {includeUpscale = false} = {}) {
 }
 
 async function downloadWork(work) {
+  if (isWhiteboxWork(work)) {
+    const link = document.createElement('a');
+    link.href = mediaUrl(work) + '?download=true';
+    link.download = work.filename;
+    document.body.append(link);link.click();link.remove();
+    return;
+  }
   if(window.MinimaxCloudPortal&&work.cloud)return invoke('cloud_h3_browser_download',{taskId:work.id});
   if(work.remoteNode && work.localPath){
     await invoke('download_work',{sourceFilename:work.filename,suggestedFilename:work.filename});

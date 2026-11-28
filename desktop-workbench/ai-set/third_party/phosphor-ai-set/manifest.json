@@ -1,0 +1,57 @@
+{
+  "package": "@phosphor-icons/core",
+  "version": "2.1.1",
+  "license": "MIT",
+  "files": [
+    {
+      "path": "environment.svg",
+      "source": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/duotone/sun-horizon-duotone.svg",
+      "sha256": "cfc2941fe0deb4df93b432ef35d8a4a0b69ff13a8076e954be2dd9a64e94db0c"
+    },
+    {
+      "path": "scene.svg",
+      "source": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/duotone/cube-duotone.svg",
+      "sha256": "5a4833e706e0d7431e607b930ce22af06fcb8ee29ff05da50cb12701a8e64e5b"
+    },
+    {
+      "path": "actor.svg",
+      "source": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/duotone/user-duotone.svg",
+      "sha256": "58708fccb6ecc622a23f9fcd4aae24912c660d8f3d502185693ba562bef85674"
+    },
+    {
+      "path": "scenes.svg",
+      "source": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/duotone/film-slate-duotone.svg",
+      "sha256": "409f17cfc2b5113d9dcc27caf0bdcd89a7fcc32746a0179c110897c98ac0cb75"
+    },
+    {
+      "path": "shoot.svg",
+      "source": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/duotone/video-camera-duotone.svg",
+      "sha256": "a4bcecf064f65c4b245c49f70f7c7988670c18f179505ad29e8208ebf5ba7e3b"
+    },
+    {
+      "path": "assets.svg",
+      "source": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/duotone/images-duotone.svg",
+      "sha256": "ac0a3a8fa6c9d3bfb7aeb003891940e498a49d34fa50878779ada3363d1593c2"
+    },
+    {
+      "path": "timeline.svg",
+      "source": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/duotone/chart-bar-horizontal-duotone.svg",
+      "sha256": "dd8dcaf60025df883e81ba61fe936cf959ec60a0198f6d378e4b10005019d825"
+    },
+    {
+      "path": "collaboration.svg",
+      "source": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/duotone/git-branch-duotone.svg",
+      "sha256": "1ffc8cfe3f4545d4fdda3af028a238353d4ff063cdb0933ff7cfca22bdbe2f65"
+    },
+    {
+      "path": "camera-lock.svg",
+      "source": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/duotone/lock-key-duotone.svg",
+      "sha256": "f2359ca4afe2cb03d25e9ce10cf088a046102cee60f5613dfed7d3f228c97c39"
+    },
+    {
+      "path": "camera-unlock.svg",
+      "source": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/duotone/lock-key-open-duotone.svg",
+      "sha256": "0fa69780d505367d93827ab48413158e406733242ad95f196bf3437e1607b154"
+    }
+  ]
+}

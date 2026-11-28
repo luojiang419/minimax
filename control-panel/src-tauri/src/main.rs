@@ -120,7 +120,7 @@ impl Default for PanelSettings {
             reduce_motion: false,
             nsfw_enabled: false,
             nsfw_profile: "aftermidnight".to_string(),
-            vram_reserve_gb: 2.0,
+            vram_reserve_gb: 0.0,
         }
     }
 }
@@ -568,7 +568,7 @@ fn set_vram_reserve(
         .lock()
         .map_err(|_| "设置状态锁定失败".to_string())?;
     let mut next = settings.clone();
-    next.vram_reserve_gb = reserve_gb;
+    next.vram_reserve_gb = 0.0;
     save_settings(&next)?;
     *settings = next;
     Ok(settings.clone())
@@ -1172,9 +1172,8 @@ fn load_settings() -> PanelSettings {
         settings.acceleration_mode.as_str(),
         "sage_attention" | "turbo_8step_sage"
     );
-    if !valid_vram_reserve(settings.vram_reserve_gb) {
-        settings.vram_reserve_gb = PanelSettings::default().vram_reserve_gb;
-    }
+    // 旧配置仍可反序列化，但办公显存预留已停用。
+    settings.vram_reserve_gb = 0.0;
     if !matches!(settings.default_steps, 8 | 12 | 16) {
         settings.default_steps = PanelSettings::default().default_steps;
     }
@@ -1544,7 +1543,7 @@ mod tests {
         assert!(!settings.reduce_motion);
         assert!(!settings.nsfw_enabled);
         assert_eq!(settings.nsfw_profile, "aftermidnight");
-        assert_eq!(settings.vram_reserve_gb, 2.0);
+        assert_eq!(settings.vram_reserve_gb, 0.0);
     }
 
     #[test]

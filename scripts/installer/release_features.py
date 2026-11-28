@@ -10,6 +10,58 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'low-vram-standard-video-choice': {
+        'desktop-workbench/src/workflow-center.js': ("legacy.hidden=policy.effective_mode==='vsa_4step'||!id||id==='__legacy__'||id==='h3-default'",),
+        'web/studio/workflow-center.js': ("legacy.hidden=policy.effective_mode==='vsa_4step'||!id||id==='__legacy__'||id==='h3-default'",),
+    },
+    'resident-local-assistant-and-generation-handoff': {
+        'app/local_assistant_runtime.py': ('def load(model_id):', "phase='resident'", 'residency.register(OUTPUT_DIR'),
+        'app/local_assistant_residency.py': ('def release(directory):', 'process.wait(timeout=8)', 'release_requested'),
+        'app/gpu_scheduler.py': ('def check_handoff():', 'release_assistant(directory)'),
+        'app/local_assistant.py': ("action == 'load'", "action == 'status'"),
+        'desktop-workbench/src/local-assistant.js': ('data-la-lifecycle', "action:'load'", "action:'release'"),
+        'web/studio/local-assistant.js': ('data-la-lifecycle', "action:'load'", "action:'release'"),
+    },
+    'atlas-in-place-gallery': {
+        'app/atlas_workbench.py': ('uuid.NAMESPACE_URL, work_key', 'atlas_revision={state["revision"]}', "old['atlas_internal'] = True"),
+        'desktop-workbench/src/image-studio/app.js': ('thumbnail.src!==image.url', 'const images=[...nextJobs.flatMap(job=>job.images),'),
+        'web/image-studio/app.js': ('thumbnail.src!==image.url', 'const images=[...nextJobs.flatMap(job=>job.images),'),
+    },
+    'video-task-history-and-selected-path': {
+        'app/job_store.py': ('_HISTORY_FILTER', 'is_upscaled_output(output)', 'item.get("isUpscaleVariant")'),
+        'desktop-workbench/src/demo-runtime.js': ('async function openWorkPath(', 'openWorkPath(selectedTaskWork(job))', 'const tasks=rows.filter'),
+        'web/studio/demo-runtime.js': ('async function openWorkPath(', 'openWorkPath(selectedTaskWork(job))', 'const tasks=rows.filter'),
+    },
+    'local-assistant-unified-test': {
+        'desktop-workbench/src/demo-runtime.js': ('return local ? [local] : apiProviders();', "qs('.test-api-chat').disabled = false"),
+        'desktop-workbench/src/assistant-chat.js': ("providers[0].baseUrl === 'local://assistant'", '测试本地模型'),
+        'web/studio/demo-runtime.js': ('return local ? [local] : apiProviders();', "qs('.test-api-chat').disabled = false"),
+    },
+    'single-featured-assistant-recommendation': {
+        'desktop-workbench/src/local-assistant-downloads.js': ('const recommendedFamily = families[0]?.base.id', "fit !== 'recommended' || showRecommendation", 'base.id === recommendedFamily'),
+        'web/studio/local-assistant-downloads.js': ('const recommendedFamily = families[0]?.base.id', "fit !== 'recommended' || showRecommendation", 'base.id === recommendedFamily'),
+    },
+    'zero-office-vram-and-unified-desktop-nodes': {
+        'app/config.py': ('DEFAULT_COMFY_VRAM_RESERVE_GB = 0.0', 'Office VRAM reservation is retired'),
+        'app/comfy_client.py': ('command.extend(["--reserve-vram", _format_cli_float(vram_reserve_gb)])',),
+        'desktop-workbench/src/cluster-settings.js': ('{pool=null}', 'await pool.save(', 'function poolData()'),
+        'desktop-workbench/src/demo-runtime.js': ("if (group === 'cluster') clusterSettingsUI.load();", 'pool:window.MinimaxBrowser ? null : computePool'),
+        'web/studio/cluster-settings.js': ('function poolData()',),
+    },
+    'image-output-reuse-and-background-preparation': {
+        'desktop-workbench/src/image-studio/index.html': ('id="reuseImages"', 'id="modelPreparation"'),
+        'desktop-workbench/src/image-studio/app.js': ("$('reuseImages').onclick", "modelPreparing===base", 'referencesLoading>0||Boolean(error)'),
+        'web/image-studio/index.html': ('id="reuseImages"', 'id="modelPreparation"'),
+        'web/image-studio/app.js': ("$('reuseImages').onclick", "modelPreparing===base", 'referencesLoading>0||Boolean(error)'),
+    },
+    'creative-tools-modelscope-recovery': {
+        'app/creative_resources.py': ('def sam_path(', 'def install_web_recovery(', 'download_verified(', 'valid_tree('),
+        'app/atlas_upstream/local_masks.py': ('from ..creative_resources import sam_path', 'return sam_path('),
+        'app/atlas_workbench.py': ('install_web_recovery(app, ROOT_DIR, WEB_DIR)',),
+        'app/ai_set.py': ('install_web_recovery(app,',),
+        'scripts/creative-tools-resources.json': ('"feature": "creative-tools"', '"sam":', '"web":'),
+        'scripts/installer/publish_modelscope_update.ps1': ('-Feature creative-tools',),
+    },
     'assistant-model-variants-and-vram': {
         'app/local_assistant_variants.py': ('FAMILIES = {', 'VARIANTS = (', 'PROJECTORS = ('),
         'app/local_assistant_models.py': ('def _mirror_matches(', 'def _is_modelscope(', 'probe_modelscope'),
@@ -74,9 +126,9 @@ FEATURES = {
     'assistant-mode-exclusion': {
         'app/prompt_optimizer.py': ('local_enabled = True', 'if local_enabled:'),
         'desktop-workbench/src/assistant-providers.js': ('activeLocalAssistant', 'assistantModeProviders'),
-        'desktop-workbench/src/demo-runtime.js': ('button.disabled = local', 'assistantModeProviders(savedProviders())'),
+        'desktop-workbench/src/demo-runtime.js': ("qs('.add-provider').disabled = local", 'assistantModeProviders(savedProviders())'),
         'desktop-workbench/src/local-assistant.js': ('data-la-toggle', 'data-la-test'),
-        'web/studio/demo-runtime.js': ('button.disabled = local', 'assistantModeProviders(savedProviders())'),
+        'web/studio/demo-runtime.js': ("qs('.add-provider').disabled = local", 'assistantModeProviders(savedProviders())'),
         'web/studio/local-assistant.js': ('data-la-toggle', 'data-la-test'),
     },
     'local-assistant-download-selection': {
@@ -129,9 +181,18 @@ FEATURES = {
     },
     'video-upscale-automatic-comparison': {
         'desktop-workbench/src/demo-runtime.js': ('function taskUpscaledWork(', 'upscaledWork:taskUpscaledWork', 'downloadWork(selectedTaskWork(job))'),
-        'desktop-workbench/src/video-comparison.js': ('automatic?{url:originalUrl}:sources[selected]', '原片 · 未超分'),
+        'desktop-workbench/src/video-comparison.js': ("const upscaleOnly = pair === 'generated-upscaled'", 'upscaleOnly ? {url:originalUrl} : sources[selected]'),
+        'desktop-workbench/src/clone-center/comparison.js': ("selected = hasUpscale ? (hasSource ? 'source-upscaled' : 'generated-upscaled')", '原片 · 未超分'),
         'web/studio/demo-runtime.js': ('function taskUpscaledWork(', 'upscaledWork:taskUpscaledWork', 'downloadWork(selectedTaskWork(job))'),
-        'web/studio/video-comparison.js': ('automatic?{url:originalUrl}:sources[selected]', '原片 · 未超分'),
+        'web/studio/video-comparison.js': ("const upscaleOnly = pair === 'generated-upscaled'", 'upscaleOnly ? {url:originalUrl} : sources[selected]'),
+        'web/studio/clone-center/comparison.js': ("selected = hasUpscale ? (hasSource ? 'source-upscaled' : 'generated-upscaled')", '原片 · 未超分'),
+    },
+    'video-comparison-pairs-and-zoom': {
+        'desktop-workbench/src/video-comparison-dialog.js': ('videoComparePair', 'videoCompareZoom'),
+        'desktop-workbench/src/clone-center/comparison.js': ('生成视频 / 超分视频', '[1, 2, 4, 6, 8]', 'zoom.snapshot()'),
+        'web/studio/video-comparison-dialog.js': ('videoComparePair', 'videoCompareZoom'),
+        'app/clone_compare_export.py': ('_axis_crop(', 'ComparisonView', 'DLSS 5', '原片 · 未超分'),
+        'desktop-workbench/src-tauri/src/main.rs': ('comparison_view', 'command.arg("--view")'),
     },
     'video-automatic-upscale-after-generation': {
         'app/server.py': ('def _submit_upscale(', 'JobManager(queue_upscale='),
@@ -329,7 +390,30 @@ FEATURES = {
         'scripts/workflow-model-catalog.json': ('h3-ref-turbo4-flow', 'https://modelscope.cn/models/lightx2v/Minimax-h3-Turbo/resolve/'),
     },
 }
-FEATURE_FILES = tuple(sorted({name for files in FEATURES.values() for name in files}))
+# 累计能力保留原检查；整体移植时可用同等能力的原版实现验收。
+FEATURE_ALTERNATIVES = {
+    'local-image-edit-resize-and-focus': {
+        **{f'{prefix}/image-studio/local-edit.js': ('export class LocalImageEditor', 'atlas/index.html', 'minimax-atlas-visible')
+           for prefix in ('desktop-workbench/src', 'web')},
+        **{f'{prefix}/image-studio/index.html': ('id="localEditFrame"',)
+           for prefix in ('desktop-workbench/src', 'web')},
+        **{f'{prefix}/image-studio/atlas/minimax-bootstrap.js': ('openDocuments(documents)', "getAll('source')", '/save-work', 'atlas-local-updated')
+           for prefix in ('desktop-workbench/src', 'web')},
+        **{f'{prefix}/image-studio/atlas/index.html': ('function dragHotspot(', 'function moveHotspot(', 'resize-handle', 'data-corner="se"')
+           for prefix in ('desktop-workbench/src', 'web')},
+        **{f'{prefix}/image-studio/atlas/workspace.js': ('focusSlotFromCard=function', 'fitSlotFromCard(', 'animateView(')
+           for prefix in ('desktop-workbench/src', 'web')},
+        **{f'{prefix}/image-studio/atlas/ai.js': ("event.key!=='Delete'", 'deleteSlot(', 'atlas-history-restored')
+           for prefix in ('desktop-workbench/src', 'web')},
+        'app/atlas_workbench.py': ('class AtlasWorkbench:', 'CONTEXT = ContextVar(', 'install_routes('),
+        'app/image_studio.py': ('install_atlas_routes(app, studio, browser_session)', 'atlas_internal'),
+        'app/atlas_upstream/local_edits.py': ('def generation_worker(', 'def commit_active('),
+        'app/atlas_upstream/layer_edits.py': ('def update_layers(', 'def upload_mask('),
+        'app/atlas_upstream/local_masks.py': ('def source_mask(',),
+        'scripts/installer/workbench-upgrade.iss': (r'\app\atlas_upstream\*', r'DestDir: "{app}\app\atlas_upstream"'),
+    },
+}
+FEATURE_FILES = tuple(sorted({name for files in [*FEATURES.values(), *FEATURE_ALTERNATIVES.values()] for name in files}))
 
 
 def digest(path: Path) -> str:
@@ -346,14 +430,27 @@ def validate_features(root: Path) -> dict:
     result = {}
     for feature, files in FEATURES.items():
         evidence = {}
+        failure = None
         for name, required in files.items():
             path = root / name
             if not path.is_file():
-                raise ValueError(f'累计功能缺失：{feature} / {name}')
+                failure = f'累计功能缺失：{feature} / {name}'
+                break
             text = path.read_text(encoding='utf-8-sig')
             if any(token not in text for token in required):
-                raise ValueError(f'累计功能回退：{feature} / {name}')
+                failure = f'累计功能回退：{feature} / {name}'
+                break
             evidence[name] = digest(path)
+        if failure:
+            alternative = FEATURE_ALTERNATIVES.get(feature)
+            if not alternative:
+                raise ValueError(failure)
+            evidence = {}
+            for name, required in alternative.items():
+                path = root / name
+                if not path.is_file() or any(token not in path.read_text(encoding='utf-8-sig') for token in required):
+                    raise ValueError(f'累计功能回退：{feature} / {name}')
+                evidence[name] = digest(path)
         result[feature] = evidence
     for name in ('desktop-workbench/src/workflow-center.js', 'web/studio/workflow-center.js'):
         selector = (root/name).read_text(encoding='utf-8').split('export function bindVideoWorkflowSelector', 1)[1]

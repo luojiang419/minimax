@@ -1,0 +1,4 @@
+import variant from '@jitl/quickjs-wasmfile-release-sync';
+import {newQuickJSWASMModuleFromVariant,newVariant} from 'quickjs-emscripten-core';
+import {executeQuickJS} from './program-engine.mjs';
+self.onmessage=async event=>{try{const {input,code,wasmURL,wasmSHA256}=event.data;const response=await fetch(wasmURL,{cache:'force-cache'});if(!response.ok)throw new Error('编程运行时下载失败：'+response.status);const bytes=await response.arrayBuffer(),digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(v=>v.toString(16).padStart(2,'0')).join('');if(digest!==wasmSHA256)throw new Error('编程运行时摘要不匹配');const engine=await newQuickJSWASMModuleFromVariant(newVariant(variant,{wasmBinary:bytes}));const result=executeQuickJS(engine,input,code);self.postMessage({ok:true,result});}catch(error){self.postMessage({ok:false,error:String(error?.message||error).slice(0,6000)});}};

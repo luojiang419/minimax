@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-CN"><head><script>window.MinimaxCloudPortal=true</script><base href="/assets/studio/"><link rel="stylesheet" href="./cloud-errors.css"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MiniMax Studio</title><link rel="stylesheet" href="./platform-mode.css"><style>html,body{width:100%;height:100%;margin:0;min-width:320px;min-height:520px;background:#1b1b1b;overflow:hidden}#minimax-plan{width:100%;height:100%}#minimax-plan .app{height:100dvh;min-height:520px;border-radius:0}
-  </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="./external-model-settings.css?v=20261021"><link rel="stylesheet" href="./workflow-center.css?v=20261031"><link rel="stylesheet" href="./works-batch.css?v=20261029"><link rel="stylesheet" href="/assets/desktop-browser.css?v=0.4.159"><link rel="stylesheet" href="/assets/studio/cloud-workbench.css"></head><body data-browser-workbench="true">
+  </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="./external-model-settings.css?v=20261021"><link rel="stylesheet" href="./workflow-center.css?v=0.4.182"><link rel="stylesheet" href="./works-batch.css?v=20261029"><link rel="stylesheet" href="./cluster-settings.css"><link rel="stylesheet" href="./compute-pool.css"><link rel="stylesheet" href="/assets/desktop-browser.css?v=0.4.194"><link rel="stylesheet" href="/assets/studio/cloud-workbench.css"></head><body data-browser-workbench="true">
 <div hidden id="minimax-plan" aria-label="MiniMax H3 一体化工作台">
   <style>
     #minimax-plan.reduce-motion *,
@@ -61,6 +61,7 @@
     }
     #minimax-plan input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus-visible,
     #minimax-plan select:focus-visible,
+    #minimax-plan .canvas-parameter .workflow-picker-trigger:focus-visible,
     #minimax-plan textarea:focus-visible {
       border-color: color-mix(in srgb, var(--mm-green) 68%, var(--mm-line));
       outline: 2px solid color-mix(in srgb, var(--mm-green) 24%, transparent);
@@ -218,6 +219,7 @@
     }
     #minimax-plan .page[data-page="clone"] { position: relative; }
     #minimax-plan .clone-service-hint { position:absolute; inset:25% 15% auto; z-index:2; padding:24px; border:1px solid var(--mm-line); border-radius:8px; background:var(--mm-surface); text-align:center; }
+    #minimax-plan .page[data-page="ai-set"] { height:100%; overflow:hidden; padding:0 0 88px; transition:none; }
     #minimax-plan .page[data-page="image"] { height:100%; overflow:hidden; padding:0 0 88px; transition:none; }
     #minimax-plan.image-viewer-open .page[data-page="image"] { position:fixed; inset:0; z-index:2000; width:100vw; height:100dvh; padding:0; background:var(--mm-bg); }
     #minimax-plan .clone-service-hint p { color:var(--mm-muted); font-size:12px; }
@@ -313,7 +315,8 @@
       flex-wrap: wrap;
       gap: 8px;
     }
-    #minimax-plan .service-refresh-state { flex-basis:100%; text-align:right; font-size:11px; color:var(--mm-muted); }
+    #minimax-plan .service-panel-meta { display:flex; align-items:center; gap:8px; white-space:nowrap; }
+    #minimax-plan .service-uptime { font-size:11px; color:var(--mm-muted); font-variant-numeric:tabular-nums; }
     #minimax-plan .hero-status strong {
       display: block;
       margin-bottom: 5px;
@@ -795,7 +798,15 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    #minimax-plan .canvas-parameter :is(input, select, output) {
+    #minimax-plan .canvas-parameter > .workflow-picker {
+      min-width: 0;
+      max-width: none;
+      width: 100%;
+    }
+    #minimax-plan .canvas-parameter .workflow-picker-trigger > span {
+      font: inherit;
+    }
+    #minimax-plan .canvas-parameter :is(input, select, output, .workflow-picker-trigger) {
       min-width: 0;
       width: 100%;
       height: 28px;
@@ -1799,7 +1810,8 @@
       min-height: 0;
       overflow: auto;
       overscroll-behavior: contain;
-      max-width: 1100px;
+      scrollbar-gutter: stable;
+      container: settings-content / inline-size;
     }
     #minimax-plan .settings-pane {
       display: none;
@@ -1843,6 +1855,7 @@
     #minimax-plan .settings-danger { border-top-color: color-mix(in srgb, var(--mm-red) 40%, var(--mm-line)); }
     #minimax-plan .settings-pane-head {
       display: flex;
+      flex-wrap: wrap;
       align-items: flex-end;
       justify-content: space-between;
       gap: 12px;
@@ -1891,7 +1904,7 @@
     }
     #minimax-plan .setting {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 240px;
+      grid-template-columns: minmax(0, 1fr) minmax(0, clamp(240px, 28%, 420px));
       align-items: center;
       gap: 18px;
       min-height: 64px;
@@ -1907,6 +1920,12 @@
     #minimax-plan .topaz-controls .topaz-path { flex: 1 1 260px; min-width: 0; height: 34px; padding: 0 9px; border: 1px solid var(--mm-line); border-radius: 5px; color: var(--mm-text); background: var(--mm-field); font-size: 11px; }
     #minimax-plan .topaz-controls button, #minimax-plan .upscale-actions button { flex: 0 0 auto; white-space: nowrap; }
     #minimax-plan .upscale-actions small { color: var(--mm-muted); }
+    #minimax-plan .upscale-auto[aria-checked="true"] { background: var(--mm-green); }
+    #minimax-plan .upscale-auto[aria-checked="true"]:before { background: var(--mm-bg); }
+    #minimax-plan .upscale-number-fields { display: flex; flex-wrap: wrap; gap: 10px; min-width: 0; }
+    #minimax-plan .upscale-number-field { display: grid; align-content: start; gap: 6px; flex: 0 1 100px; min-width: 0; font-size: 13px; }
+    #minimax-plan .upscale-number-field input { box-sizing: border-box; width: 100%; min-width: 0; height: 36px; padding: 0 9px; border: 1px solid var(--mm-line); border-radius: 5px; background: var(--mm-field); color: var(--mm-text); font: inherit; }
+    #minimax-plan .upscale-number-field small { margin-top: 0; }
     #minimax-plan .topaz-parameters-dialog { width: min(820px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); box-sizing: border-box; padding: 0; overflow: auto; border: 1px solid var(--mm-line); border-radius: 12px; background: var(--mm-bg); color: var(--mm-text); box-shadow: 0 24px 80px #0008; }
     #minimax-plan .topaz-parameters-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 22px; border-bottom: 1px solid var(--mm-line); background: var(--mm-bg); }
     #minimax-plan .topaz-parameters-head h2 { margin: 0; font-size: 18px; }
@@ -1976,6 +1995,7 @@
     #minimax-plan .task-variants { display:flex; gap:6px; align-items:center; margin-top:7px; flex-wrap:wrap; }
     #minimax-plan .task-variants button { border:1px solid var(--mm-line); border-radius:4px; padding:3px 6px; color:var(--mm-text); background:var(--mm-surface); font-size:10px; cursor:pointer; }
     #minimax-plan .task-variants button:hover { border-color:var(--mm-green); }
+    #minimax-plan .task-variants button[aria-pressed="true"] { border-color:var(--mm-green); color:var(--mm-green); }
     #minimax-plan .task-variants span { color:var(--mm-green); font-size:10px; }
     #minimax-plan .cloud-h3-key {
       width: 100%; height: 34px; border: 1px solid var(--mm-line); border-radius: 5px;
@@ -1985,6 +2005,7 @@
     #minimax-plan .cloud-h3-settings .inline { gap: 9px; align-items: center; flex-wrap: wrap; padding: 4px 0 16px; }
     #minimax-plan .setting-control {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: flex-end;
       gap: 7px;
@@ -2485,7 +2506,8 @@
       #minimax-plan .secondary,
       #minimax-plan .mode button,
       #minimax-plan input,
-      #minimax-plan select { min-height: 54px; }
+      #minimax-plan select,
+      #minimax-plan .canvas-parameter .workflow-picker-trigger { min-height: 54px; }
       #minimax-plan .rail-head { min-height: 72px; }
       #minimax-plan .parameter-row { min-height: 54px; }
       #minimax-plan textarea { min-height: 177px; }
@@ -2664,9 +2686,6 @@
         padding: 0 14px;
         font-size: 15px;
       }
-      #minimax-plan .settings-content {
-        max-width: 1100px;
-      }
       #minimax-plan .settings-pane-head {
         margin-bottom: 22px;
       }
@@ -2684,7 +2703,6 @@
         font-size: 17px;
       }
       #minimax-plan .setting {
-        grid-template-columns: minmax(0, 1fr) 360px;
         min-height: 78px;
         gap: 28px;
         padding: 13px 0;
@@ -2726,7 +2744,7 @@
       #minimax-plan .task-card strong { font-size: 14px; }
       #minimax-plan .task-meta { font-size: 12px; }
       #minimax-plan .canvas-parameter > span,
-      #minimax-plan .canvas-parameter :is(input, select, output),
+      #minimax-plan .canvas-parameter :is(input, select, output, .workflow-picker-trigger),
       #minimax-plan .task-menu-panel button { font-size: 12px; }
     }
     /* 中等宽度窗口优先保留中央预览画布，避免三列同时显示时状态文案被压成逐字换行。 */
@@ -2796,9 +2814,6 @@
       }
       #minimax-plan .settings-nav-group[open] { display: flex; align-items: start; gap: 7px; }
       #minimax-plan .settings-subnav { flex-direction: row; margin: 0; }
-      #minimax-plan .setting {
-        grid-template-columns: 1fr;
-      }
       #minimax-plan .settings-pane.active { padding: 15px 13px; }
       #minimax-plan .setting select,
       #minimax-plan .performance-default-steps,
@@ -2810,6 +2825,38 @@
       }
       .titlebar .status {
         display: none;
+      }
+    }
+    #minimax-plan .setting > * {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    @container settings-content (max-width: 540px) {
+      #minimax-plan .settings-content .setting {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+      }
+      #minimax-plan :is(.setting-control, .install-directory-actions) {
+        justify-content: flex-start;
+      }
+    }
+    @container settings-content (min-width: 1240px) {
+      #minimax-plan .settings-pane.active:is(
+        [data-setting-pane="service"], [data-setting-pane="performance"],
+        [data-setting-pane="storage"], [data-setting-pane="appearance"],
+        [data-setting-pane="update"], [data-setting-pane="about"]
+      ) {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: 28px;
+        align-items: start;
+        & > :not(.settings-section) { grid-column: 1 / -1; }
+        & > .settings-section > .setting {
+          grid-template-columns: minmax(0, 1fr) minmax(0, 44%);
+        }
+      }
+      #minimax-plan [data-setting-pane="service"] > .settings-section:last-child {
+        grid-column: 1 / -1;
       }
     }
     .workbench-update-modal {
@@ -2891,7 +2938,7 @@
   <div class="app">
     <header class="titlebar">
       <div class="brand">
-        <span class="brand-mark">H3</span><span>MiniMax Studio</span><span class="brand-version">v0.4.155</span
+        <span class="brand-mark">H3</span><span>MiniMax Studio</span><span class="brand-version">v0.4.194</span
         ><button class="title-update-check" type="button" aria-label="检查更新" title="检查更新">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 5v4h4M4 13a8 8 0 0 0 14.9 3M20 19v-4h-4" /></svg>
         </button>
@@ -2922,7 +2969,10 @@
         <section class="panel service-panel">
           <div class="panel-head">
             <h2>服务状态</h2>
-            <span class="badge">检查中</span>
+            <div class="service-panel-meta">
+              <span class="badge">检查中</span>
+              <span class="service-uptime" aria-live="off">已运行 00:00:00</span>
+            </div>
           </div>
           <div class="hero-status">
             <div>
@@ -2934,7 +2984,6 @@
               <button class="secondary stop-service" type="button">停止服务</button>
               <button class="secondary restart-service" type="button">重启服务</button>
               <button class="secondary refresh-service-status" type="button" aria-busy="false">刷新状态</button>
-              <span class="service-refresh-state" aria-live="off"></span>
             </div>
           </div>
           <div class="service-actions">
@@ -3207,9 +3256,8 @@
     <section class="page" data-page="image">
       <iframe class="image-studio-frame" title="图片创作" style="width:100%;height:100%;border:0;display:block"></iframe>
     </section>
-    <section class="page" data-page="clone">
-      <div class="clone-service-hint" hidden><strong>辅助功能尚未就绪</strong><p></p><button class="secondary clone-service-retry" type="button">重试</button></div>
-      <iframe class="clone-center-frame" title="克隆中心" style="width:100%;height:100%;border:0;display:block" data-src="clone-center/index.html"></iframe>
+    <section class="page" data-page="ai-set">
+      <iframe class="ai-set-frame" title="AI片场" style="width:100%;height:100%;border:0;display:block"></iframe>
     </section>
     <section class="page" data-page="works">
       <div class="works-toolbar">
@@ -3220,6 +3268,7 @@
               <button type="button" data-works-type="video" aria-pressed="false">视频</button>
               <button type="button" data-works-type="image" aria-pressed="false">图片</button>
               <button type="button" data-works-type="upscaled" aria-pressed="false">超分视频</button>
+              <button type="button" data-works-type="whitebox" aria-pressed="false">白模参考</button>
             </div>
             <div class="works-search-field">
               <input class="filter-input works-search" aria-label="搜索全部作品" placeholder="搜索文件名、提示词或任务 ID" maxlength="200" />
@@ -3275,6 +3324,7 @@
           </div>
           <div class="inline" style="margin-top: 14px; flex-wrap: wrap">
             <button class="primary" type="button" data-inspector-action="download">下载</button
+            ><button class="primary" type="button" data-inspector-action="reference" hidden>设为参考</button
             ><button class="secondary view-prompt" type="button" data-inspector-action="prompt">
               查看提示词</button
             ><button class="secondary goto-workbench" type="button" data-inspector-action="edit">
@@ -3295,6 +3345,7 @@
         <nav class="settings-nav" aria-label="设置分类">
           <button class="active" type="button" data-setting="generation" aria-current="page">生成设置</button>
           <button type="button" data-setting="connection">连接与服务</button>
+          <button type="button" data-setting="cluster">集群服务器</button>
           <button type="button" data-setting="assistant">AI 助手</button>
           <details class="settings-nav-group">
             <summary>工作流与模型</summary>
@@ -3311,6 +3362,14 @@
         </nav>
         <main class="settings-content">
           <div class="settings-search-wrap"><input class="settings-search" type="search" aria-label="搜索设置项" placeholder="搜索设置项" autocomplete="off" /><div class="settings-search-results" role="list" aria-label="设置搜索结果" hidden></div></div>
+          <div class="settings-pane" data-setting-pane="cluster">
+            <div class="settings-pane-head"><h2>集群服务器</h2><div class="inline"><button class="secondary" type="button" data-cluster-refresh>刷新</button><button class="primary" type="button" data-cluster-add>批量添加</button></div></div>
+            <div data-cluster-state role="status" aria-live="polite"></div>
+            <div data-cluster-list></div>
+            <dialog class="cluster-dialog" data-cluster-batch aria-label="批量添加集群服务器"><form><h2>批量添加</h2><label>公网地址（每行一个）<textarea required aria-label="服务器公网地址" placeholder="https://"></textarea></label><div role="status"></div><footer><button class="secondary" type="button" data-cluster-close>取消</button><button class="primary" type="submit">添加</button></footer></form></dialog>
+            <dialog class="cluster-dialog" data-cluster-editor aria-label="编辑集群服务器"><form><h2>编辑服务器</h2><label>编号<strong data-cluster-code></strong></label><label>名称<input name="name" required maxlength="60" aria-label="服务器名称" /></label><label>公网地址<input name="public_url" type="url" required aria-label="服务器公网地址" /></label><label class="cluster-enabled"><input name="enabled" type="checkbox" />接收任务</label><div role="status"></div><footer><button class="secondary" type="button" data-cluster-close>取消</button><button class="primary" type="submit">保存</button></footer></form></dialog>
+            <dialog class="cluster-dialog" data-cluster-removal aria-label="删除集群服务器"><form><h2>删除服务器</h2><div data-cluster-delete-name></div><div role="status"></div><footer><button class="secondary" type="button" data-cluster-close>取消</button><button class="primary" type="submit">删除</button></footer></form></dialog>
+          </div>
           <div class="settings-pane" data-setting-pane="service">
             <div class="settings-pane-head">
               <div>
@@ -3401,9 +3460,9 @@
             </section>
             <section class="settings-section compute-node-settings settings-mode-only" data-settings-modes="node" hidden>
               <h2>算力节点</h2>
-              <p class="subtitle">连接局域网或公网穿透后的 MiniMax H3 服务。输入 IP、IP:端口或 HTTPS 地址；省略端口自动补 7890，公网映射时填写映射后的端口。生成、深度视频、任务和作品都在节点上运行。</p>
-              <div class="setting"><div><strong>节点地址</strong><small>示例：192.168.1.20:7890</small></div><input class="compute-node-address" type="text" spellcheck="false" autocomplete="off" placeholder="192.168.1.20:7890" aria-label="算力节点地址" /></div>
-              <div class="inline"><button class="secondary compute-node-connect" type="button">连接并使用</button><button class="secondary compute-node-test" type="button">检测连接</button><span class="subtitle compute-node-state">尚未配置</span></div>
+
+              <div class="setting"><div><strong>算力节点</strong></div><button class="secondary compute-node-manage" type="button">管理节点</button></div>
+              <input class="compute-node-address" type="hidden" /><span class="compute-node-state" role="status"></span>
             </section>
             <section class="settings-section cloud-h3-settings settings-mode-only" data-settings-modes="compshare_h3" hidden>
               <h2>优云智算 H3 · 视频生成 API</h2>
@@ -3474,19 +3533,6 @@
               <h2>显存</h2>
               <div class="setting">
                 <div>
-                  <strong>办公显存预留</strong
-                  ><small>限制模型预算并为桌面和其他 GPU 软件保留空间</small>
-                </div>
-                <select class="performance-vram-reserve">
-                  <option value="2">2 GB · 办公推荐</option>
-                  <option value="0">0 GB · 完全放开</option>
-                  <option value="1">1 GB · 性能优先</option>
-                  <option value="3">3 GB · 多任务优先</option>
-                  <option value="4">4 GB · 流畅优先</option>
-                </select>
-              </div>
-              <div class="setting">
-                <div>
                   <strong>生成失败后释放 GPU 缓存</strong
                   ><small>成功生成保留模型，图片与视频切换时自动释放</small>
                 </div>
@@ -3502,7 +3548,7 @@
               <section class="settings-section">
                 <h2>参考模型</h2>
                 <div class="setting">
-                  <div><strong>工作台多参考权重</strong><small>轻量复用旧 FL2VA 权重，可生成但参考一致性较弱；原始使用约 21GB 的 Ref2VA 专用权重，首次使用自动下载。首尾帧与克隆中心不受此项影响。</small></div>
+                  <div><strong>工作台多参考权重</strong><small>轻量复用旧 FL2VA 权重，可生成但参考一致性较弱；原始使用约 21GB 的 Ref2VA 专用权重，首次使用自动下载。首尾帧不受此项影响。</small></div>
                   <select class="performance-reference-model" aria-label="工作台多参考权重">
                     <option value="fl2va">轻量 · 复用已安装权重</option>
                     <option value="ref2va">原始 · Ref2VA 专用权重</option>
@@ -3538,14 +3584,27 @@
           </div>
 
           <div class="settings-pane active" data-setting-pane="upscale">
-            <div class="settings-pane-head"><div><h2>视频超分</h2><p>应用于本机作品超分及本地克隆生成后 2× 超分；算力节点使用节点自身配置</p></div><span class="badge upscale-settings-state" role="status">尚未检测</span></div>
+            <div class="settings-pane-head"><div><h2>视频超分</h2><p>应用于本机生成的视频、作品和克隆超分。算力节点使用节点自身配置。</p></div><span class="badge upscale-settings-state" role="status">尚未检测</span></div>
             <section class="settings-section">
-              <div class="setting"><div><strong>超分引擎</strong><small>Real-ESRGAN / VOSR 2.0 使用辅助运行时；Topaz 使用本机安装</small></div><select class="upscale-engine" aria-label="超分引擎"><option value="realesrgan">Real-ESRGAN 2×</option><option value="topaz">Topaz Video 2×</option><option value="vosr2">VOSR 2.0 2×</option></select></div>
+              <div class="setting"><div><strong>生成完毕自动超分</strong><small>保存后，本服务生成的 H3 视频完成即按下方设置排队超分，原片会保留。</small></div><button class="toggle off upscale-auto" type="button" role="switch" aria-label="生成完毕自动超分" aria-checked="false" disabled></button></div>
+              <div class="setting"><div><strong>超分引擎</strong><small>应用于作品和克隆视频</small></div><select class="upscale-engine" aria-label="超分引擎"><option value="realesrgan">Real-ESRGAN 2×</option><option value="topaz">Topaz Video 2×</option><option value="vosr2">VOSR 2.0 2×</option><option value="moody_fps">Moody 放大 + RIFE 补帧</option><option value="seedvr2">SeedVR2 视频 2×</option><option value="dlss">NVIDIA DLSS 5</option></select></div>
+              <div class="setting dlss-install-info" hidden>
+                <div><strong>NVIDIA DLSS 5 Neural Rendering</strong><p class="subtitle">需要 Windows 和 NVIDIA RTX 30/40/50 系列显卡。支持固定帧率 SDR 视频，保留原音轨。</p><p class="subtitle dlss-runtime-state"></p></div>
+                <div class="upscale-number-fields"><label class="upscale-number-field"><span>放大倍数</span><input class="dlss-scale" aria-label="DLSS 放大倍数" aria-describedby="dlss-scale-range" type="number" min="1.25" max="4" step="0.01" value="2" required><small id="dlss-scale-range">1.25×–4×</small></label></div>
+              </div>
               <div class="setting topaz-path-row"><div><strong>Topaz 安装路径</strong><small>选择包含 ffmpeg.exe 的安装目录，或留空自动识别</small></div><div class="topaz-controls"><input class="topaz-path" aria-label="Topaz 安装路径" type="text" placeholder="自动识别本机 Topaz" /><button type="button" class="secondary topaz-pick">选择目录</button><button type="button" class="secondary topaz-detect">检测路径</button><button type="button" class="secondary topaz-auto">自动识别</button></div></div>
               <div class="setting"><div><strong>Topaz 模型</strong><small class="topaz-install-info">检测后显示当前安装中的经典模型；首次使用缺失权重时由 Topaz 下载</small></div><select class="topaz-model" aria-label="Topaz 模型" disabled><option value="">请先检测 Topaz</option></select></div>
               <div class="setting topaz-status-row"><div><strong>星光 2.6 / Starlight Precise</strong><small class="topaz-starlight">检测后显示兼容情况</small></div></div>
               <div class="setting vosr2-install-info" hidden><div><strong>VOSR 2.0 · 单步细节修复</strong><p class="subtitle">首次使用从魔塔自动下载约 6.49 GiB 配套模型，校验并修复缺失文件；已有模型不重复下载。使用 NVIDIA CUDA，512px 分块逐帧超分，保留原片与音频。该模型不提供多帧时序修复。</p></div></div>
-              <div class="upscale-actions"><button type="button" class="secondary topaz-parameters-open" hidden>默认超分参数设置</button><button type="button" class="primary upscale-save">保存超分设置</button><small>新设置用于后续超分，原片与已生成版本分别保留</small></div>
+              <div class="setting moody-fps-settings" hidden>
+                <div><strong>Moody Video Upscale + FPS Boost V1</strong><small>原工作流：Lanczos 放大、RIFE 4.9 补帧和音轨变速；保留原视频。</small></div>
+                <div class="upscale-number-fields">
+                  <label class="upscale-number-field"><span>放大倍数</span><input data-moody-fps="scale" aria-label="Moody 放大倍数" type="number" min="1" max="4" step="0.05" value="1.75"></label>
+                  <label class="upscale-number-field"><span>补帧倍数</span><input data-moody-fps="multiplier" aria-label="Moody 补帧倍数" type="number" min="2" max="8" step="1" value="4"></label>
+                  <label class="upscale-number-field"><span>播放速度</span><input data-moody-fps="speed" aria-label="Moody 播放速度" type="number" min="0.25" max="4" step="0.05" value="1"></label>
+                </div>
+              </div>
+                <div class="upscale-actions"><button type="button" class="secondary topaz-parameters-open" hidden>默认超分参数设置</button><button type="button" class="primary upscale-save">保存超分设置</button><small>新设置用于后续超分，原片与已生成版本分别保留</small></div>
               <dialog class="topaz-parameters-dialog" aria-labelledby="topaz-parameters-title" aria-describedby="topaz-parameters-note">
                 <form class="topaz-parameters-form">
                   <div class="topaz-parameters-head"><h2 id="topaz-parameters-title">Topaz 默认超分参数设置</h2><button type="button" class="secondary" data-topaz-parameters-close aria-label="关闭默认超分参数设置">关闭</button></div>
@@ -3559,7 +3618,6 @@
               </dialog>
             </section>
           </div>
-          <div class="settings-pane active" data-setting-pane="clone"><div class="settings-pane-head"><div><h2>深度视频</h2><p>默认模式、Qwen 人物解析与生成后超分继续在深度视频功能页管理</p></div></div><button type="button" class="open-clone-settings">打开深度视频设置</button></div>
           <div class="settings-pane" data-setting-pane="assistant">
             <div class="settings-pane-head">
               <div>
@@ -3864,7 +3922,7 @@
               <div class="setting"><div><strong>下载网络</strong></div><select id="updateNetworkMode"><option value="direct">直连</option><option value="manualProxy">手动代理</option></select></div>
               <div class="setting settings-proxy-setting" hidden><div><strong>手动代理地址</strong></div><input id="updateManualProxy" type="url" placeholder="http://127.0.0.1:7890"></div>
             </section>
-            <section class="settings-section"><h2>版本</h2><div class="setting"><div><strong class="update-version">当前版本 0.4.155</strong><small class="update-notes"></small></div><button class="secondary update-check" type="button">检查更新</button></div><div class="setting"><div><strong class="update-result">尚未检查</strong></div><button class="secondary update-install" type="button" hidden>立即更新</button></div></section>
+            <section class="settings-section"><h2>版本</h2><div class="setting"><div><strong class="update-version">当前版本 0.4.194</strong><small class="update-notes"></small></div><button class="secondary update-check" type="button">检查更新</button></div><div class="setting"><div><strong class="update-result">尚未检查</strong></div><button class="secondary update-install" type="button" hidden>立即更新</button></div></section>
           </div>
 
           <div class="settings-pane" data-setting-pane="about">
@@ -3878,7 +3936,7 @@
               <div class="about-logo">H3</div>
               <div>
                 <h2>MiniMax Studio</h2>
-                <p class="subtitle">桌面端 0.4.155 · Windows x64</p>
+                <p class="subtitle">桌面端 0.4.194 · Windows x64</p><p class="subtitle">视频超分支持 NVIDIA DLSS 5 Neural Rendering。</p>
               </div>
             </div>
             <section class="settings-section">
@@ -3962,12 +4020,15 @@
     </div>
     <dialog class="compute-node-dialog qwen-key-dialog" aria-labelledby="compute-node-dialog-title">
       <form class="compute-node-form">
-        <h2 id="compute-node-dialog-title">连接算力节点</h2>
-        <label>算力节点地址<input class="compute-node-dialog-address" type="text" spellcheck="false" autocomplete="off" placeholder="IP:端口 或 HTTPS 地址" aria-label="连接算力节点地址" required /></label>
-        <p class="compute-node-dialog-status subtitle" role="status" aria-live="polite">输入节点地址，确认后检查连接。</p>
-        <div class="qwen-key-dialog-actions"><button class="secondary compute-node-dialog-cancel" type="button">取消</button><button class="primary compute-node-dialog-confirm" type="submit">确定</button></div>
+        <header><h2 id="compute-node-dialog-title">算力节点</h2><button class="secondary" type="button" data-compute-refresh>刷新</button></header>
+        <div data-compute-list></div>
+        <label>节点地址（每行一个）<textarea class="compute-node-dialog-address" spellcheck="false" autocomplete="off" placeholder="IP:端口 或 HTTPS 地址" aria-label="算力节点地址"></textarea></label>
+        <button class="secondary" type="button" data-compute-add>添加</button>
+        <div class="compute-node-dialog-status subtitle" role="status" aria-live="polite"></div>
+        <div class="qwen-key-dialog-actions"><button class="secondary compute-node-dialog-cancel" type="button">关闭</button><button class="primary compute-node-dialog-confirm" type="submit">连接并使用</button></div>
       </form>
     </dialog>
+    <dialog data-compute-editor aria-label="编辑算力节点"><form><h2>编辑算力节点</h2><label>名称<input name="name" maxlength="60" required /></label><label>节点地址<input name="address" required /></label><label><span><input name="enabled" type="checkbox" />接收任务</span></label><div role="status"></div><footer><button class="secondary" type="button" data-compute-close>取消</button><button class="primary" type="submit">保存</button></footer></form></dialog>
     <div class="task-menu-layer" hidden></div>
     <nav class="dock" aria-label="主要功能">
       <button
@@ -3983,16 +4044,12 @@
         ><span>概览</span></button
       ><button type="button" data-target="image" aria-pressed="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m4 17 5-5 4 4 3-3 5 5"/></svg><span>图片创作</span></button
+      ><button type="button" data-target="ai-set" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 10h16v10H4zM4 10 3 6l16-4 1 4-16 4Zm3-5 3 3m3-5 3 3m-6 7 5 2.5-5 2.5Z"/></svg><span>AI片场</span></button
       ><button type="button" data-target="workbench" aria-pressed="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
           <path d="M4 5h16v14H4zM8 9h8M8 13h5" /></svg
         ><span>视频创作</span></button
-      ><button type="button" data-target="clone" aria-pressed="false">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-          <rect x="4" y="7" width="11" height="10" rx="2" />
-          <path d="M8 4h8a2 2 0 0 1 2 2v8M8 11h4M10 9l2 2-2 2M16 16h4m0 0-2-2m2 2-2 2" />
-        </svg
-        ><span>克隆中心</span></button
       ><button type="button" data-target="works" aria-pressed="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
           <path d="M4 6h16v12H4zM8 3h8M9 10l6 3-6 3v-6Z" /></svg

@@ -83,7 +83,7 @@ def outputs(root: Path = ROOT) -> dict[Path, bytes]:
             for directory in (web,web/'studio'):
                 data[directory/'workflow-guide-assets'/path.name]=path.read_bytes()
     # 所有创作页以桌面源码为准，防止构建时旧 Web 副本反向覆盖新功能。
-    for folder in ('clone-center', 'image-studio'):
+    for folder in ('clone-center', 'image-studio', 'ai-set'):
         for path in sorted((source / folder).rglob('*')):
             if path.is_file() and not any(part in ('__pycache__', 'node_modules') for part in path.parts):
                 data[web / folder / path.relative_to(source / folder)] = path.read_bytes()

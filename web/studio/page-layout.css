@@ -14,6 +14,7 @@
   scroll-padding-bottom: var(--page-inset);
 }
 #minimax-plan .app > .page[data-page="image"],
+#minimax-plan .app > .page[data-page="ai-set"],
 #minimax-plan .app > .page[data-page="clone"] {
   height: auto;
   overflow: hidden;

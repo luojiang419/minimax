@@ -38,6 +38,7 @@ if ($ActualSize -ne $Manifest.asset.size -or $ActualHash -ne $Manifest.asset.sha
 }
 
 # 跨版本完整依赖必须先公开可用；已发布且内容相同的依赖只校验、不重传。
+& (Join-Path $PSScriptRoot 'publish_h3_dependencies.ps1') -RepoId $RepoId -Feature creative-tools -VerificationPath (Join-Path $OutputPath 'creative-tools-resources-verification.json')
 & (Join-Path $PSScriptRoot 'publish_h3_dependencies.ps1') -RepoId $RepoId -VerificationPath (Join-Path $OutputPath 'h3-dependencies-verification.json')
 & (Join-Path $PSScriptRoot 'publish_h3_dependencies.ps1') -RepoId $RepoId -Feature shot -VerificationPath (Join-Path $OutputPath 'shot-dependencies-verification.json')
 & (Join-Path $PSScriptRoot 'publish_h3_dependencies.ps1') -RepoId $RepoId -Feature workflow -VerificationPath (Join-Path $OutputPath 'workflow-dependencies-verification.json')

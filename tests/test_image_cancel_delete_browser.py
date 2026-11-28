@@ -54,7 +54,7 @@ def test_task_cross_requires_confirmation_and_waits_for_backend(studio, embedded
 def test_delete_multiple_images_confirmation_partial_failure_and_reload(studio, embedded):
     page, frame, data, errors = open_page(studio, embedded)
     button = frame.locator('#deleteSelected')
-    assert button.evaluate('el=>el.nextElementSibling.id') == 'download'
+    assert button.evaluate("el=>Boolean(el.compareDocumentPosition(document.getElementById('download')) & Node.DOCUMENT_POSITION_FOLLOWING)")
     frame.locator('[data-image-id="a"]').click()
     frame.locator('[data-image-id="b"]').click(modifiers=['Control'])
     expect(button).to_have_text('删除选中 (2)')
@@ -133,4 +133,63 @@ def test_progress_cancel_failure_keeps_task_and_all_controls_usable(studio):
     frame.locator('#closeProgress').click()
     OUT.mkdir(parents=True, exist_ok=True)
     page.screenshot(path=str(OUT/'task-cancel.png'))
+    assert not errors, errors
+
+
+@pytest.mark.parametrize('embedded', [False, True], ids=['web', 'desktop'])
+def test_deleting_last_output_removes_recent_task_without_empty_placeholder(studio, embedded):
+    import copy
+    page, _, data, errors = studio
+    data['jobs'] = [
+        {'id': 'done', 'status': 'completed', 'images': data['images'][:2], 'completed': 2, 'total': 2},
+        {'id': 'other', 'status': 'completed', 'images': data['images'][2:], 'completed': 1, 'total': 1},
+        {'id': 'active', 'status': 'running', 'images': [], 'completed': 0, 'total': 2},
+        {'id': 'failed', 'status': 'failed', 'images': [], 'completed': 0, 'total': 1},
+    ]
+    page, frame, _, _ = open_page(studio, embedded)
+    page.on('dialog', lambda dialog: dialog.accept())
+    fail_second = [True]
+
+    def delete(route):
+        identifier = route.request.url.rsplit('/', 1)[1]
+        if identifier == 'b' and fail_second[0]:
+            route.fulfill(status=503, json={'detail': '测试删除失败'})
+            return
+        data['images'] = [item for item in data['images'] if item['id'] != identifier]
+        for job in data['jobs']:
+            job['images'] = [item for item in job['images'] if item['id'] != identifier]
+        data['jobs'] = [job for job in data['jobs'] if job['status'] != 'completed' or job['images']]
+        route.fulfill(json={'deleted': True})
+
+    page.route('**/api/image-studio/images/*', delete)
+    frame.locator('[data-image-id="a"]').click()
+    frame.locator('[data-image-id="b"]').click(modifiers=['Control'])
+    frame.locator('#deleteSelected').click()
+    expect(frame.locator('#notice')).to_contain_text('1 张删除失败')
+    expect(frame.locator('#jobCount')).to_have_text('4')
+    expect(frame.locator('[data-job-id="done"]')).to_have_count(0)
+    # 删除最后一张时，删除前发出的轮询不能复活任务或原图。
+    data['hold'] = True
+    frame.locator('#refresh').click()
+    page.wait_for_timeout(100)
+    assert data['held']
+    stale = copy.deepcopy(data['jobs'])
+    fail_second[0] = False
+    frame.locator('#deleteSelected').click()
+    expect(frame.locator('#jobCount')).to_have_text('3')
+    expect(frame.locator('[data-job-id="done"]')).to_have_count(0)
+    expect(frame.locator('[data-image-id="b"]')).to_have_count(0)
+    for route in data['held']:
+        route.fulfill(json={'jobs': stale})
+    data['held'].clear()
+    data['hold'] = False
+    page.wait_for_timeout(100)
+    expect(frame.locator('#jobCount')).to_have_text('3')
+    expect(frame.locator('[data-job-id="active"]')).to_have_count(1)
+    expect(frame.locator('[data-job-id="failed"]')).to_have_count(1)
+    page.reload()
+    frame = page.frames[1] if embedded else page.main_frame
+    expect(frame.locator('#jobCount')).to_have_text('3')
+    expect(frame.locator('[data-job-id="done"]')).to_have_count(0)
+    expect(frame.locator('[data-image-id="c"]')).to_have_count(1)
     assert not errors, errors

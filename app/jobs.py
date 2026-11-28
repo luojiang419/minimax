@@ -250,6 +250,8 @@ class JobManager:
             workflow={k: workflow[k] for k in ('id', 'name', 'family', 'steps', 'cfg')} if workflow else None,
         )
         from .config import OUTPUT_DIR
+        from .local_assistant_residency import release as release_assistant
+        release_assistant(OUTPUT_DIR)
         self._store.save(asdict(job))
         with self._lock:
             if not external_models.get('pending_workflow_resources'):

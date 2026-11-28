@@ -1,0 +1,11 @@
+{
+  "name": "minimax-ai-set",
+  "private": true,
+  "type": "module",
+  "scripts": {"build": "node build.mjs"},
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "mp4-muxer": "5.2.2",
+    "quickjs-emscripten": "0.31.0"
+  }
+}

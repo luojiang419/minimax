@@ -1,6 +1,7 @@
 // 作品多选与批量操作。GPU 任务提交到服务端队列，离开页面不影响执行。
 import {bindWorkRatings} from './works-ratings.js';
 import {bindWorkInspector} from './works-inspector.js';
+import {isUpscaleVideo, upscaleVideoLabel} from './upscale-records.js';
 export function bindWorksBatch({root, api, context, reload, downloadSingle, currentWork, playerWork, filterChanged, cacheRatings}) {
   const $ = selector => root.querySelector(selector);
   const selected = new Map();
@@ -83,9 +84,9 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle, curr
     <p class="works-upscale-scope"></p><div class="works-dialog-actions"><button class="secondary" value="cancel">取消</button><button class="primary" value="confirm">开始超分</button></div></form>`;
   root.append(dialog);
   const isVideo = work => work.media_type !== 'image';
-  const isVariant = work => work.isUpscaleVariant || /-2x\.mp4$/i.test(work.filename || '');
-  const original = work => isVideo(work) && !isVariant(work) && /\.mp4$/i.test(work.filename || '');
-  const key = work => work.filename;
+  const isVariant = work => work.isUpscaleVariant || isUpscaleVideo(work.filename);
+  const original = work => work.media_type !== 'whitebox' && isVideo(work) && !isVariant(work) && /\.mp4$/i.test(work.filename || '');
+  const key = work => work.media_type === 'whitebox' ? work.id : work.filename;
   const storageKey = () => `minimax-works-batch:${context().base}`;
   const message = text => { progress.hidden = false; progress.textContent = text; };
 
@@ -99,7 +100,9 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle, curr
     $('.works-selection-count').textContent = `已选择 ${selected.size} 个作品`;
     $('.works-upscale-selected').disabled = busy || Boolean(receipt) || ![...selected.values()].some(original);
     $('.works-upscale-selected').textContent = selected.size ? `批量超分（${[...selected.values()].filter(original).length}）` : '批量超分';
-    $('.works-upscale-all').disabled = busy || Boolean(receipt) || ['image', 'upscaled'].includes(ctx.type);
+    $('.works-upscale-all').disabled = busy || Boolean(receipt) || ['image', 'upscaled', 'whitebox'].includes(ctx.type);
+    $('.works-upscale-all').hidden = $('.works-upscale-selected').hidden = ctx.type === 'whitebox';
+    $('.works-rating-filter').hidden = ctx.type === 'whitebox';
     $('.works-selection-actions').hidden = !selecting;
     $('.works-download-selected').disabled = busy || !selected.size;
     $('.works-download-all').hidden = ctx.type !== 'upscaled';
@@ -147,7 +150,7 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle, curr
     if (isVariant(work)) {
       const badge = document.createElement('span');
       badge.className = 'work-upscale-badge';
-      badge.textContent = '2× 超分';
+      badge.textContent = upscaleVideoLabel(work.filename);
       card.querySelector('.work-image').append(badge);
     }
     card.addEventListener('dragstart', event => { if (selecting || event.shiftKey) event.preventDefault(); });
@@ -294,7 +297,7 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle, curr
     try {
       const ctx = context();
       const works = [...selected.values()];
-      if(window.MinimaxCloudPortal){
+      if(window.MinimaxCloudPortal||ctx.type==='whitebox'){
         for(const work of works)await downloadSingle(work);
         message(`已准备 ${works.length} 个作品，正在下载。`);return;
       }
@@ -337,7 +340,7 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle, curr
   bindWorkInspector({root, currentWork, changed:ratings.refresh});
   return {
     choose, decorate,
-    params: ratings.params,
+    params: () => context().type === 'whitebox' ? {} : ratings.params(),
     playerChanged: ratings.playerChanged,
     update(items) {
       finishRange();

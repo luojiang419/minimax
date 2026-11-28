@@ -4,7 +4,7 @@ export function clusterLabel(work) {
   return code && name && name !== code ? `${code} · ${name}` : code || name;
 }
 
-export function bindClusterSettings(root, base) {
+export function bindClusterSettings(root, base, {pool=null}={}) {
   const pane = root.querySelector('[data-setting-pane="cluster"]');
   if (!pane) return {load:async()=>{}};
   const list = pane.querySelector('[data-cluster-list]');
@@ -20,6 +20,16 @@ export function bindClusterSettings(root, base) {
     return node;
   };
   async function request(payload) {
+    if (pool) {
+      if (payload?.action === 'add') await pool.add(payload.addresses.join('\n'));
+      if (payload?.action === 'edit') await pool.save(pool.nodes.map(node => node.address === payload.id
+        ? {...node,name:payload.name,address:payload.public_url,enabled:payload.enabled} : node));
+      if (payload?.action === 'delete') await pool.save(pool.nodes.filter(node => node.address !== payload.id));
+      // 本机配置无需本地服务在线；状态探测也与概览共用缓存。
+      render(poolData());
+      await pool.refresh(true);
+      return poolData();
+    }
     const response = await fetch(`${base()}/api/cluster/servers`, {
       credentials:'include', ...(payload ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)} : {}),
       signal:AbortSignal.timeout(30000),
@@ -27,6 +37,13 @@ export function bindClusterSettings(root, base) {
     const data = await response.json().catch(()=>({}));
     if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : response.status === 404 ? '集群未启用' : '读取失败');
     return data;
+  }
+  function poolData() {
+    return {items:pool.snapshot().map(node=>({
+      id:node.address,code:`N${String(node.sequence).padStart(3,'0')}`,name:node.name,
+      public_url:node.address,enabled:node.enabled,online:node.online,checkedAt:node.checkedAt,
+      running:node.running,queued:node.queued,error:node.error,
+    }))};
   }
   function render(data) {
     rows = data.items || [];
@@ -39,12 +56,13 @@ export function bindClusterSettings(root, base) {
       const identity = element('div',null,'cluster-identity');
       identity.append(element('strong',row.name),element('span',row.public_url,'cluster-address'));
       card.append(identity);
-      const status = element('span',row.online ? '在线' : '离线','cluster-online');
-      status.classList.toggle('is-online',Boolean(row.online));
+      const status = element('span',!row.enabled ? '已停用' : row.online ? '在线' : pool && !row.checkedAt ? '检查中' : '离线','cluster-online');
+      status.title = row.error || '';
+      status.classList.toggle('is-online',Boolean(row.online) && row.enabled);
       card.append(status);
       for (const [label,value] of [['生成',row.generated_count],['运行',row.running],['排队',row.queued]]) {
         const count = element('div',null,'cluster-count');
-        count.append(element('span',label),element('strong',String(value || 0)));
+        count.append(element('span',label),element('strong',pool && label === '生成' ? '—' : String(value || 0)));
         card.append(count);
       }
       const actions = element('div',null,'cluster-actions');
@@ -102,6 +120,10 @@ export function bindClusterSettings(root, base) {
   });
   removal.querySelector('form').addEventListener('submit',event=>{event.preventDefault();save({action:'delete',id:deleting},removal);});
   const timer=setInterval(()=>{if(pane.classList.contains('active')&&!document.hidden)load();},5000);
+  if (pool) {
+    const previous = pool.changed;
+    pool.changed = () => {previous();if(pane.classList.contains('active'))render(poolData());};
+  }
   window.addEventListener('pagehide',()=>clearInterval(timer),{once:true});
   return {load};
 }

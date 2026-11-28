@@ -8,7 +8,7 @@ import {fetchApiResource,requestGenerationService} from '../generation-service.j
 import {normalizeApiBase,submissionBase,rebaseServiceUrl,rebaseServiceMedia} from '../service-endpoint.js';
 import {prepareReferenceImage, IMAGE_STUDIO_REFERENCE_BYTES} from '../reference-image.js';
 import {ImageViewer} from './image-viewer.js?v=0.4.141';
-import {LocalImageEditor} from './local-edit.js?v=resize-handles';
+import {LocalImageEditor} from './local-edit.js?v=atlas-upstream';
 import {ImageConnection} from './browser-connection.js';
 import {bindImageSizeSelectors} from './size-selectors.js';
 import {enhanceReferenceInput, referenceEntries, remapReferences, normalizeUserReferences, validateReferences} from './references.js';
@@ -17,7 +17,8 @@ const $ = id => document.getElementById(id);
 const embedded = new URLSearchParams(location.search).get('embedded') === '1';
 document.body.classList.toggle('embedded', embedded);
 const state = {references:[], images:[], jobs:[], selected:null, selection:new Set(), currentJob:'', submitting:false, progressVisible:false};
-let modelPreparing=false,modelPrepareToken=0;
+let modelPreparing=null,modelPrepareToken=0;
+let reusingImages=false;
 let referenceQueue=Promise.resolve(), referencesLoading=0, referenceEpoch=0;
 let imageExampleRequest=0;
 const imageReferenceEntries = () => referenceEntries(state.references.map(ref => ({...ref,file:{name:ref.name}})));
@@ -39,29 +40,50 @@ async function refreshWorkflows(){
 }
 function applyImageWorkflow(reset=false){
   const previousModel=$('imageModel').value;imageWorkflowPicker.apply(reset);
-  if(previousModel!==$('imageModel').value)$('resolution').dispatchEvent(new Event('change'));
+  if(previousModel!==$('imageModel').value){
+    $('resolution').dispatchEvent(new Event('change'));
+    prepareSelectedModel();
+  }
   renderReferences();
 }
 $('imageWorkflow').addEventListener('change',()=>{applyImageWorkflow(true);updateFields();checkBackend();prepareSelectedModel();});
 window.addEventListener('message',event=>{if(event.source===parent&&event.data?.type==='workflow-center-changed')refreshWorkflows();});
 window.addEventListener('focus',refreshWorkflows);const initialWorkflowsReady=new Promise(resolve=>setTimeout(()=>refreshWorkflows().finally(resolve),0));
 async function prepareSelectedModel(){
-  const token=++modelPrepareToken,panel=$('modelPreparation');
-  if($('imageModel').value!=='minimax-image'){modelPreparing=false;if(panel)panel.hidden=true;updateReferenceLoading(0);return;}
-  modelPreparing=true;updateReferenceLoading(0);if(panel){panel.hidden=false;panel.textContent='正在检查MiniMax Image模型和依赖…';}
+  const panel=$('modelPreparation');
+  if($('imageModel').value!=='minimax-image'){
+    modelPrepareToken++;
+    modelPreparing=null;
+    panel.hidden=true;
+    return;
+  }
+  const base=API;
+  if(modelPreparing===base)return;
+  modelPreparing=base;
+  const token=++modelPrepareToken;
+  const isCurrent=()=>token===modelPrepareToken&&API===base;
+  const path='/api/image-studio/minimax-image/prepare';
+  panel.hidden=false;
+  panel.textContent='正在后台检查 MiniMax Image 模型和依赖，可以先提交生成';
   try{
-    let data=await api('/api/image-studio/minimax-image/prepare',{method:'POST'});
-    while(token===modelPrepareToken){
-      if(panel)panel.textContent=`${data.message||'正在准备MiniMax Image'}${data.state==='preparing'?' · '+Math.round(data.progress||0)+'%':''}`;
-      if(data.state==='failed')throw new Error(data.message||'资源准备失败，请重新选择MiniMax Image重试');
-      if(data.state==='ready'){modelPreparing=false;updateReferenceLoading(0);checkBackend();return;}
+    let status=await api(path,{method:'POST'});
+    while(isCurrent()&&status.state==='preparing'){
+      panel.textContent=`${status.message||'正在后台准备模型'} · ${Math.round(status.progress||0)}% · 可以先提交生成`;
       await new Promise(resolve=>setTimeout(resolve,1500));
-      if(token!==modelPrepareToken)return;
-      data=await api('/api/image-studio/minimax-image/prepare');
+      if(!isCurrent())return;
+      status=await api(path);
     }
-  }catch(error){if(token===modelPrepareToken){modelPreparing=false;updateReferenceLoading(0);if(panel)panel.textContent='准备失败：'+error.message+'。重新选择MiniMax Image可续传重试';}}
+    if(!isCurrent())return;
+    if(status.state==='failed')throw new Error(status.message||'模型准备失败');
+    panel.hidden=true;
+    if(status.state==='ready')checkBackend();
+  }catch(error){
+    if(isCurrent())panel.textContent=`模型预准备失败：${error.message}。提交生成时会重新检查资源。`;
+  }finally{
+    if(token===modelPrepareToken)modelPreparing=null;
+  }
 }
-initialWorkflowsReady.then(()=>{if($('imageModel').value==='minimax-image')prepareSelectedModel();});
+initialWorkflowsReady.then(prepareSelectedModel);
 let noticeTimer;
 let editorRevision = 0;
 let useWorkbenchServiceCheck = embedded && ['local','node'].includes(new URLSearchParams(location.search).get('endpointMode'));
@@ -145,7 +167,7 @@ function updateReferenceLoading(delta) {
   let error='';
   try { validateReferences($('prompt').value,'references',imageReferenceEntries()); normalizeUserReferences($('prompt').value,imageReferenceEntries()); }
   catch(reason) { error=reason.message; }
-  $('generate').disabled=state.submitting||referencesLoading>0||modelPreparing||Boolean(error);
+  $('generate').disabled=state.submitting||referencesLoading>0||Boolean(error);
   if($('referenceError')){$('referenceError').textContent=error;$('referenceError').hidden=!error;}
   $('generate').title=error||'Ctrl+Enter 提交，任务在后台运行';
   $('referenceHint').textContent=referencesLoading?'正在准备参考图片…':'添加或拖入图片 · 输入 @ 或点击图片名称引用';
@@ -244,6 +266,11 @@ const recentSubmissions = new Map();
 const viewer = new ImageViewer({images:()=>state.images, selected:()=>state.selected, select:selectImage, error:notice,
   onOpen:()=>{state.progressVisible=false;$('progress').hidden=true;renderGallery();}});
 const localEditor = new LocalImageEditor({
+  apiBase:()=>API,
+  onSettings:()=>{
+    if(embedded)parent.postMessage({type:'image-studio-settings'},'*');
+    else window.open(new URL('/?settings=assistant',API).href,'_blank','noopener');
+  },
   submit:submitLocalEdit,
   cancelJob:taskAction,
   readReference:file=>dataUrl(file,3*1024*1024),
@@ -272,10 +299,18 @@ const localEditor = new LocalImageEditor({
     if(embedded)parent.postMessage({type:'image-studio-viewer-state',open},'*');
   },
   onResult:image=>{
-    if(new URL(image.url).origin===API)selectImage(image);
+    const saved=resolveImage(image);
+    if(new URL(saved.url).origin!==API)return;
+    refreshRevision++;
+    state.images=[saved,...state.images.filter(item=>item.id!==saved.id)];
+    selectImage(saved);renderGallery();refresh().catch(()=>{});
   },
 });
-$('localEdit').onclick=()=>localEditor.open(state.selected);
+$('localEdit').onclick=()=>{
+  const images=state.images.filter(image=>state.selection.has(image.id));
+  if(state.selected&&state.selection.has(state.selected.id))images.sort((a,b)=>Number(b.id===state.selected.id)-Number(a.id===state.selected.id));
+  localEditor.open(images.length?images:state.selected);
+};
 function resolveImage(image) { return {...image,url:new URL(image.url,API).href}; }
 function normalizeJob(job, defaults={}) {
   return {created_at:Date.now()/1000,prompt:'',size:'',total:1,completed:0,status:'queued',phase:'queued',message:'等待生成队列',...defaults,...job,images:(job.images||[]).map(resolveImage)};
@@ -389,6 +424,8 @@ function updateSelection(){
   $('clearSelection').disabled=!count;
   $('deleteSelected').disabled=!count||deletingImages;
   $('deleteSelected').textContent=count>1?`删除选中 (${count})`:'删除选中';
+  $('reuseImages').disabled=!count||reusingImages;
+  $('reuseImages').textContent=reusingImages?'正在添加…':'设为参考图';
   $('useVideo').disabled=!count||count>9;
   $('useVideo').title=count>9?'视频参考图片最多 9 张，请减少选择':'';
   $('useVideo').textContent=count>1?`添加 ${count} 张到视频参考`:'用于视频生成';
@@ -441,7 +478,15 @@ $('deleteSelected').onclick=async()=>{
     refreshRevision++;
     const removed=new Set(ids.filter((id,index)=>results[index].status==='fulfilled'));
     state.images=state.images.filter(image=>!removed.has(image.id));
-    for(const job of [...state.jobs,...recentSubmissions.values()])job.images=job.images.filter(image=>!removed.has(image.id));
+    const removedJobs=new Set();
+    for(const job of [...state.jobs,...recentSubmissions.values()]){
+      const affected=job.images.some(image=>removed.has(image.id));
+      job.images=job.images.filter(image=>!removed.has(image.id));
+      if(affected&&!isActive(job)&&!job.images.length)removedJobs.add(job.id);
+    }
+    state.jobs=state.jobs.filter(job=>!removedJobs.has(job.id));
+    for(const id of removedJobs)recentSubmissions.delete(id);
+    if(removedJobs.has(state.currentJob)){state.currentJob='';state.progressVisible=false;$('progress').hidden=true;uploadPanel.clear();saveDraft();}
     for(const id of removed)state.selection.delete(id);
     if(removed.has(state.selectionAnchor))state.selectionAnchor='';
     if(removed.has(state.selected?.id)){
@@ -486,7 +531,8 @@ function renderGallery() {
     if(image) {
       button.dataset.imageId=image.id;button.classList.toggle('selected',state.selection.has(image.id));button.setAttribute('aria-pressed',String(state.selection.has(image.id)));
       button.title=image.prompt;button.setAttribute('aria-label',`查看图片：${image.prompt}`);
-      if(!button.firstChild){const img=document.createElement('img');img.src=image.url;img.alt=image.prompt;img.loading='lazy';button.append(img);}
+      if(!button.firstChild){const img=document.createElement('img');img.loading='lazy';button.append(img);}
+      const thumbnail=button.querySelector('img');if(thumbnail.src!==image.url)thumbnail.src=image.url;thumbnail.alt=image.prompt;
       button.onclick=event=>{
         // 鼠标按下时的组合键保留到 click；提前松开 Ctrl 或期间轮询也不丢失加选。
         const pressed=event.detail>0&&galleryPress?.id===image.id?galleryPress:null;
@@ -592,7 +638,7 @@ async function refresh() {
     const nextJobs=[...(imageQueueReady?pendingQueue.rows().map(job=>normalizeJob(job)):[]),...recentSubmissions.values(),...serverJobs];
     const current=nextJobs.find(job=>job.id===state.currentJob),previous=state.jobs.find(job=>job.id===state.currentJob);
     state.jobs=nextJobs;
-    const images=[...(gallery.images||[]).map(resolveImage),...nextJobs.flatMap(job=>job.images)];
+    const images=[...nextJobs.flatMap(job=>job.images),...(gallery.images||[]).map(resolveImage)];
     state.images=[...new Map(images.map(image=>[image.id,image])).values()].sort((a,b)=>(b.created_at||0)-(a.created_at||0));
     const following=state.progressVisible&&!viewer.dialog.open;
     if(following&&current?.status==='completed'&&current.images.length)selectImage(current.images.at(-1));
@@ -793,6 +839,42 @@ function goVideo(images) {
   if(embedded)parent.postMessage({type:'image-studio-video',imageIds,apiBase:API,endpointMode},'*');
   else location.href=imageIds.length?'/?'+new URLSearchParams(imageIds.map(id=>['image_id',id])):'/';
 }
+$('reuseImages').onclick=()=>{
+  const images=[...state.selection].map(id=>state.images.find(image=>image.id===id)).filter(Boolean);
+  if(!images.length||reusingImages)return;
+  const epoch=referenceEpoch, base=API;
+  const isCurrent=()=>epoch===referenceEpoch&&base===API;
+  reusingImages=true;
+  editorRevision++;
+  updateSelection();
+  updateReferenceLoading(1);
+  renderReferences();
+  referenceQueue=referenceQueue.then(async()=>{
+    if(!isCurrent())return;
+    const ensureCapacity=()=>{
+      const remaining=Math.max(0,maxReferences()-state.references.length);
+      if(images.length>remaining)throw new Error(`当前还能添加 ${remaining} 张参考图，请减少选择或移除部分参考图`);
+    };
+    ensureCapacity();
+    const references=[];
+    for(const image of images){
+      const blob=await fetchOriginalImage(image.url);
+      if(!isCurrent())return;
+      references.push({name:`参考图-${image.id}.png`,url:await dataUrl(blob)});
+      if(!isCurrent())return;
+    }
+    ensureCapacity();
+    state.references.push(...references);
+    notice(`已添加 ${references.length} 张参考图`);
+  }).catch(error=>{
+    if(isCurrent())notice(`设为参考图失败：${error.message}`,true);
+  }).finally(()=>{
+    reusingImages=false;
+    updateSelection();
+    updateReferenceLoading(-1);
+    renderReferences();
+  });
+};
 $('useVideo').onclick=()=>goVideo([...state.selection].map(id=>state.images.find(image=>image.id===id)).filter(Boolean));
 $('openVideo').onclick=event=>{if(embedded){event.preventDefault();goVideo(null);}};
 window.addEventListener('message',event=>{
@@ -811,6 +893,19 @@ window.addEventListener('message',event=>{
   if(applyApiEndpoint(event.data)){
     refresh().catch(()=>{state.connectionFailed=true;});checkBackend();
   }
+});
+window.addEventListener('message', async event=>{
+  if(event.source!==parent||event.origin!==location.origin||event.data?.type!=='image-studio-ai-set')return;
+  const items=event.data.items;
+  if(!Array.isArray(items)||!items.length||items.some(item=>item.blob?.type!=='image/png'))return;
+  if(items.length+state.references.length>maxReferences()){
+    notice(`当前还能添加 ${maxReferences()-state.references.length} 张参考图，请移除部分素材或按机位导入`,true);return;
+  }
+  if(!$('prompt').value.trim()){
+    $('prompt').value=items.map(item=>item.prompt).filter(Boolean).join('\n');
+    $('prompt').dispatchEvent(new Event('input',{bubbles:true}));
+  }
+  await addFiles(items.map(item=>new File([item.blob],item.fileName,{type:'image/png'})));
 });
 window.addEventListener('message', async event=>{
   if(event.source!==parent || event.data?.type!=='image-studio-edit')return;

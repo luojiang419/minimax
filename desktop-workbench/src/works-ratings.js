@@ -4,6 +4,7 @@ export function bindWorkRatings({root, api, selectedWorks, currentWork, playerWo
   const values = new Map(), confirmed = new Map(), pending = new Map(), overrides = new Map();
   let sequence = 0, saves = Promise.resolve(), noticeTimer;
   const filename = work => {
+    if (work?.media_type === 'whitebox') return '';
     if (work?.filename) return work.filename;
     try { return decodeURIComponent(String(work?.output || '').split('/').pop().split(/[?#]/)[0]); }
     catch { return ''; }
@@ -114,6 +115,7 @@ export function bindWorkRatings({root, api, selectedWorks, currentWork, playerWo
       works = selectedWorks();
       if (!works.length) works = [currentWork()].filter(Boolean);
     } else return;
+    works = works.filter(work => work.media_type !== 'whitebox');
     if (!works.length) return;
     event.preventDefault(); event.stopImmediatePropagation();
     setRating(works, Number(key));

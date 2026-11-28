@@ -240,6 +240,23 @@ def test_delete_image_route_preserves_other_images_and_original_references(studi
         studio.save("jobs", job)
         listed = client.get('/api/image-studio/jobs').json()["jobs"]
         assert [item["id"] for item in listed[0]["images"]] == [other["id"]]
+        assert client.delete(f'/api/image-studio/images/{other["id"]}').status_code == 200
+        assert client.get('/api/image-studio/jobs').json()['jobs'] == []
+        assert client.get(saved_job['references'][0]['url']).status_code == 200
+        # 迟到快照和旧版留下的空任务都不能重新占位。
+        studio.save('jobs', job)
+        assert client.get('/api/image-studio/jobs').json()['jobs'] == []
+
+
+def test_empty_completed_jobs_do_not_consume_recent_limit(studio):
+    image_id = 'd' * 32
+    studio.save('images', {'id': image_id, 'job_id': 'kept'})
+    studio.save('jobs', {'id': 'kept', 'status': 'completed', 'created_at': 0,
+                         'images': [{'id': image_id}]})
+    for index in range(5):
+        studio.save('jobs', {'id': f'empty-{index}', 'status': 'completed',
+                             'created_at': index + 1, 'images': []})
+    assert [job['id'] for job in studio.list('jobs', limit=1)] == ['kept']
 
 
 def test_image_waits_for_the_same_cross_process_gpu_lock(studio, tmp_path):
@@ -261,6 +278,7 @@ def video_manager(studio):
     manager._store, manager._library = Mock(), Mock()
     manager._store.generation_tail_seconds.return_value = 0
     manager._comfy = studio.comfy
+    manager._queue_upscale = None
     return manager
 
 

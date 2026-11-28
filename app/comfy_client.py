@@ -1123,10 +1123,9 @@ def _build_comfy_command() -> list[str]:
             memory_args = ['--disable-pinned-memory', '--fast-disk', '--async-offload', '2']
         command.extend(memory_args)
     vram_reserve_gb = comfy_vram_reserve_gb()
-    if vram_reserve_gb > 0:
-        command.extend(["--reserve-vram", _format_cli_float(vram_reserve_gb)])
-        if os.name == 'nt':
-            command.extend(["--vram-headroom", _format_cli_float(vram_reserve_gb)])
+    command.extend(["--reserve-vram", _format_cli_float(vram_reserve_gb)])
+    if os.name == 'nt':
+        command.extend(["--vram-headroom", _format_cli_float(vram_reserve_gb)])
     return command
 
 

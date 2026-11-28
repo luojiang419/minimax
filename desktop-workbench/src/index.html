@@ -219,6 +219,7 @@
     }
     #minimax-plan .page[data-page="clone"] { position: relative; }
     #minimax-plan .clone-service-hint { position:absolute; inset:25% 15% auto; z-index:2; padding:24px; border:1px solid var(--mm-line); border-radius:8px; background:var(--mm-surface); text-align:center; }
+    #minimax-plan .page[data-page="ai-set"] { height:100%; overflow:hidden; padding:0 0 88px; transition:none; }
     #minimax-plan .page[data-page="image"] { height:100%; overflow:hidden; padding:0 0 88px; transition:none; }
     #minimax-plan.image-viewer-open .page[data-page="image"] { position:fixed; inset:0; z-index:2000; width:100vw; height:100dvh; padding:0; background:var(--mm-bg); }
     #minimax-plan .clone-service-hint p { color:var(--mm-muted); font-size:12px; }
@@ -2937,7 +2938,7 @@
   <div class="app">
     <header class="titlebar">
       <div class="brand">
-        <span class="brand-mark">H3</span><span>MiniMax Studio</span><span class="brand-version">v0.4.193</span
+        <span class="brand-mark">H3</span><span>MiniMax Studio</span><span class="brand-version">v0.4.196</span
         ><button class="title-update-check" type="button" aria-label="检查更新" title="检查更新">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 5v4h4M4 13a8 8 0 0 0 14.9 3M20 19v-4h-4" /></svg>
         </button>
@@ -3255,6 +3256,9 @@
     <section class="page" data-page="image">
       <iframe class="image-studio-frame" title="图片创作" style="width:100%;height:100%;border:0;display:block"></iframe>
     </section>
+    <section class="page" data-page="ai-set">
+      <iframe class="ai-set-frame" title="AI片场" style="width:100%;height:100%;border:0;display:block"></iframe>
+    </section>
     <section class="page" data-page="works">
       <div class="works-toolbar">
         <div class="page-head">
@@ -3264,6 +3268,7 @@
               <button type="button" data-works-type="video" aria-pressed="false">视频</button>
               <button type="button" data-works-type="image" aria-pressed="false">图片</button>
               <button type="button" data-works-type="upscaled" aria-pressed="false">超分视频</button>
+              <button type="button" data-works-type="whitebox" aria-pressed="false">白模参考</button>
             </div>
             <div class="works-search-field">
               <input class="filter-input works-search" aria-label="搜索全部作品" placeholder="搜索文件名、提示词或任务 ID" maxlength="200" />
@@ -3319,6 +3324,7 @@
           </div>
           <div class="inline" style="margin-top: 14px; flex-wrap: wrap">
             <button class="primary" type="button" data-inspector-action="download">下载</button
+            ><button class="primary" type="button" data-inspector-action="reference" hidden>设为参考</button
             ><button class="secondary view-prompt" type="button" data-inspector-action="prompt">
               查看提示词</button
             ><button class="secondary goto-workbench" type="button" data-inspector-action="edit">
@@ -3525,19 +3531,6 @@
             </section>
             <section class="settings-section">
               <h2>显存</h2>
-              <div class="setting">
-                <div>
-                  <strong>办公显存预留</strong
-                  ><small>限制模型预算并为桌面和其他 GPU 软件保留空间</small>
-                </div>
-                <select class="performance-vram-reserve">
-                  <option value="2">2 GB · 办公推荐</option>
-                  <option value="0">0 GB · 完全放开</option>
-                  <option value="1">1 GB · 性能优先</option>
-                  <option value="3">3 GB · 多任务优先</option>
-                  <option value="4">4 GB · 流畅优先</option>
-                </select>
-              </div>
               <div class="setting">
                 <div>
                   <strong>生成失败后释放 GPU 缓存</strong
@@ -3929,7 +3922,7 @@
               <div class="setting"><div><strong>下载网络</strong></div><select id="updateNetworkMode"><option value="direct">直连</option><option value="manualProxy">手动代理</option></select></div>
               <div class="setting settings-proxy-setting" hidden><div><strong>手动代理地址</strong></div><input id="updateManualProxy" type="url" placeholder="http://127.0.0.1:7890"></div>
             </section>
-            <section class="settings-section"><h2>版本</h2><div class="setting"><div><strong class="update-version">当前版本 0.4.193</strong><small class="update-notes"></small></div><button class="secondary update-check" type="button">检查更新</button></div><div class="setting"><div><strong class="update-result">尚未检查</strong></div><button class="secondary update-install" type="button" hidden>立即更新</button></div></section>
+            <section class="settings-section"><h2>版本</h2><div class="setting"><div><strong class="update-version">当前版本 0.4.196</strong><small class="update-notes"></small></div><button class="secondary update-check" type="button">检查更新</button></div><div class="setting"><div><strong class="update-result">尚未检查</strong></div><button class="secondary update-install" type="button" hidden>立即更新</button></div></section>
           </div>
 
           <div class="settings-pane" data-setting-pane="about">
@@ -3943,7 +3936,7 @@
               <div class="about-logo">H3</div>
               <div>
                 <h2>MiniMax Studio</h2>
-                <p class="subtitle">桌面端 0.4.193 · Windows x64</p><p class="subtitle">视频超分支持 NVIDIA DLSS 5 Neural Rendering。</p>
+                <p class="subtitle">桌面端 0.4.196 · Windows x64</p><p class="subtitle">视频超分支持 NVIDIA DLSS 5 Neural Rendering。</p>
               </div>
             </div>
             <section class="settings-section">
@@ -4051,6 +4044,8 @@
         ><span>概览</span></button
       ><button type="button" data-target="image" aria-pressed="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m4 17 5-5 4 4 3-3 5 5"/></svg><span>图片创作</span></button
+      ><button type="button" data-target="ai-set" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 10h16v10H4zM4 10 3 6l16-4 1 4-16 4Zm3-5 3 3m3-5 3 3m-6 7 5 2.5-5 2.5Z"/></svg><span>AI片场</span></button
       ><button type="button" data-target="workbench" aria-pressed="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
           <path d="M4 5h16v14H4zM8 9h8M8 13h5" /></svg

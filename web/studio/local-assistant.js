@@ -28,12 +28,13 @@ export function bindLocalAssistant(root, invoke, {providers, save, navigate, tes
       <div><strong>使用本地模型</strong><small data-la-mode></small></div>
       <button class="toggle off" type="button" role="switch" aria-label="使用本地模型" aria-checked="false" data-la-toggle></button>
     </div>
+    <div class="la-residency"><button type="button" data-la-lifecycle>加载模型</button><span data-la-inference role="status" aria-live="polite">本地模型未加载</span></div>
     <details><summary>模型与上下文设置</summary>
     <p>无需 API Key，可直接使用已有 GGUF，或前往“助手模型下载”。视觉模型及其配套组件可分析参考图片及视频抽帧。</p>
     <div class="la-fields"><label>本地模型<select data-la-model aria-label="本地助手模型"></select></label>
       <label>上下文长度（tokens）<input data-la-context type="number" min="0" max="131072" step="1" value="0"></label></div>
-    <p>0 = 自动：从 32768 起步，按实际分词扩容至最高 131072，受模型自身上限约束；始终预留输出空间，超限会报错并保留原文。推理完成自动释放模型。</p>
-    <div class="la-actions"><button type="button" data-la-save>保存模型设置</button><button type="button" data-la-test>测试本地模型</button><button type="button" data-la-downloads>浏览并下载模型</button><button type="button" data-la-refresh>刷新模型</button><button type="button" data-la-release>停止本次推理并释放</button></div>
+    <p>0 = 自动：从 32768 起步，按实际分词扩容至最高 131072，受模型自身上限约束；始终预留输出空间，超限会报错并保留原文。对话后模型保持常驻，提交图片或视频生成任务时自动卸载并让出资源，也可手动卸载。</p>
+    <div class="la-actions"><button type="button" data-la-save>保存模型设置</button><button type="button" data-la-test>测试本地模型</button><button type="button" data-la-downloads>浏览并下载模型</button><button type="button" data-la-refresh>刷新模型</button></div>
     <div class="la-directory"><label>已有模型目录（绝对路径）<input data-la-directory placeholder="例如 G:\\models\\GGUF"></label><button type="button" data-la-add>添加目录</button></div>
     <p data-la-directories></p></details>
     <p data-la-status role="status" aria-live="polite"></p>`;
@@ -41,7 +42,7 @@ export function bindLocalAssistant(root, invoke, {providers, save, navigate, tes
   const q = key => host.querySelector(`[data-la-${key}]`);
   const details = host.querySelector('details');
   const savedLocal = () => providers().find(p=>p?.baseUrl==='local://assistant');
-  let loaded=false, busy=false, timer, catalog;
+  let loaded=false, busy=false, timer, catalog, inference={}, loading=false, releasing=false;
   const call = request => invoke('local_assistant', {request});
   const message = value => { q('status').textContent=String(value); };
   const render = () => {
@@ -52,6 +53,11 @@ export function bindLocalAssistant(root, invoke, {providers, save, navigate, tes
     q('toggle').disabled=busy;
     q('test').disabled=busy||!local;
     q('save').disabled=busy||!q('model').value;
+    const resident=Boolean(inference.loaded||inference.pid);
+    const unloading=resident||inference.busy||loading;
+    q('lifecycle').textContent=releasing?'正在卸载…':unloading?'卸载模型':'加载模型';
+    q('lifecycle').disabled=releasing||(!unloading&&busy);
+    q('inference').textContent=inference.message||(resident?'本地模型已加载':inference.busy?'正在加载本地模型':'本地模型未加载');
   };
   const draw = data => {
     catalog=data;
@@ -65,10 +71,12 @@ export function bindLocalAssistant(root, invoke, {providers, save, navigate, tes
     loaded=true;
     q('directories').textContent=`已登记：${data.directories.join('；') || '无'} · 推理组件：${data.runtime.source}${data.runtime.device_name?` · ${data.runtime.device_name}`:''}`;
     const runtime=data.inference;
+    inference=runtime;
     message(runtime.busy?`${runtime.message}${runtime.context_tokens?` · 上下文 ${runtime.context_tokens} tokens`:''}`:
       `${rows.length} 个可用模型。`);
     clearTimeout(timer);
     if (details.open && (runtime.busy || data.runtime.preparing)) timer=setTimeout(()=>run(refresh),2000);
+    render();
   };
   const refresh = async () => draw(await call({action:'catalog',refresh:true}));
   async function run(work) {
@@ -96,6 +104,7 @@ export function bindLocalAssistant(root, invoke, {providers, save, navigate, tes
   q('toggle').addEventListener('click',()=>run(async()=>{
     if (activeLocalAssistant(providers())) {
       await save(providers().map(p=>p.baseUrl==='local://assistant'?{...p,enabled:false}:p));
+      inference=await call({action:'release'});
       message('本地模型已关闭，API 配置可用。');
       return;
     }
@@ -118,6 +127,26 @@ export function bindLocalAssistant(root, invoke, {providers, save, navigate, tes
     render(); details.open=true; navigate('assistant');
   }});
   q('downloads').addEventListener('click',downloads.open);
-  q('release').addEventListener('click',()=>run(async()=>{const state=await call({action:'release'});message(state.busy?'已请求停止，正在等待本次推理退出。':'已释放本地助手。')}));
+  const refreshState=async()=>{inference=await call({action:'status'});render()};
+  q('lifecycle').addEventListener('click',async()=>{
+    if(inference.loaded||inference.pid||inference.busy||loading){
+      releasing=true;render();
+      try{inference=await call({action:'release'});message(inference.busy?'已请求卸载，正在等待推理退出。':'')}
+      catch(error){message(error.message||error)}
+      finally{releasing=false;render()}
+      return;
+    }
+    run(async()=>{
+      await refresh();
+      const row=selectedModel();
+      if(!row)throw new Error('请先选择可用的本地模型');
+      loading=true;render();
+      try{inference=await call({action:'load',model:row.id});message('')}
+      finally{loading=false;await refreshState()}
+    });
+  });
+  setInterval(()=>{
+    if(!document.hidden&&host.getClientRects().length)refreshState().catch(error=>message(error.message||error));
+  },1500);
   render();
 }

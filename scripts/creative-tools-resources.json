@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "feature": "creative-tools",
+  "version": "20261126-creative-tools-2",
+  "resources": {
+    "sam": {
+      "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261126-creative-tools-1/atlas-sam-vit-base.zip"
+      ],
+      "size": 348317307,
+      "sha256": "8e127992bf47501bffff4378200838fd13a401a5be28ab9b0515a08205449876",
+      "files": {
+        "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "NOTICE": "8195fe2e2658429ecbf5a76ed813c54306dd9ad16b4c5dd28c9b420e4d50af52",
+        "config.json": "5ebd0d8643b486f3a716bf17c2a15531eb818b2b96ff0c6c5dcc88fa015161af",
+        "model.safetensors": "892c410e496344e527255ccdcb2cb7244a609acb5389c7c4fdba1288f861c579",
+        "preprocessor_config.json": "225545a743c654e3c495ec6f545a0eaba57c8ba3fbbd8483b3cb1c0fc58db517"
+      },
+      "source": {
+        "repo": "facebook/sam-vit-base",
+        "revision": "70c1a07f894ebb5b307fd9eaaee97b9dfc16068f"
+      },
+      "license": "Apache-2.0",
+      "version": "20261126-creative-tools-1"
+    },
+    "web": {
+      "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261126-creative-tools-2/creative-tools-web.zip"
+      ],
+      "size": 960494,
+      "sha256": "d34400be5632c24c109581601b7e815b6a7702777c7697ef5bbb93922bfae78f",
+      "files": {
+        "ai-set/LICENSE-SHIYIN-AI": "d8588ccf77ceb257d048649c80d8b134e043a2b43377414c1da5e810245d6f9e",
+        "ai-set/NOTICE": "6cdcbbe1f962ae37a73424e7a0e17ca1a1bed969869a708eb528e3c27bdbed01",
+        "ai-set/index.html": "f679f458837b6f2263042f5bdff60b93720ee636fca872a5e1d4080096c5843d",
+        "ai-set/program-runtime.json": "ec3002390bde48a76430648329ed4e38968e849be98228003709260e579b64c8",
+        "ai-set/program-runtime.wasm": "0c031dd404df00f2d1ed9491a6590d014e88a50424996e5fd70feff1c931c045",
+        "ai-set/program-worker.js": "40ffca4e542a9f458aeaf364711a4e9237c866b05fc52e0eaa01e61ee2865a50",
+        "ai-set/shared.html": "5f77081833dd27c510270f55f9291886da08ce0ad280c07386536d77ba820241",
+        "ai-set/shared.js": "db87b1a3c24da61db80c182cdb75de333de521fc788c3474a0f0ea9afb085a0d",
+        "ai-set/three.js": "397332da5eb5135a2ecc4d3cd06f464d5858da10573dc49f87e62fb46a0f7343",
+        "ai-set/workbench.css": "bd02a4ea738248e76257da839056de445efc1407767447f84c004b7aecd0a042",
+        "ai-set/workbench.js": "a60149a85d43abf0434d9ecb19d313fe61bc85b0f2afafb6ec31216c801e66ea",
+        "image-studio/atlas/LICENSE-SHIYIN-AI": "d8588ccf77ceb257d048649c80d8b134e043a2b43377414c1da5e810245d6f9e",
+        "image-studio/atlas/ai.js": "ab97a40609f60142d4305934a690a096a245f48e2f8e41d102edbf21fc4c4c69",
+        "image-studio/atlas/help.html": "ec1a894e1453eeb94cd3f2f7816dc6cb88c6a5d26684b595f8e7479120943e23",
+        "image-studio/atlas/history.js": "988e16da4309cd436e00b248ced78d4d07b4b1c2d5545e82e65dad33fe89c2ba",
+        "image-studio/atlas/index.html": "4a5f65694427fe94408469a0f8e5bf1472292f954e579aa892fd4400a5cba884",
+        "image-studio/atlas/layer-preview.js": "2f7d083c3e0cc03eef87a87256a8c9b2cf91f433f6846de1bee6af30015d264d",
+        "image-studio/atlas/layers.js": "05b4bbc0f859badf758eb74c957279569789f2db6a8c15a63d62597c7d8d4f03",
+        "image-studio/atlas/library-motion.css": "10020565af056acc19831fa77a3db5d744a6676d8d198890e992e0d019d7b7b5",
+        "image-studio/atlas/library-motion.js": "0e5b7bf457b2ecb09933e817c2aab22c9273c957f8b97084085bd65b620ed41d",
+        "image-studio/atlas/local-edit.css": "1bb3cf8c953f03f07efaa381f023b440fd07022c2bd527245886114640e4b819",
+        "image-studio/atlas/local-edit.js": "c0611986c1dcfec5fe5d79963fe4328d7b6d1c1e0432a3619871d6d4fa683b27",
+        "image-studio/atlas/mask-editor.css": "09b0dc6a9c89a8425e86c7cb14fd39efae8adc0c5069488f95a49e7b0dd72433",
+        "image-studio/atlas/mask-editor.js": "6995315e38f7f60221436a4b196b67f49a2c90a37f0a901f851110800db60b01",
+        "image-studio/atlas/minimax-bootstrap.js": "3a5841e5d6ea13c26e6ece5a69b8cb9c33c91b4cba5a1a7a985e46d3d7a68488",
+        "image-studio/atlas/minimax-host.css": "c982f599d87125d70c30cff714333d5be71db7e1ca0576945cdc9bd40afe200d",
+        "image-studio/atlas/minimax-host.js": "2714f807412ffffb44ffa0c17da7cc13e1472f54731c44d6600198070eaab80b",
+        "image-studio/atlas/queue.js": "95003c7cdad84cd74e87cb4d089ca652d2e5e45ced2112ea2562e3e8bfc628a1",
+        "image-studio/atlas/shared/app-settings-client.js": "65d158a1e8fa5faa6f158766118c6f141b4069358e6a472b9cce9fa4304270c8",
+        "image-studio/atlas/shared/route-activity.js": "3681b3c89c1dcd9d4b81474c8188199ea845bc8b4ebf4f65972812a3aa4e2a90",
+        "image-studio/atlas/shared/shortcut-actions.js": "165396b5cceb9bc492954a2688639f242aa57ebbbe8ddf4e4ce2ff1c156723b8",
+        "image-studio/atlas/shared/text-focus-editor.css": "3aaf223f626a3a54893716acf953efc5f8c9a1cbdf3baffcb563af878d351433",
+        "image-studio/atlas/shared/text-focus-editor.js": "93dc97023b06b0387229a16e95725773be3085e0fb6617de973ff1410dbd2901",
+        "image-studio/atlas/shortcuts.js": "d9e3810fd2299be727763e6ba19ca9d64627d06fc737aca4c18e0af723af6423",
+        "image-studio/atlas/sidebar.css": "47cfd3321cd1a383b783874f818ac71317f22cc024c2b4b36aacaa002c95e573",
+        "image-studio/atlas/task-history.js": "2b352c8d4270094d4a6a6b0ca18c4fda00b12917917e0a5494f97fd3b98e9679",
+        "image-studio/atlas/text-editor.css": "cf9ddd1527f3b79d8d2f01a30a8e0af3c4c88b5cc4b47ab75bb342d4165d3cd5",
+        "image-studio/atlas/text-editor.js": "f5acc40719aeecb0458852c194515971db27f4767c5d56e4253e88efaa6fc350",
+        "image-studio/atlas/text-renderer.js": "dfc3ffcce43248a57601342f550c5f27245c6ced0d18e3e2dcddb7d8c89babf8",
+        "image-studio/atlas/versions.css": "2e9ec298ff3f6955d4255f154709ce1bfa7f59957530164f8041e660fb128ad5",
+        "image-studio/atlas/versions.js": "57c4ed262bc202eb537f3131ff83c8590802f0e04b8c5cdad610891d2ec831bd",
+        "image-studio/atlas/workspace.css": "d1cbc93c11a08a824a1c4676428c956239f0994eae5d3a9c9b11a890eb0d6d1f",
+        "image-studio/atlas/workspace.js": "2dca38f63428babffbb5233361ebe12ceb56f8c11a42e2347cb1ec28becf863c"
+      },
+      "normalize_text_newlines": true
+    }
+  },
+  "shared": {
+    "sam_python": "scripts/qwen21-background-dependencies.json",
+    "base_runtime": "scripts/h3-dependencies.json",
+    "minimax_image": [
+      "scripts/minimax-image-dependencies.json",
+      "scripts/minimax-image-models.json"
+    ],
+    "qwen_image": [
+      "scripts/qwen21-dependencies.json",
+      "scripts/qwen21-models.json"
+    ],
+    "assistant": [
+      "app/local_assistant_models.py",
+      "app/local_assistant_variants.py",
+      "app/assistant_gpu_runtime.py"
+    ]
+  },
+  "ai_set": {
+    "builtin_models": "procedural-threejs",
+    "personal_glb": "user-owned-not-published",
+    "quickjs": "0.31.0"
+  }
+}

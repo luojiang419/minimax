@@ -1456,6 +1456,18 @@ from .managed_service import install_routes as install_managed_service
 install_managed_service(app,jobs,clone_manager,image_studio,root=ROOT_DIR)
 install_works_batch(app, jobs, WEB_OUTPUT_DIR, start_node_upscale, node_upscale_status, work_ratings=work_ratings)
 install_rating_routes(app, work_ratings, WEB_OUTPUT_DIR, image_studio)
+
+if not public_release_enabled():
+    from .ai_set import install_ai_set
+    from .ai_set_assistant import StageAssistant
+    from .qwen_keys import check_management_request
+
+    async def ai_set_owner(request: Request) -> str:
+        check_management_request(request)
+        return "workbench"
+
+    install_ai_set(app, data_root=ROOT_DIR / "data", web_root=WEB_DIR, owner=ai_set_owner,
+                   assistant=StageAssistant(ROOT_DIR), video_root=OUTPUT_DIR / "whitebox")
 app.mount("/clone-center", StaticFiles(directory=str(WEB_DIR / "clone-center"), html=True), name="clone-center")
 
 from .cluster import install_cluster
@@ -1465,7 +1477,9 @@ cluster = install_cluster(app, jobs, root=ROOT_DIR, archive=_archive_api_referen
 app.add_middleware(
     DesktopCors,
     allow_origins=["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"],
-    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    # 局部编辑器使用 credentials: include；预检及实际响应均须允许凭据。
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 

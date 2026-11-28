@@ -10,7 +10,7 @@ from fastapi import HTTPException
 
 from .assistant_settings import load_assistant_settings
 from .browser_settings import read_json
-from .prompt_optimizer import _decrypt_assistant_key, _normalize_provider_base_url
+from .prompt_optimizer import _decrypt_assistant_key, _normalize_provider_base_url, shared_assistant_providers
 
 
 class StageAssistant:
@@ -20,7 +20,8 @@ class StageAssistant:
     def configured(self, _owner):
         if not load_assistant_settings(self.root / 'config/assistant-settings.json')['enabled']:
             return []
-        providers = read_json(self.root / 'config/assistant-providers.json', [])
+        providers = [*read_json(self.root / 'config/assistant-providers.json', []),
+                     *shared_assistant_providers(self.root / 'config')]
         return [provider for provider in providers if provider.get('enabled', True)
                 and provider.get('id') and provider.get('defaultModel') and provider.get('baseUrl')]
 

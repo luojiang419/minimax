@@ -103,7 +103,8 @@ const SETTINGS_GROUP_PANES = {
   generation: ['engine', 'performance', 'upscale'],
   connection: ['service'],
   cluster: ['cluster'],
-  assistant: ['assistant'],
+  assistant: ['assistant', 'api-config'],
+  'api-config': ['api-config'],
   'assistant-models': ['assistant-models'],
   'qwen-api': ['qwen-api'],
   'workflows': ['workflows'],
@@ -131,6 +132,7 @@ function showSettingsGroup(group, target) {
   if (group === 'cluster') clusterSettingsUI.load();
   if (group === 'generation') upscaleSettingsUI.load();
   if (group === 'qwen-api') qwenKeySettings.load();
+  if (group === 'api-config' || group === 'assistant') void refreshCompanions();
   if (['workflows','model-composer','model-downloads'].includes(group)) workflowCenterUI.load(group);
   const page = qs('[data-page="settings"]');
   if (target) {
@@ -1553,7 +1555,9 @@ async function assistantImages(mode, source = assetPicker) {
 const compileState = {fingerprint:'', plan:null, optimized:false};
 function enabledPromptProviders() {
   if (assistantSettings.enabled === false) return [];
-  return assistantModeProviders(savedProviders()).filter(provider => {
+  const configured = assistantModeProviders(savedProviders());
+  const providers = activeLocalAssistant(configured) ? configured : withCompanionProviders(configured);
+  return providers.filter(provider => {
     if (!provider || provider.enabled === false || typeof provider.baseUrl !== 'string' || !provider.baseUrl.trim() || typeof provider.defaultModel !== 'string' || !provider.defaultModel.trim()) return false;
     if (provider.baseUrl === 'local://assistant') return true;
     if (window.MinimaxBrowser && provider.serverManaged === true) return true;
@@ -3937,6 +3941,58 @@ function bindCloudSettings() {
   });
   qs('.cloud-h3-refresh').addEventListener('click', () => refreshCloudBalance(true));
 }
+let companionProviders = [];
+let renderCompanionProviders = () => {};
+const COMPANION_DEFAULT_API = 'minimax-companion-assistant-default';
+function withCompanionProviders(configured) {
+  const preferredId = localStorage.getItem(COMPANION_DEFAULT_API);
+  const preferred = companionProviders.find(item => item.id === preferredId && item.enabled !== false);
+  return preferred
+    ? [preferred, ...configured, ...companionProviders.filter(item => item.id !== preferredId)]
+    : [...configured, ...companionProviders];
+}
+function displayCompanionSoftware(state) {
+  const host = qs('.companion-software');
+  if (!host || !host.hidden) return;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'companion-contact';
+  dialog.setAttribute('aria-label', '联系作者购买');
+  dialog.innerHTML = '<form method="dialog"><h2>联系作者购买</h2><p>微信号 1508512352</p><img src="./companions/wechat.jpg" alt="作者微信二维码"><button class="secondary">关闭</button></form>';
+  host.append(Object.assign(document.createElement('span'), {textContent:'配套软件'}));
+  for (const [label, icon, installed] of [
+    ['H3 Video Studio 导演台', 'video-studio.png', state.videoStudio],
+    ['VoxCPM 音频工作台', 'voxcpm.png', state.audio]
+  ]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'secondary';
+    button.dataset.installed = String(installed);
+    button.title = label + (installed ? ' · 已安装' : ' · 未安装');
+    button.setAttribute('aria-label', button.title);
+    const image = new Image();
+    image.src = './companions/' + icon;
+    image.alt = '';
+    button.append(image);
+    button.onclick = () => dialog.showModal();
+    host.append(button);
+  }
+  root.append(dialog);
+  host.hidden = false;
+}
+async function refreshCompanions() {
+  if (window.MinimaxCloudPortal || (window.MinimaxBrowser && !window.MinimaxBrowser.canManage)) return;
+  try {
+    const state = await invoke('companion_integration');
+    companionProviders = state.providers;
+    displayCompanionSoftware(state);
+    renderCompanionProviders();
+    updateCompiledState();
+  } catch (error) {
+    const status = qs('.assistant-global-state');
+    if (status) status.title = String(error);
+  }
+}
+
 const PROVIDERS_KEY = 'minimax-assistant-providers';
 function savedProviders() {
   try {
@@ -4080,7 +4136,7 @@ function bindAssistantSettings() {
   const apiProviders = () => savedProviders().filter(item => item?.baseUrl !== 'local://assistant');
   const openChat = bindAssistantChat(root, invoke, () => {
     const local = activeLocalAssistant(savedProviders());
-    return local ? [local] : apiProviders();
+    return local ? [local] : withCompanionProviders(apiProviders());
   }, () => assetPicker?.referenceMenu.entries() || []);
   const picker = qs('.provider-picker');
   const apiDescription = qs('.provider-toolbar .subtitle');
@@ -4096,7 +4152,7 @@ function bindAssistantSettings() {
   };
   const updateChoices = () => {
     const local = updateAssistantMode();
-    const providers = apiProviders();
+    const providers = withCompanionProviders(apiProviders());
     picker.replaceChildren();
     if (!providers.length) {
       const empty = document.createElement('div');
@@ -4111,19 +4167,34 @@ function bindAssistantSettings() {
       card.disabled = local;
       card.className = `provider-choice-card${item.id === activeId ? ' active' : ''}${local || item.enabled === false ? ' disabled' : ''}`;
       card.setAttribute('role', 'listitem');
-      card.setAttribute('aria-pressed', String(item.id === activeId));
-      card.title = '编辑 API 配置';
+      card.setAttribute('aria-pressed', String(shared ? preferred : item.id === activeId));
+      const shared = item.id.startsWith('video_studio_');
+      const preferred = shared && localStorage.getItem(COMPANION_DEFAULT_API) === item.id;
+      card.title = shared ? '设为默认助手 · 在导演台编辑配置' : '编辑 API 配置';
+      if (shared) {
+        card.disabled = local || item.enabled === false;
+        card.classList.toggle('active', preferred);
+        card.setAttribute('aria-pressed', String(preferred));
+      }
       const name = document.createElement('span');
       name.className = 'provider-choice-name';
       name.textContent = item.name || '未命名接口';
       const status = document.createElement('span');
       status.className = 'provider-choice-status';
-      status.textContent = item.enabled === false ? '已停用' : local ? '暂不可用' : '已启用';
+      status.textContent = shared ? (preferred ? '默认 · 导演台共享' : '导演台共享') : item.enabled === false ? '已停用' : local ? '暂不可用' : '已启用';
       const meta = document.createElement('span');
       meta.className = 'provider-choice-meta';
       meta.textContent = item.defaultModel || item.apiType || '尚未选择模型';
       card.append(name, status, meta);
       card.addEventListener('click', () => {
+        if (shared) {
+          localStorage.setItem(COMPANION_DEFAULT_API, item.id);
+          compileState.fingerprint = '';
+          updateChoices();
+          updateCompiledState();
+          return;
+        }
+        localStorage.removeItem(COMPANION_DEFAULT_API);
         displayProvider(item);
         updatePreview();
         qs('.provider-dialog').showModal();
@@ -4196,6 +4267,7 @@ function bindAssistantSettings() {
     renderAssistantModels(preset.model ? [preset.model] : []);
     updatePreview();
   });
+  renderCompanionProviders = updateChoices;
   displayProvider(apiProviders()[0]);
   persistAssistantProviders().catch(error => { els.state.textContent = `共享 AI 助手配置失败：${error}`; });
   const updatePreview = () => {
@@ -4359,6 +4431,8 @@ bindInterface();
 bindPerformanceSettings();
 bindRemainingSettings();
 bindAssistantSettings();
+void refreshCompanions();
+window.addEventListener("focus", refreshCompanions);
 const qwenKeySettings = bindQwenKeySettings(root, {baseUrl:()=>LOCAL_API, ensureEndpoint:()=>ensureLocalEndpoint(true,true), startService:()=>runServiceCommand('start_service','启动中')});
 qs('.task-rail-toggle').addEventListener('click', () => {
   const collapsed = qs('.workbench').classList.toggle('tasks-collapsed');

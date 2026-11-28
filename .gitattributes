@@ -64,3 +64,6 @@ web/ai-set/** text eol=lf
 # 原版局部编辑前端与 Web 清单使用固定 LF。
 **/image-studio/atlas/** text eol=lf
 **/image-studio/index.html text eol=lf
+
+# 配套软件图标和二维码按原始字节分发。
+web/studio/companions/** binary

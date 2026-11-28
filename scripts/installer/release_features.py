@@ -33,9 +33,9 @@ FEATURES = {
         'web/studio/demo-runtime.js': ('async function openWorkPath(', 'openWorkPath(selectedTaskWork(job))', 'const tasks=rows.filter'),
     },
     'local-assistant-unified-test': {
-        'desktop-workbench/src/demo-runtime.js': ('return local ? [local] : apiProviders();', "qs('.test-api-chat').disabled = false"),
+        'desktop-workbench/src/demo-runtime.js': ('return local ? [local] : withCompanionProviders(apiProviders());', "qs('.test-api-chat').disabled = false"),
         'desktop-workbench/src/assistant-chat.js': ("providers[0].baseUrl === 'local://assistant'", '测试本地模型'),
-        'web/studio/demo-runtime.js': ('return local ? [local] : apiProviders();', "qs('.test-api-chat').disabled = false"),
+        'web/studio/demo-runtime.js': ('return local ? [local] : withCompanionProviders(apiProviders());', "qs('.test-api-chat').disabled = false"),
     },
     'single-featured-assistant-recommendation': {
         'desktop-workbench/src/local-assistant-downloads.js': ('const recommendedFamily = families[0]?.base.id', "fit !== 'recommended' || showRecommendation", 'base.id === recommendedFamily'),

@@ -10,15 +10,32 @@ def _path(directory):
     return directory / 'runtime/assistant-model-resident.json'
 
 
-def read(directory):
+def _read_record(path):
     try:
-        record = json.loads(_path(directory).read_text(encoding='utf-8'))
+        record = json.loads(path.read_text(encoding='utf-8'))
         process = psutil.Process(record['pid'])
         if process.create_time() == record['created'] and process.is_running():
             return record
     except (FileNotFoundError, psutil.NoSuchProcess):
         pass
     return None
+
+
+def read(directory):
+    return _read_record(_path(directory))
+
+
+def release_for_generation(directory):
+    record = _read_record(directory / 'runtime/video-studio-analysis-resident.json')
+    if record:
+        try:
+            process = psutil.Process(record['pid'])
+            if process.create_time() == record['created']:
+                process.terminate()
+                process.wait(timeout=8)
+        except psutil.NoSuchProcess:
+            pass
+    return release(directory)
 
 
 def register(directory, process, state):

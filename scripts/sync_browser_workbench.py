@@ -78,6 +78,8 @@ def outputs(root: Path = ROOT) -> dict[Path, bytes]:
                 data[directory/'vendor/batch-documents'/path.name]=path.read_bytes()
     for name in ('local-assistant.js','local-assistant.css','local-assistant-downloads.js','batch-draft-store.js','batch-assistant.js','batch-documents.js','batch-execution.js','assistant-providers.js','workflow-picker.js','workflow-picker.css','workflow-guides.js','workflow-examples.js'):
         data[web/name]=(source/name).read_bytes()
+    for path in (source / 'companions').iterdir():
+        data[web / 'studio/companions' / path.name] = path.read_bytes()
     for path in (source/'workflow-guide-assets').iterdir():
         if path.is_file():
             for directory in (web,web/'studio'):

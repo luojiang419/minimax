@@ -38,7 +38,7 @@ export function bindLocalAssistant(root, invoke, {providers, save, navigate, tes
     <div class="la-directory"><label>已有模型目录（绝对路径）<input data-la-directory placeholder="例如 G:\\models\\GGUF"></label><button type="button" data-la-add>添加目录</button></div>
     <p data-la-directories></p></details>
     <p data-la-status role="status" aria-live="polite"></p>`;
-  pane.querySelector('.provider-toolbar').before(host);
+  pane.append(host);
   const q = key => host.querySelector(`[data-la-${key}]`);
   const details = host.querySelector('details');
   const savedLocal = () => providers().find(p=>p?.baseUrl==='local://assistant');

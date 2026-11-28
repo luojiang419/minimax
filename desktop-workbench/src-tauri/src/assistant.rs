@@ -109,6 +109,49 @@ pub(crate) fn save_assistant_providers(providers: Value) -> Result<usize, String
     Ok(sanitized.len())
 }
 
+#[tauri::command]
+pub(crate) fn companion_integration() -> Result<Value, String> {
+    let root = super::project_root()?;
+    let local = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from).unwrap_or_default();
+    let video_studio = local.join("H3 Video Studio/h3-video-studio.exe").is_file()
+        || companion_installed(&["h3 video studio"], &["h3-video-studio.exe"]);
+    let audio_names = ["VoxCPM Studio.exe", "JVOX Studio配音系统.exe"];
+    let audio = audio_names.iter().any(|name| root.with_file_name("VoxCPM-2.0.2").join(name).is_file())
+        || companion_installed(&["voxcpm", "jvox"], &audio_names);
+    let path = root.join("config/video-studio-assistant-providers.json");
+    let providers = match fs::read_to_string(path) {
+        Ok(data) => serde_json::from_str::<Value>(&data).map_err(|error| error.to_string())?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => json!([]),
+        Err(error) => return Err(error.to_string()),
+    };
+    Ok(json!({"videoStudio": video_studio, "audio": audio, "providers": providers}))
+}
+
+fn companion_installed(products: &[&str], executables: &[&str]) -> bool {
+    use winreg::{enums::*, RegKey};
+    let uninstall = r"Software\Microsoft\Windows\CurrentVersion\Uninstall";
+    for hive in [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE] {
+        for view in [KEY_WOW64_32KEY, KEY_WOW64_64KEY] {
+            let Ok(catalog) = RegKey::predef(hive).open_subkey_with_flags(uninstall, KEY_READ | view) else {
+                continue;
+            };
+            for key in catalog.enum_keys().flatten() {
+                let Ok(entry) = catalog.open_subkey(key) else { continue };
+                let Ok(name) = entry.get_value::<String, _>("DisplayName") else { continue };
+                if !products.iter().any(|product| name.to_lowercase().contains(product)) {
+                    continue;
+                }
+                let Ok(root) = entry.get_value::<String, _>("InstallLocation") else { continue };
+                let directory = std::path::Path::new(root.trim().trim_matches('"'));
+                if executables.iter().any(|exe| directory.join(exe).is_file()) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 fn write_assistant_config(path: &std::path::Path, value: &Value) -> Result<(), String> {
     fs::create_dir_all(path.parent().unwrap()).map_err(|error| format!("创建 AI 助手配置目录失败：{error}"))?;
     let temporary = path.with_extension(format!("{}.tmp",std::process::id()));

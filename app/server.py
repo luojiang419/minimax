@@ -45,7 +45,7 @@ from .config import (
     nsfw_enabled,
     nsfw_profile,
 )
-from .h3_workflow import RESOLUTION_PRESETS
+from .h3_workflow import SELECTABLE_RESOLUTION_PRESETS
 from .jobs import JobManager
 from .prompt_optimizer import load_assistant_providers, optimize_preferred_prompt
 from .public_release import enabled as public_release_enabled
@@ -261,7 +261,7 @@ def config() -> dict:
     except ValueError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {
-        "resolutions": list(RESOLUTION_PRESETS.keys()),
+        "resolutions": list(SELECTABLE_RESOLUTION_PRESETS),
         "defaults": {
             "resolution": "0.2MP 16:9 - 608x352",
             "duration": 2,

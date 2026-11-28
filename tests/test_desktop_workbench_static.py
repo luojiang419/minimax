@@ -288,8 +288,8 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
         self.assertIn("if (reveal && info.available && info.downloaded)", updater)
         self.assertIn('if (settings.policy === "automatic") run(true, true)', updater)
 
-    def test_resolution_fallback_matches_all_h3_presets(self) -> None:
-        from app.h3_workflow import RESOLUTION_PRESETS
+    def test_resolution_fallback_matches_selectable_h3_presets(self) -> None:
+        from app.h3_workflow import SELECTABLE_RESOLUTION_PRESETS
 
         html = INDEX.read_text(encoding="utf-8")
         runtime = RUNTIME.read_text(encoding="utf-8")
@@ -297,8 +297,8 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
         self.assertIsNotNone(select)
         values = re.findall(r'<option value="([^"]+)"', select.group(1))
 
-        self.assertEqual(values, list(RESOLUTION_PRESETS))
-        self.assertEqual(len(values), 82)
+        self.assertEqual(values, list(SELECTABLE_RESOLUTION_PRESETS))
+        self.assertEqual(len(values), 49)
         self.assertIn("resolutionOptionLabel(name)", runtime)
 
 

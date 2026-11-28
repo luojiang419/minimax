@@ -223,12 +223,12 @@ def main():
             expected_version = json.loads((ROOT / 'desktop-workbench/src-tauri/tauri.conf.json').read_text(encoding='utf-8'))['version']
             assert page.locator('.brand-version').inner_text() == f'v{expected_version}'
             assert page.locator('.title-update-check').is_visible()
-            page.wait_for_function("document.querySelectorAll('.resolution-select option').length === 82")
+            page.wait_for_function("document.querySelectorAll('.resolution-select option').length === 49")
             resolution_values = page.locator('.resolution-select option').evaluate_all("options => options.map(option => option.value)")
             assert resolution_values[0] == '0.2MP 21:9 - 672x288'
             assert '0.98MP 16:9 - 1344x768 (H3 原生上限)' in resolution_values
             assert '1.03MP 9:16 - 768x1344 (768P)' in resolution_values
-            assert resolution_values[-1] == '2.0MP 9:16 - 1088x1920 (高显存实验)'
+            assert resolution_values[-1] == '1.03MP 9:16 - 768x1344 (768P)'
             if os.environ.get('MINIMAX_RECENT_TASK_SMOKE') == '1':
                 recent = page.locator('.activity-row').filter(has_text='已完成').first
                 recent.wait_for()

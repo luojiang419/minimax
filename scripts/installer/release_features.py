@@ -10,6 +10,16 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'workflow-lora-file-import-and-strength': {
+        'app/browser_workbench.py': ("@router.post('/api/workbench/workflow-lora')", 'def import_workflow_lora('),
+        'desktop-workbench/src/workflow-center.js': ('function saveLoras(', 'function attachLora(', 'async function addLora(', '/api/workbench/workflow-lora'),
+        'web/studio/workflow-center.js': ('function saveLoras(', 'function attachLora(', 'async function addLora(', '/api/workbench/workflow-lora'),
+    },
+    'stable-h3-resolution-presets': {
+        'app/h3_workflow.py': ('SELECTABLE_RESOLUTION_PRESETS = tuple(',),
+        'desktop-workbench/src/resolution-selectors.js': ('function isSelectableResolution(', 'return !value.endsWith(retiredResolutionNote)'),
+        'web/studio/resolution-selectors.js': ('function isSelectableResolution(', 'return !value.endsWith(retiredResolutionNote)'),
+    },
     'low-vram-standard-video-choice': {
         'desktop-workbench/src/workflow-center.js': ("legacy.hidden=policy.effective_mode==='vsa_4step'||!id||id==='__legacy__'||id==='h3-default'",),
         'web/studio/workflow-center.js': ("legacy.hidden=policy.effective_mode==='vsa_4step'||!id||id==='__legacy__'||id==='h3-default'",),

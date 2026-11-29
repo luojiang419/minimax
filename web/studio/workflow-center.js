@@ -1,5 +1,5 @@
-import {externalDropPayload} from './external-model-settings.js';
 import {attachWorkflowPicker} from './workflow-picker.js';
+import {externalDropPayload} from './external-model-settings.js';
 
 const families=['Qwen2.1','MiniMaxImage','Krea2','ZImage','H3','MOSS'];
 const fields=[['main','主模型',['图片主模型','视频主模型']],['base','Base 主模型',['图片主模型']],['encoder','文本编码器',['文本编码器']],['vae','VAE',['VAE']],['audio','音频 VAE',['音频 VAE']],['style','风格参考 LoRA',['LoRA']]];
@@ -42,7 +42,7 @@ export function bindWorkflowCenter(root,invoke){
   function resource(id){return resourcesById.get(id);}
   function allowedFamilies(){return families.filter(f=>!state.allowed_families||state.allowed_families.includes(f));}
   function defaultSelect(kind){
-    const options=[['',kind==='图片'?'Qwen 2.1 图片生成（默认）':'沿用现有生成配置'],...state.workflows.filter(w=>w.type===kind).map(w=>[w.id,`${w.name} · ${w.ready?'可用':w.supported===false?'待适配':'首次生成自动补齐'}`,!w.ready&&w.id!==state.defaults[kind]])];
+    const options=[['',kind==='图片'?'Qwen 2.1 图片生成（默认）':'沿用现有生成配置'],...state.workflows.filter(w=>w.type===kind).map(w=>[w.id,`${w.name} · ${w.ready?'可用':w.supported?'缺少资源':'待适配'}`,!w.ready&&w.id!==state.defaults[kind]])];
     const s=select(`默认${kind}工作流`,options,state.defaults[kind]);s.onchange=()=>run(()=>mutate({action:'default',kind,id:s.value}));return label(`默认${kind}`,s);
   }
   function renderWorkflows(){

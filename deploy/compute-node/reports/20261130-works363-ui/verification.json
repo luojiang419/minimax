@@ -68,5 +68,28 @@
     }
   },
   "public_update_channel_modified": false,
-  "desktop_patch_requires_manual_install": true
+  "desktop_patch_requires_manual_install": true,
+  "local_navigation_update": {
+    "exe_sha256": "eb43e29dc8f80525712d406996cdcaf85de2f8f757fbc44165091d9ca48a8780",
+    "processes": [
+      {
+        "pid": 31720,
+        "path": "F:\\app\\minimax\\MiniMax-H3-Workbench.exe"
+      }
+    ],
+    "config_restored_byte_for_byte": true,
+    "close_behavior": "minimize_to_tray",
+    "nav_order": [
+      "概览",
+      "图片创作",
+      "视频创作",
+      "AI片场",
+      "作品管理",
+      "设置"
+    ],
+    "observed_in_running_native_ui": true,
+    "only_native_exe_replaced": true,
+    "cloud_nav_deferred_by_user": true
+  },
+  "navigation_source_commit": "817aa729"
 }

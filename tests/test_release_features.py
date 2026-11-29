@@ -25,6 +25,9 @@ def test_removing_published_check_is_rejected_before_source_validation(tmp_path,
 
 
 @pytest.mark.parametrize(('name', 'old', 'new'), [
+    ('desktop-workbench/src-tauri/src/updater.rs', 'crate::stop_all_services(&service, "desktop.update")?', '/* removed update service cleanup */'),
+    ('desktop-workbench/src-tauri/src/updater_session.rs', 'identifier.push_str(".updater")', 'identifier.push_str("")'),
+    ('desktop-workbench/src-tauri/src/main.rs', 'context.config_mut().app.windows.clear()', '/* removed single-instance window ordering */'),
     ('desktop-workbench/src/image-studio/styles.css', 'grid-template-columns: minmax(0, 1fr); grid-template-rows: 44px', 'grid-template-columns: auto; grid-template-rows: 44px'),
     ('app/qwen_workflow.py', 'max_short_edge / min(image.size)', 'max_short_edge / max(image.size)'),
     ('desktop-workbench/src/workflow-picker.js', 'document.body.append(menu);', 'document.body.append(menu); /* workflow-picker-tooltip */'),

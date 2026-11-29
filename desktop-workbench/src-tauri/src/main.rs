@@ -62,7 +62,7 @@ const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
-const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.198-webview-compat-20261129";
+const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.199-upgrade-lifecycle-20261129";
 
 struct ManagedService {
     child: Option<Child>,
@@ -2761,13 +2761,18 @@ fn main() {
     if updater_session::run_from_args() {
         return;
     }
+    let mut context = tauri::generate_context!();
+    let main_window = context.config().app.windows[0].clone();
+    // 先取得单实例所有权，再创建 WebView；重复启动不创建一闪而过的新窗口。
+    context.config_mut().app.windows.clear();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app);
         }))
         .manage(Arc::new(Mutex::new(ManagedService::new())))
-        .manage(Mutex::new(load_settings()))
-        .setup(|app| {
+        .manage(Mutex::new(PanelSettings::default()))
+        .setup(move |app| {
+            tauri::WebviewWindowBuilder::from_config(app, &main_window)?.build()?;
             #[cfg(windows)]
             if project_root().is_err() {
                 while let Some(root) = choose_install_root() {
@@ -2943,7 +2948,7 @@ fn main() {
             test_assistant_connection,
             submit_external_video
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("启动 MiniMax H3 一体化工作台失败");
 }
 

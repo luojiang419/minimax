@@ -320,6 +320,11 @@ FEATURES = {
         'app/comfy_client.py': ('"/prompt"',),
         'comfy_extensions/minimax_external_models/__init__.py': ('OSError',),
     },
+    'service-clean-update-handoff': {
+        'desktop-workbench/src-tauri/src/updater.rs': ('crate::stop_all_services(&service, "desktop.update")?',),
+        'desktop-workbench/src-tauri/src/updater_session.rs': ('identifier.push_str(".updater")', '.data_directory(app.path().app_local_data_dir()?.join("update-webview"))'),
+        'desktop-workbench/src-tauri/src/main.rs': ('let main_window = context.config().app.windows[0].clone()', 'context.config_mut().app.windows.clear()', 'WebviewWindowBuilder::from_config(app, &main_window)', '.manage(Mutex::new(PanelSettings::default()))'),
+    },
     'image-cancel-and-delete': {
         'app/image_studio.py': ('def cancel(self, job_id):', 'def stop_prompt(', 'def delete_job(', 'self._executions', "@router.post('/api/image-studio/jobs/{job_id}/cancel')"),
         'app/process_lock.py': ('self.check()',),

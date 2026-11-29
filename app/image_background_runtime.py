@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import platform
 import re
 import shutil
 import sys
@@ -13,6 +12,7 @@ from urllib.parse import urlsplit
 from .clone_depth_runtime import download_verified, matches, safe_extract
 from .h3_dependencies import _copy_verified, _paths, _valid_tree
 from .process_lock import InterProcessLock
+from .python_runtime import windows_x64_python
 
 MODEL_FILES = {'config.json', 'BiRefNet_config.py', 'birefnet.py', 'model.safetensors'}
 DEPENDENCY_MANIFEST = 'scripts/qwen21-background-dependencies.json'
@@ -99,8 +99,7 @@ def prepare_dependencies(root: Path, emit=lambda *_: None) -> Path:
         from .linux_native import background_dependencies
         return background_dependencies(root, emit)
     manifest = load_dependency_manifest(root)
-    if (sys.platform != 'win32' or sys.version_info[:2] != (3, 12)
-            or platform.machine().lower() not in {'amd64', 'x86_64'}):
+    if sys.version_info[:2] != (3, 12) or not windows_x64_python():
         raise RuntimeError('透明背景依赖需要工作台配套的 Windows x64 Python 3.12')
     spec = manifest['archive']
     runtime = root / 'outputs/runtime'

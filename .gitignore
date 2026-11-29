@@ -163,3 +163,12 @@ config/moss-runtime.json
 # 本机助手配置与独立下载，不提交用户模型和运行日志。
 /data/assistant-models/
 config/local-assistant.json
+config/hardware-profile.json
+
+# 源码同步排除新增备份、启动诊断与下载的安装包副本。
+/backup/
+/MiniMaxH3-启动诊断-*/
+/deploy/compute-node/reports/
+/h3-arm-compat-1.0.0/
+/tools/h3-arm-compat-1.0.0/*.exe
+/tools/h3-arm-compat-1.0.0/*.zip

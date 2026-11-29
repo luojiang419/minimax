@@ -247,6 +247,8 @@ class ComfyClient:
                 self._stop_exclusive_local_backend(source="h3_dependency_install")
 
             prepare_h3_dependencies(ROOT_DIR, COMFY_DIR, emit, before_install)
+            from .arm_compat import prepare_optional_dependencies
+            prepare_optional_dependencies(COMFY_DIR, emit)
             self._dependencies_prepared = True
             self._update_startup_state(state="starting", message="H3 依赖已就绪，正在连接生成后端", error=None)
 
@@ -532,6 +534,8 @@ class ComfyClient:
                 acceleration_mode = get_acceleration_mode()
         if acceleration_mode not in ACCELERATION_MODES:
             raise ValueError(f"不支持的生成加速方案: {acceleration_mode}")
+        from .config import compatible_acceleration_mode
+        acceleration_mode = compatible_acceleration_mode(acceleration_mode)
         if nsfw_enabled is None:
             nsfw_enabled = get_nsfw_enabled()
         if nsfw_enabled and nsfw_profile is None:
@@ -578,7 +582,8 @@ class ComfyClient:
                 missing.append(f"Heretic 文本编码器: {HERETIC_TEXT_ENCODER_MODEL}")
         if require_sage_attention:
             required.append(SAGE_ATTENTION_NODE_CLASS)
-        if require_low_vram_depth or require_memory_optimization:
+        from .arm_compat import arm_compat_enabled
+        if (require_low_vram_depth or require_memory_optimization) and not arm_compat_enabled():
             required.extend([
                 "H3MemoryOptimization",
                 "H3AIMDOResidencyLimiter",
@@ -824,6 +829,11 @@ class ComfyClient:
         owners = {c.pid for c in psutil.net_connections(kind="tcp")
                   if c.status == psutil.CONN_LISTEN and c.laddr.port == COMFY_PORT and c.pid}
         if not owners:
+            from .service_endpoints import compat_backend_pid
+            pid = compat_backend_pid(ROOT_DIR, COMFY_PORT)
+            if pid is not None:
+                owners.add(pid)
+        if not owners:
             raise ComfyError("无法确认异常 ComfyUI 的进程身份，请停止生成服务后重试")
         processes = [psutil.Process(pid) for pid in owners]
         if any(expected not in [str(Path(arg).resolve()).lower() for arg in p.cmdline()]
@@ -1037,6 +1047,8 @@ def _stall_limit(name: str, default: int) -> int:
 def _install_h3_diagnostics() -> None:
     install_input_safety(COMFY_DIR)
     _install_external_models()
+    from .arm_compat import install_compat_node
+    install_compat_node(ROOT_DIR, COMFY_DIR)
     source = Path(__file__).resolve().parents[1] / "comfy_extensions/h3_generation_diagnostics/__init__.py"
     target = COMFY_DIR / "custom_nodes/h3_generation_diagnostics/__init__.py"
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -1068,6 +1080,13 @@ def _clean_network_env() -> dict[str, str]:
     env["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
     env["PYTHONUTF8"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
+    from .arm_compat import arm_compat_enabled
+    if arm_compat_enabled():
+        env['MINIMAX_ARM_COMPAT'] = '1'
+        env.pop('PYTHONPATH', None)
+        env.pop('PYTHONHOME', None)
+    else:
+        env.pop('MINIMAX_ARM_COMPAT', None)
     from .h3_dependencies import backend_python_path
     overlay = backend_python_path(ROOT_DIR)
     if overlay:
@@ -1076,6 +1095,7 @@ def _clean_network_env() -> dict[str, str]:
 
 
 def _build_comfy_command() -> list[str]:
+    from .arm_compat import arm_compat_enabled
     command = [
         os.environ.get('MINIMAX_COMFY_PYTHON', sys.executable),
         "-u", "-X", "faulthandler",
@@ -1084,16 +1104,17 @@ def _build_comfy_command() -> list[str]:
         COMFY_HOST,
         "--port",
         str(COMFY_PORT),
-        "--lowvram",
         "--disable-auto-launch",
         "--output-directory",
         str(COMFY_OUTPUT_DIR),
     ]
-    from .h3_dependencies import load_manifest
+    command.append('--disable-dynamic-vram' if arm_compat_enabled() else '--lowvram')
+    from .h3_dependencies import load_manifest, _version
     # 0.43的新分配编译器不能捕获VSA的流式QKV生产器；保持原来的即时执行路径。
-    if '--disable-comfy-compiler' in load_manifest(ROOT_DIR).get('launch_args', []):
+    if ('--disable-comfy-compiler' in load_manifest(ROOT_DIR).get('launch_args', [])
+            and _version(COMFY_DIR / 'comfyui_version.py') >= (0, 43)):
         command.append('--disable-comfy-compiler')
-    if os.name == 'nt':
+    if os.name == 'nt' and not arm_compat_enabled():
         from .h3_memory import gpu_memory_total_gb, low_ram_launch_args
         memory_args = low_ram_launch_args(gpu_memory_total_gb(), psutil.virtual_memory().total / 1024 ** 3)
         from .h3_auto_acceleration import read, REFERENCE_WORKFLOW

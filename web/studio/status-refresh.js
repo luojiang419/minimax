@@ -1,4 +1,4 @@
-import {LatestRequest} from './performance.js';
+import {LatestRequest, combineAbortSignals} from './performance.js';
 
 // 同一来源的轮询合并；切换来源或手工刷新必须能抢占尚未返回的旧请求。
 export class StatusRefresh {
@@ -32,7 +32,7 @@ export function boundedStatus(promise, signal, timeout = 8000) {
 export async function fetchStatusJson(base, path, signal, timeout = 8000) {
   let response;
   try {
-    response = await fetch(`${base}${path}`, {cache:'no-store',signal:AbortSignal.any([signal, AbortSignal.timeout(timeout)].filter(Boolean))});
+    response = await fetch(`${base}${path}`, {cache:'no-store',signal:combineAbortSignals([signal, AbortSignal.timeout(timeout)].filter(Boolean))});
   } catch (error) {
     if (error.name === 'TimeoutError' && !signal?.aborted) throw new Error('状态读取超时，请稍后刷新；可继续停止或重启服务');
     throw error;

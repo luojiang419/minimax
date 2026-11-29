@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import platform
 import re
 import shutil
 import sys
@@ -13,6 +12,7 @@ from pathlib import Path
 
 from .clone_depth_runtime import download_verified, safe_extract
 from .process_lock import InterProcessLock
+from .python_runtime import windows_x64_python
 
 MANIFEST = 'scripts/workflow-dependencies.json'
 RESOURCE_ID = 'workflow-runtime'
@@ -89,7 +89,7 @@ def resource(root):
 def prepare(root, emit=lambda *_: None, canceled=lambda: False):
     root = Path(root)
     manifest = load_manifest(root)
-    if sys.platform != 'win32' or sys.version_info[:2] != (3, 12) or platform.machine().lower() not in {'amd64', 'x86_64'}:
+    if sys.version_info[:2] != (3, 12) or not windows_x64_python():
         raise ValueError('此扩展依赖包适用于 Windows x64 Python 3.12')
     target = destination(root, manifest)
     with InterProcessLock(root / 'outputs/runtime/workflow-dependencies.lock', 1200):

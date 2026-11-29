@@ -42,7 +42,7 @@ def test_upscale_rejects_outside_paths_and_processed_video(tmp_path: Path):
         upscale_saved_video("clip-2x.mp4", root=tmp_path)
 
 
-@pytest.mark.parametrize("engine", ["realesrgan", "vosr2", "topaz", "dlss"])
+@pytest.mark.parametrize("engine", ["realesrgan", "topaz", "dlss"])
 def test_saved_upscale_holds_generation_lock_through_cleanup_and_render(tmp_path, engine):
     from app.process_lock import InterProcessLock
 
@@ -65,7 +65,7 @@ def test_saved_upscale_holds_generation_lock_through_cleanup_and_render(tmp_path
         target = Path(args[0]["output"]) if engine == "realesrgan" else args[1]
         target.write_bytes(b"upscaled")
 
-    worker = {"realesrgan": "app.clone_worker.upscale", "vosr2": "app.vosr_upscale.run_vosr_upscale",
+    worker = {"realesrgan": "app.clone_worker.upscale",
               "topaz": "app.topaz_upscale.run_topaz_upscale", "dlss": "app.dlss_upscale.run_dlss_upscale"}[engine]
     with (
         patch("app.upscale_task.release_local_models_for_auxiliary", side_effect=release),

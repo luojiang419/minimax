@@ -109,6 +109,30 @@ pub(crate) fn save_assistant_providers(providers: Value) -> Result<usize, String
     Ok(sanitized.len())
 }
 
+#[tauri::command]
+pub(crate) fn companion_integration() -> Result<Value, String> {
+    let root = super::project_root()?;
+    let local = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from).unwrap_or_default();
+    let video_studio = local.join("H3 Video Studio/h3-video-studio.exe").is_file()
+        || root.with_file_name("H3_SalesVideo").join("h3-video-studio.exe").is_file();
+    let audio_names = ["VoxCPM Studio.exe", "JVOX Studio配音系统.exe"];
+    let audio_dirs = [
+        root.with_file_name("VoxCPM-2.0.2"),
+        local.join("VoxCPM Studio"), local.join("JVOX Studio"),
+        local.join("Programs/VoxCPM Studio"), local.join("Programs/JVOX Studio"),
+        std::path::PathBuf::from(r"C:\Program Files\VoxCPM Studio"),
+        std::path::PathBuf::from(r"C:\Program Files\JVOX Studio"),
+    ];
+    let audio = audio_dirs.iter().any(|dir| audio_names.iter().any(|name| dir.join(name).is_file()));
+    let path = root.join("config/video-studio-assistant-providers.json");
+    let providers = match fs::read_to_string(path) {
+        Ok(data) => serde_json::from_str::<Value>(&data).map_err(|error| error.to_string())?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => json!([]),
+        Err(error) => return Err(error.to_string()),
+    };
+    Ok(json!({"videoStudio": video_studio, "audio": audio, "providers": providers}))
+}
+
 fn write_assistant_config(path: &std::path::Path, value: &Value) -> Result<(), String> {
     fs::create_dir_all(path.parent().unwrap()).map_err(|error| format!("创建 AI 助手配置目录失败：{error}"))?;
     let temporary = path.with_extension(format!("{}.tmp",std::process::id()));

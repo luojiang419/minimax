@@ -1,4 +1,6 @@
 ; 所有后续升级持续携带，用户无需先安装任何中间版本。
+Source: "{#ProjectRoot}\scripts\h3-arm-compat.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\validate_h3_minimal_generation.py"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\openjutsu_center.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\openjutsu_workflow.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\openjutsu-models.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall

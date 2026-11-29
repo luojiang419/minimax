@@ -104,6 +104,7 @@ const SETTINGS_GROUP_PANES = {
   connection: ['service'],
   cluster: ['cluster'],
   assistant: ['assistant'],
+  'api-config': ['api-config'],
   'assistant-models': ['assistant-models'],
   'qwen-api': ['qwen-api'],
   'workflows': ['workflows'],
@@ -131,6 +132,7 @@ function showSettingsGroup(group, target) {
   if (group === 'cluster') clusterSettingsUI.load();
   if (group === 'generation') upscaleSettingsUI.load();
   if (group === 'qwen-api') qwenKeySettings.load();
+  if (group === 'api-config') void refreshCompanions();
   if (['workflows','model-composer','model-downloads'].includes(group)) workflowCenterUI.load(group);
   const page = qs('[data-page="settings"]');
   if (target) {
@@ -1188,6 +1190,7 @@ async function applyConfig() {
     if(!videoWorkflowUI?.selected())qs(".steps-input").value = runtime.settings?.default_steps || config.defaults.steps;
   }
   runtime.config = config;
+  renderRuntimeCompatibility();
   if (config.hardware_acceleration) videoWorkflowUI?.setPolicy(config.hardware_acceleration);
   restoreDraft();
   videoWorkflowUI?.commitUpgradeDefaults();
@@ -1552,7 +1555,7 @@ async function assistantImages(mode, source = assetPicker) {
 const compileState = {fingerprint:'', plan:null, optimized:false};
 function enabledPromptProviders() {
   if (assistantSettings.enabled === false) return [];
-  return assistantModeProviders(savedProviders()).filter(provider => {
+  return assistantModeProviders([...savedProviders(), ...companionProviders]).filter(provider => {
     if (!provider || provider.enabled === false || typeof provider.baseUrl !== 'string' || !provider.baseUrl.trim() || typeof provider.defaultModel !== 'string' || !provider.defaultModel.trim()) return false;
     if (provider.baseUrl === 'local://assistant') return true;
     if (window.MinimaxBrowser && provider.serverManaged === true) return true;
@@ -2903,6 +2906,7 @@ function bindWorksPagination() {
   });
   for (const button of qsa('[data-works-type]')) button.addEventListener('click', () => {
     runtime.worksType = button.dataset.worksType;
+    clearSelectedWork();
     qsa('[data-works-type]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
     loadWorks({offset:0}).catch(() => {});
   });
@@ -3268,8 +3272,34 @@ function renderServiceAddress() {
   qs('.service-copy-address').setAttribute('aria-label', `复制${label}地址`);
   qs('.about-api-address').textContent = `Python API · ${address}`;
 }
+function renderServiceUptime() {
+  const sample = runtime.serviceUptime;
+  const elapsed = sample?.generation === runtime.overviewGeneration && sample.base === API
+    ? sample.seconds + (performance.now() - sample.sampledAt) / 1000 : 0;
+  const seconds = Math.max(0, Math.floor(elapsed));
+  const clock = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map(part => String(part).padStart(2, '0')).join(':');
+  qs('.service-uptime').textContent = `已运行 ${clock}`;
+}
+
+function syncServiceUptime(service, apiStatus) {
+  if (!service?.running || service.status_error || service.manually_stopped || apiStatus?.backend_start?.manually_stopped) {
+    runtime.serviceUptime = null;
+  } else {
+    const reported = apiStatus?.uptime_seconds;
+    const started = service.started_at_ms;
+    const seconds = Number.isFinite(reported) && reported >= 0 ? reported
+      : Number.isFinite(started) && started > 0 ? Math.max(0, Date.now() - started) / 1000 : null;
+    if (seconds !== null) runtime.serviceUptime = {
+      seconds, sampledAt: performance.now(), generation: runtime.overviewGeneration, base: API,
+    };
+  }
+  renderServiceUptime();
+}
+
 function renderOverview(service, apiStatus = null, resources = null) {
     syncLocalEndpoint(service);
+    syncServiceUptime(service, apiStatus);
     const wasRunning = Boolean(runtime.serviceStatus?.running);
     runtime.serviceStatus = service;
     runtime.apiStatus = apiStatus;
@@ -3381,7 +3411,6 @@ async function refreshOverview({force = false} = {}) {
   const currentSource = () => generation === runtime.overviewGeneration && node === isNode() && (!node || API === base);
   return overviewRefresh.run(`${node}:${base}:${generation}`, async request => {
    qs('.refresh-service-status').setAttribute('aria-busy', 'true');
-   qs('.service-refresh-state').textContent = '正在刷新…';
    let confirmedService = null;
    try {
     const service = node
@@ -3406,14 +3435,12 @@ async function refreshOverview({force = false} = {}) {
     }
     if (request.current() && currentSource() && !runtime.serviceCommandRunning) {
       renderOverview(service, apiStatus, resources);
-      qs('.service-refresh-state').textContent = `更新于 ${new Date().toLocaleTimeString()}`;
     }
   } catch (error) {
     if (!request.current() || !currentSource()) return;
     // 生成状态超时不能把已确认运行的服务改成停止，也不能锁死停止/重启按钮。
     renderOverview({...confirmedService,running:Boolean(confirmedService?.running),web_url:confirmedService?.web_url || base,
       status_error:true,message:`${node?'节点':'服务'}状态读取失败：${error.message || error}`}, {ready:false,queue:{}}, null);
-    qs('.service-refresh-state').textContent = '刷新失败，可重试';
   } finally {
     if (request.current()) qs('.refresh-service-status').setAttribute('aria-busy', 'false');
   }
@@ -3469,6 +3496,23 @@ function setToggleState(toggle, enabled) {
   toggle.setAttribute("aria-pressed", String(enabled));
 }
 
+function renderRuntimeCompatibility() {
+  const field=qs('.performance-acceleration');
+  if(!field)return;
+  const profile=runtime.config?.runtime_architecture;
+  const compatible=profile?.strategy==='windows-arm64-x64-compat';
+  const unavailable=compatible&&profile.sage_attention_supported===false;
+  for(const option of field.options)if(['sage_attention','turbo_8step_sage'].includes(option.value))option.disabled=unavailable;
+  let note=qs('.runtime-compatibility-state');
+  if(!note){note=document.createElement('p');note.className='subtitle runtime-compatibility-state';note.setAttribute('role','status');qs('[data-setting-pane="performance"]').append(note)}
+  note.hidden=!compatible||isCloud();
+  if(compatible&&!isCloud()){
+    if(unavailable)field.value=runtime.config.acceleration_mode;
+    const label=field.selectedOptions[0]?.textContent||runtime.config.acceleration_mode;
+    note.textContent=`已检测到 Windows ARM，自动使用 x64 兼容运行方案。当前生效：${label}。`;
+  }
+}
+
 function renderPerformanceSettings(settings) {
   runtime.settings = settings;
   localStorage.setItem('minimax-active-generation-engine', settings.generation_engine);
@@ -3478,6 +3522,7 @@ function renderPerformanceSettings(settings) {
   qs('.performance-cloud-clone-reference').value = settings.cloud_clone_reference_type || 'source';
   qs('.performance-reference-model').value = settings.workbench_reference_model || 'fl2va';
   qs(".performance-acceleration").value = settings.acceleration_mode;
+  renderRuntimeCompatibility();
   qs(".performance-default-steps").value = String(settings.default_steps);
   qs(".performance-nsfw-profile").value = settings.nsfw_profile;
   setToggleState(qs(".performance-free-cache"), settings.free_gpu_cache_after_task);
@@ -3551,6 +3596,7 @@ async function savePerformanceSetting(control, command, args) {
   state.textContent = '保存中';
   try {
     renderPerformanceSettings(await invoke(command, args));
+    if (command === 'set_nsfw_enabled') window.dispatchEvent(new Event('workflow-center-changed'));
     if (command === 'set_default_steps' && !qs('.steps-input').disabled) {
       qs('.steps-input').value = runtime.settings.default_steps;
       saveDraft();
@@ -3892,6 +3938,50 @@ function bindCloudSettings() {
   });
   qs('.cloud-h3-refresh').addEventListener('click', () => refreshCloudBalance(true));
 }
+let companionProviders = [];
+let renderCompanionProviders = () => {};
+function displayCompanionSoftware(state) {
+  const host = qs('.companion-software');
+  if (!host || !host.hidden) return;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'companion-contact';
+  dialog.setAttribute('aria-label', '联系作者购买');
+  dialog.innerHTML = '<form method="dialog"><h2>联系作者购买</h2><p>微信号 1508512352</p><img src="./companions/wechat.jpg" alt="作者微信二维码"><button class="secondary">关闭</button></form>';
+  host.append(Object.assign(document.createElement('span'), {textContent:'配套软件'}));
+  for (const [label, icon, installed] of [
+    ['H3 Video Studio 导演台', 'video-studio.png', state.videoStudio],
+    ['VoxCPM 音频工作台', 'voxcpm.png', state.audio]
+  ]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'secondary';
+    button.dataset.installed = String(installed);
+    button.title = label + (installed ? ' · 已安装' : ' · 未安装');
+    button.setAttribute('aria-label', button.title);
+    const image = new Image();
+    image.src = './companions/' + icon;
+    image.alt = '';
+    button.append(image);
+    button.onclick = () => dialog.showModal();
+    host.append(button);
+  }
+  root.append(dialog);
+  host.hidden = false;
+}
+async function refreshCompanions() {
+  if (window.MinimaxCloudPortal || (window.MinimaxBrowser && !window.MinimaxBrowser.canManage)) return;
+  try {
+    const state = await invoke('companion_integration');
+    companionProviders = state.providers;
+    displayCompanionSoftware(state);
+    renderCompanionProviders();
+    updateCompiledState();
+  } catch (error) {
+    const status = qs('.assistant-global-state');
+    if (status) status.title = String(error);
+  }
+}
+
 const PROVIDERS_KEY = 'minimax-assistant-providers';
 function savedProviders() {
   try {
@@ -4051,7 +4141,7 @@ function bindAssistantSettings() {
   };
   const updateChoices = () => {
     const local = updateAssistantMode();
-    const providers = apiProviders();
+    const providers = [...apiProviders(), ...companionProviders];
     picker.replaceChildren();
     if (!providers.length) {
       const empty = document.createElement('div');
@@ -4067,13 +4157,15 @@ function bindAssistantSettings() {
       card.className = `provider-choice-card${item.id === activeId ? ' active' : ''}${local || item.enabled === false ? ' disabled' : ''}`;
       card.setAttribute('role', 'listitem');
       card.setAttribute('aria-pressed', String(item.id === activeId));
-      card.title = '编辑 API 配置';
+      const shared = item.id.startsWith('video_studio_');
+      card.title = shared ? '在 H3 Video Studio 编辑此配置' : '编辑 API 配置';
+      if (shared) card.disabled = true;
       const name = document.createElement('span');
       name.className = 'provider-choice-name';
       name.textContent = item.name || '未命名接口';
       const status = document.createElement('span');
       status.className = 'provider-choice-status';
-      status.textContent = item.enabled === false ? '已停用' : local ? '暂不可用' : '已启用';
+      status.textContent = shared ? '导演台共享' : item.enabled === false ? '已停用' : local ? '暂不可用' : '已启用';
       const meta = document.createElement('span');
       meta.className = 'provider-choice-meta';
       meta.textContent = item.defaultModel || item.apiType || '尚未选择模型';
@@ -4151,6 +4243,7 @@ function bindAssistantSettings() {
     renderAssistantModels(preset.model ? [preset.model] : []);
     updatePreview();
   });
+  renderCompanionProviders = updateChoices;
   displayProvider(apiProviders()[0]);
   persistAssistantProviders().catch(error => { els.state.textContent = `共享 AI 助手配置失败：${error}`; });
   const updatePreview = () => {
@@ -4314,6 +4407,8 @@ bindInterface();
 bindPerformanceSettings();
 bindRemainingSettings();
 bindAssistantSettings();
+void refreshCompanions();
+window.addEventListener("focus", refreshCompanions);
 const qwenKeySettings = bindQwenKeySettings(root, {baseUrl:()=>LOCAL_API, ensureEndpoint:()=>ensureLocalEndpoint(true,true), startService:()=>runServiceCommand('start_service','启动中')});
 qs('.task-rail-toggle').addEventListener('click', () => {
   const collapsed = qs('.workbench').classList.toggle('tasks-collapsed');
@@ -4455,7 +4550,7 @@ setInterval(() => {
   tip.hidden = false;
   tip.textContent = currentH3Tip(qs(".preview-title").textContent);
 }, 5200);
-setInterval(() => { if (!document.hidden) {if(runtime.page === 'overview')renderCurrentTaskTimer();if(runtime.page === 'workbench')updateTaskTimes();} }, 1000);
+setInterval(() => { if (!document.hidden) {if(runtime.page === 'overview'){renderCurrentTaskTimer();renderServiceUptime();}if(runtime.page === 'workbench')updateTaskTimes();} }, 1000);
 setInterval(() => {
   if (!document.hidden && runtime.page === 'workbench' && !qs('.preview-copy').hidden) {
     globalThis.GenerationEta.render(qs('.generation-eta'), runtime.previewEtaJob);

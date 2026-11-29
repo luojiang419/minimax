@@ -871,6 +871,11 @@ async fn open_canvas(settings: tauri::State<'_, SettingsState>) -> Result<(), St
             },
             Duration::from_secs(180),
         )?;
+        // 使用后端按实际主机能力计算的模式；ARM 上不能重新载入不兼容的 Sage 画布。
+        let acceleration_mode = get_json("/api/config", Duration::from_secs(4))
+            .and_then(|config| config.get("acceleration_mode").and_then(Value::as_str).map(str::to_string))
+            .filter(|mode| valid_acceleration_mode(mode))
+            .unwrap_or(acceleration_mode);
         open_target(&canvas_url(&acceleration_mode))
     }).await.map_err(|err| format!("打开画布异常结束：{err}"))?
 }
@@ -2929,6 +2934,7 @@ fn main() {
             assistant::protect_assistant_key,
             assistant::unprotect_assistant_key,
             assistant::save_assistant_providers,
+            assistant::companion_integration,
             assistant::get_assistant_settings,
             assistant::set_assistant_enabled,
             open_work_video_path,

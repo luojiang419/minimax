@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 from PIL import Image, ImageOps
+from . import minimax_image_prompt
 
 from .image_processing import pack_references
 from .assistant_settings import load_assistant_settings
@@ -134,7 +135,9 @@ def optimize_image_prompt(prompt,references,*,width,height,transparent=False,mas
         return {**result, 'reference_map': []}
     if model_family == 'moss':
         raise ValueError('请选择绑定 MOSS 配套技巧的工作流；不会使用其他架构的图片规范')
+    minimax = model_family == 'minimax-image'
     started=time.monotonic();images,mapping=reference_inputs(references,mask)
+    ratios = minimax_image_prompt.reference_ratios(images) if minimax else []
     mode='edit' if references else 't2i'
     system=(PROMPTS/f'system_prompt_{mode}.txt').read_text(encoding='utf-8')
     if model_family == 'krea2':
@@ -183,27 +186,32 @@ def optimize_image_prompt(prompt,references,*,width,height,transparent=False,mas
                     'Do not claim to see an image or invent its objects, identity, colors, text, background or layout. '
                     'Use reference tags to preserve unspecified content and leave visual grounding to the image generator.'
                 )
-                input_text=json.dumps(context,ensure_ascii=False)+(('\nRepair the previous answer: '+repair) if repair else '')
-                content=([*({'type':'image_url','image_url':{'url':url}} for url in thumbnails),{'type':'text','text':input_text}] if vision else input_text)
-                body={'messages':[{'role':'system','content':system+app_rules+text_only},{'role':'user','content':content}],
-                      'temperature':0.4,'max_tokens':4096}
+                if minimax:
+                    messages = minimax_image_prompt.messages(context, thumbnails, ratios, vision, repair)
+                else:
+                    input_text=json.dumps(context,ensure_ascii=False)+(('\nRepair the previous answer: '+repair) if repair else '')
+                    content=([*({'type':'image_url','image_url':{'url':url}} for url in thumbnails),{'type':'text','text':input_text}] if vision else input_text)
+                    messages=[{'role':'system','content':system+app_rules+text_only},{'role':'user','content':content}]
+                body={'messages':messages,'temperature':0.4,'max_tokens':4096}
+                if minimax and provider.get('baseUrl') == 'local://assistant':
+                    body['response_format'] = {'type': 'json_object'}
                 attempts+=1
                 try:raw=complete('qwen-image-'+mode,body,vision)
                 except RuntimeError as error:
                     if vision and _vision_not_supported(error):vision=False;continue
                     raise
-                try:rewritten=parse_result(raw,context)
+                try:rewritten=(minimax_image_prompt.parse_result if minimax else parse_result)(raw,context)
                 except ValueError as error:
                     if repair:raise
                     repair=str(error);continue
                 optimized=rewritten['rewritten_prompt']
-                if transparent:
+                if transparent and not minimax:
                     optimized=f'{RGBA_START} {optimized} {RGBA_END}'
                 return {'prompt':optimized,'optimizer':{'source':'assistant','status':'completed','id':provider['id'],
                         'name':provider['name'],'model':provider['defaultModel'],'task':mode,'vision':vision,
-                        'rule_version':resource['id'] + '-' + resource['version'] if resource else 'krea2-pe-v1' if model_family == 'krea2' else 'qwen-image-2.1-official-pe-v1',
+                        'rule_version':'minimax-image-official-pe' if minimax else resource['id'] + '-' + resource['version'] if resource else 'krea2-pe-v1' if model_family == 'krea2' else 'qwen-image-2.1-official-pe-v1',
                         **({'workflow_prompt':context['workflow_prompt']} if resource else {}),
-                        'official_revision':None if model_family == 'krea2' else OFFICIAL_REVISION,
+                        'official_revision':minimax_image_prompt.REVISION if minimax else None if model_family == 'krea2' else OFFICIAL_REVISION,
                         'wh_ratio':rewritten['wh_ratio'],'ratio_follow':'','attempts':attempts,
                         'elapsed_seconds':max(0,time.monotonic()-started)},'reference_map':mapping}
             raise ValueError('助手未能完成规范化改写')

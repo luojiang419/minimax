@@ -22,6 +22,7 @@ if (-not (Test-Path $Python)) {
 }
 
 Set-Location $Root
+& (Join-Path $Root 'scripts\configure_hardware.ps1') -Root $Root | Out-Null
 Write-Host "MiniMax H3 Web: starting (actual address will be printed by the server)"
 & $Python -u -X faulthandler -m app.server
 exit $LASTEXITCODE

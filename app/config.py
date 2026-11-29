@@ -134,6 +134,21 @@ def comfy_vram_reserve_gb(settings_file: Path | None = None) -> float:
 
 
 def acceleration_mode(settings_file: Path | None = None) -> str:
+    return compatible_acceleration_mode(_configured_acceleration_mode(settings_file))
+
+
+def compatible_acceleration_mode(mode: str) -> str:
+    from .arm_compat import arm_compat_enabled
+    from .h3_memory import sage_attention_supported
+
+    if mode == 'vsa_4step' and arm_compat_enabled():
+        return 'standard'
+    if mode in {'sage_attention', 'turbo_8step_sage'} and not sage_attention_supported():
+        return 'turbo_8step' if mode == 'turbo_8step_sage' else 'standard'
+    return mode
+
+
+def _configured_acceleration_mode(settings_file: Path | None = None) -> str:
     override = os.environ.get("MINIMAX_ACCELERATION_MODE")
     if override and override.strip():
         if override.strip().lower() not in ACCELERATION_MODES:

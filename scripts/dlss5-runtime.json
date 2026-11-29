@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "version": "dlss5-v3.0",
+  "distribution": "modelscope",
+  "archive": {
+    "filename": "dlss5-v3.0-win-x64.zip",
+    "size": 327085150,
+    "sha256": "2f1ae4ce0fd6949b753aa6d25941cb6222c6a48516b14654450d1155e203f8db",
+    "urls": [
+      "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/dlss5-deps/dlss5-v3.0/dlss5-v3.0-win-x64.zip"
+    ]
+  },
+  "files": {
+    "nvngx.dll": {
+      "size": 79360,
+      "sha256": "ae871bf387b84e59154dd666bbb6c0e03f466faa2ba99687d7144c13e69f3ddf"
+    },
+    "dxgi.dll": {
+      "size": 5592064,
+      "sha256": "0cee63f9c9f13f3ac909c5b4903f4dbb4b719a7ab3b4f13b0deaf83c814b94f7"
+    },
+    "renodx-dlss5.addon64": {
+      "size": 1732608,
+      "sha256": "d5adf82eb44b065f4c590ac91fe824bab07afea0eb9f994bde936710c8593952"
+    },
+    "nvngx_dlss.dll": {
+      "size": 58956400,
+      "sha256": "c85f971ce023c9f3492fc7455f0b01a24ba18ea39636407a846902c4360b0b7e"
+    },
+    "nvngx_dlssnr.dll": {
+      "size": 165830144,
+      "sha256": "6eb209e764f39872625debd6abaf45e2bb6322f6f270f781f70c059ae30b3927"
+    },
+    "ffmpeg.exe": {
+      "size": 222229504,
+      "sha256": "57c56e369d5b4873b4d93fc1a1d833cb7cd8bc9325c14b05c34ce60b22842d8a"
+    },
+    "ffprobe.exe": {
+      "size": 222026240,
+      "sha256": "afe05347caaabe479b3c4eae71992b6ec1e11c57266a1d665deb0f9fe9847208"
+    }
+  },
+  "upstream_archive": {
+    "size": 466919995,
+    "sha256": "6f0590d81677484f4ecdfaa5c44fc2a0e1a3835d33eefc59d656e6c3bcf35f6a",
+    "url": "https://github.com/Merserk/dlss5-visual-enhancer/releases/download/v3.0/DLSS.5.Visual.Enhancer.v3.0.zip"
+  },
+  "source_assets": {
+    "ffmpeg": {
+      "filename": "FFmpeg-bf1b838f2a-source.tar.gz",
+      "size": 17310870,
+      "sha256": "88b7e61092a4633ce5cf335604dda75b83ef9c2f650fb5d56c8d30160363a058",
+      "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/dlss5-deps/dlss5-v3.0/FFmpeg-bf1b838f2a-source.tar.gz"
+      ]
+    }
+  }
+}

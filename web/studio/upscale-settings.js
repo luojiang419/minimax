@@ -21,20 +21,19 @@ export function bindUpscaleSettings(root, invoke) {
   let ready = false;
   let detectedPath = null;
   let savedDlssScale;
+  let dlssNeedsPreparation = false;
   function setAutoUpscale(enabled) {
     autoUpscale.setAttribute('aria-checked', String(enabled));
     autoUpscale.classList.toggle('off', !enabled);
   }
-  const engineLabel = () => ({topaz:'Topaz',vosr2:'VOSR 2.0',moody_fps:'Moody 放大补帧',seedvr2:'SeedVR2',dlss:'NVIDIA DLSS 5'}[engine.value] || 'Real-ESRGAN');
+  const engineLabel = () => ({topaz:'Topaz',moody_fps:'Moody 放大补帧',dlss:'NVIDIA DLSS 5'}[engine.value] || 'Real-ESRGAN');
   function showEngine() {
     parameterButton.hidden = engine.value !== 'topaz';
-    const info = qs('.vosr2-install-info');
-    if (info) info.hidden = engine.value !== 'vosr2';
     const dlss = qs('.dlss-install-info');
     if (dlss) dlss.hidden = engine.value !== 'dlss';
     const moody=qs('.moody-fps-settings');if(moody)moody.hidden=engine.value!=='moody_fps';
     for (const row of [qs('.topaz-path-row'), model.closest('.setting'), qs('.topaz-status-row')]) {
-      if (row) row.hidden = ['vosr2','moody_fps','seedvr2','dlss'].includes(engine.value);
+      if (row) row.hidden = ['moody_fps','dlss'].includes(engine.value);
     }
   }
   function render(data, restoreSettings = false) {
@@ -63,10 +62,13 @@ export function bindUpscaleSettings(root, invoke) {
     qs('.topaz-starlight').textContent = data.starlight.message;
     const dlssStatus = qs('.dlss-runtime-state');
     if (dlssStatus) dlssStatus.textContent = data.dlss?.message || 'DLSS 由服务主机管理';
+    dlssNeedsPreparation = Boolean(data.dlss?.can_prepare && !data.dlss.installed);
     status.textContent = ready ? 'Topaz 已就绪' : 'Topaz 未就绪';
-    if (engine.value === 'vosr2') status.textContent = 'VOSR 2.0 · 使用时自动校验并补齐';
     if (engine.value === 'moody_fps') status.textContent = 'Moody 原工作流 · Lanczos 放大 → RIFE 4.9 补帧 → 音轨同步';
-    if (engine.value === 'dlss') status.textContent = data.dlss?.installed ? 'DLSS 本地组件已安装' : 'DLSS 未就绪';
+    if (engine.value === 'dlss') {
+      if (data.dlss?.installed) status.textContent = 'DLSS 5 本地组件已安装';
+      else status.textContent = data.dlss?.can_prepare ? '首次超分自动补齐' : 'DLSS 5 未就绪';
+    }
     showEngine();
     loaded = true;
   }
@@ -229,5 +231,9 @@ export function bindUpscaleSettings(root, invoke) {
       status.textContent = '已保存 · Topaz 默认超分参数';
     });
   });
-  return { load: () => loaded ? Promise.resolve() : action(async () => render(await invoke('get_upscale_settings', {path:null}), true)) };
+  return {
+    load: () => loaded && !dlssNeedsPreparation
+      ? Promise.resolve()
+      : action(async () => render(await invoke('get_upscale_settings', {path:null}), !loaded)),
+  };
 }

@@ -9,8 +9,8 @@ H3 显存优化插件来自 https://github.com/Zironic/H3-Optimizations ，固�
 - ComfyUI：vendor/ComfyUI/LICENSE（GPL-3.0），源码 https://github.com/Comfy-Org/ComfyUI
 - KJNodes：vendor/ComfyUI/custom_nodes/ComfyUI-KJNodes，源码 https://github.com/kijai/ComfyUI-KJNodes
 - Python：runtime/python/LICENSE.txt，https://www.python.org/
-- DLSS 5 客户端来自 https://github.com/Blueforcer/ComfyUI-DLSS5-Enhancer 的 `796ed5927a202ba50b5c929cd08e16b365041162` 提交，MIT 许可见 `app/dlss5_vendor/LICENSE`。原生运行时由 `scripts/install_dlss5_runtime.py` 从上游 v3.0 发布页单独安装。
 - FFmpeg：runtime/ffmpeg/LICENSE，构建来源 https://www.gyan.dev/ffmpeg/builds/ ，源码 https://ffmpeg.org/download.html
+- DLSS 5 客户端：Blueforcer/ComfyUI-DLSS5-Enhancer 固定提交 `796ed5927a202ba50b5c929cd08e16b365041162`，MIT，原文见 `app/dlss5_vendor/LICENSE`。首次使用时根据 `scripts/dlss5-runtime.json` 获取和校验 v3.0 原生组件，适用各组件条款。上游说明见 https://github.com/Merserk/dlss5-visual-enhancer/tree/v3.0#license-and-third-party-notices
 - PyTorch、Triton、SageAttention 等：runtime/python/Lib/site-packages 中对应 dist-info/licenses 或 LICENSE；版本以锁定清单为准。
 - Microsoft VC++ Redistributable / WebView2：由 Microsoft 官方离线安装程序安装，适用 Microsoft 对应许可条款。
 

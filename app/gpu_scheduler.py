@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 import psutil
 
 from .process_lock import InterProcessLock
-from .local_assistant_residency import release as release_assistant
+from .local_assistant_residency import release_for_generation as release_assistant
 
 
 def _ticket(directory: Path, job_id: str, kind="video") -> Path:

@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import platform
 import shutil
 import subprocess
 import sys
@@ -17,6 +16,7 @@ import zipfile
 from pathlib import Path
 
 from .process_lock import InterProcessLock
+from .python_runtime import windows_x64_python
 
 DEPTH_MODELS = {
     "small": {"key": "vda_small_fp16_relative", "label": "Small · 轻量", "file": "video-depth-anything-small/video_depth_anything_vits.pth", "license": "Apache-2.0"},
@@ -146,7 +146,7 @@ def gpu_info():
 
 
 def select_variant(manifest, gpus=None):
-    if platform.system() != "Windows" or platform.machine().lower() not in {"amd64", "x86_64"}:
+    if not windows_x64_python():
         raise RuntimeError("自动运行时仅支持Windows x64，请部署当前系统的Python深度依赖")
     gpus = gpu_info() if gpus is None else gpus
     allow_cpu = os.environ.get("MINIMAX_ALLOW_CPU_INFERENCE") == "1"
@@ -219,7 +219,7 @@ def prepare_quality_dependencies(root, manifest, emit, canceled):
     if sys.platform == 'linux':
         from .linux_native import background_dependencies
         return background_dependencies(root, emit)
-    if platform.system() != "Windows" or platform.machine().lower() not in {"amd64", "x86_64"} or sys.version_info[:2] != (3, 12):
+    if not windows_x64_python() or sys.version_info[:2] != (3, 12):
         raise RuntimeError("quality 人物分割依赖包需要 Windows x64 Python 3.12")
     spec = manifest["quality_python_dependencies"]
     target = root / "outputs/runtime/clone-quality-pydeps" / spec["version"]

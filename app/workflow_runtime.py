@@ -34,7 +34,7 @@ def profile(root=ROOT, *, verify_integrity=True):
     from .workflow_dependencies import destination, load_manifest, valid_tree
     manifest = load_manifest(root)
     directory = destination(root, manifest)
-    # 设置页只探测安装入口；启动或补齐后端仍按清单验证完整内容。
+    # 设置页仅探测安装入口。
     installed = valid_tree(directory, manifest) if verify_integrity else (
         directory / 'python_packages/diffusers/__init__.py').is_file()
     if not installed:

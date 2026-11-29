@@ -20,6 +20,7 @@ from io import BytesIO
 from dataclasses import asdict
 from pathlib import Path
 from threading import Lock, Thread
+from time import monotonic, time
 from typing import Any
 from urllib.parse import unquote
 from uuid import uuid4
@@ -52,6 +53,8 @@ from .assistant_settings import load_assistant_settings
 from .submission_prompt import prepare_submission_prompt
 from .thumbnails import video_thumbnail
 from .web_assets import WorkbenchAssetCache
+
+SERVICE_STARTED = monotonic() - max(0, time() - psutil.Process().create_time())
 
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 WEB_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -249,6 +252,9 @@ def motion_style() -> FileResponse:
 
 @app.get("/api/config")
 def config() -> dict:
+    from .arm_compat import runtime_profile
+    from .h3_memory import sage_attention_supported
+
     hardware = public_policy(ensure_policy(ROOT_DIR))
     try:
         selected_mode = acceleration_mode()
@@ -263,15 +269,20 @@ def config() -> dict:
         },
         "acceleration_mode": selected_mode,
         "hardware_acceleration": hardware,
+        "runtime_architecture": {**runtime_profile(), "sage_attention_supported": sage_attention_supported()},
         "vram_reserve_gb": comfy_vram_reserve_gb(),
         "nsfw_enabled": nsfw_enabled(),
         "nsfw_profile": nsfw_profile(),
     }
 
 
+def service_uptime() -> float:
+    return max(0.0, monotonic() - SERVICE_STARTED)
+
+
 @app.get("/api/status")
 def status() -> dict:
-    return jobs.status_summary()
+    return {**jobs.status_summary(), "uptime_seconds": service_uptime()}
 
 @app.get('/api/runtime-health')
 def runtime_health() -> dict:
@@ -1437,6 +1448,9 @@ from .works_batch import install_routes as install_works_batch
 from .work_ratings import WorkRatings, install_routes as install_rating_routes
 work_ratings = WorkRatings(ROOT_DIR / "config/work-ratings.sqlite3")
 image_studio = None if public_release_enabled() else install_image_routes(app, jobs)
+if image_studio is not None:
+    from .generation_providers import install_routes as install_generation_providers
+    install_generation_providers(app, ROOT_DIR, jobs, image_studio)
 clone_manager = install_clone_routes(app, jobs, _archive_api_reference_payload)
 install_browser_routes(app, clone_manager=clone_manager)
 from .batch_tasks import install_routes as install_batch_routes
@@ -1461,7 +1475,8 @@ app.mount("/clone-center", StaticFiles(directory=str(WEB_DIR / "clone-center"), 
 
 from .cluster import install_cluster
 cluster = install_cluster(app, jobs, root=ROOT_DIR, archive=_archive_api_reference_payload,
-                          prepare=prepare_submission_prompt, image_studio=image_studio, work_ratings=work_ratings)
+                          prepare=prepare_submission_prompt, image_studio=image_studio, work_ratings=work_ratings,
+                          service_uptime=service_uptime)
 app.add_middleware(
     DesktopCors,
     allow_origins=["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"],

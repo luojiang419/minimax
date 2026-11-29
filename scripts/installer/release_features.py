@@ -83,6 +83,20 @@ FEATURES = {
         'web/index.html': ('class="dlss-scale"', 'NVIDIA DLSS 5 Neural Rendering'),
         'scripts/installer/workbench-upgrade.iss': ('dlss5_vendor', 'install_dlss5_runtime.py'),
     },
+    'arm64-resource-bootstrap': {
+        'scripts/configure_hardware.ps1': ('Get-H3HostArchitecture', 'Get-H3PEArchitecture', 'windows-arm64-x64-compat'),
+        'scripts/installer/h3-bootstrap-files.iss': ('h3-arm-compat.json', 'validate_h3_minimal_generation.py'),
+        'app/arm_compat.py': ('def preserved_backend(', 'def install_compat_node('),
+    },
+    'windows-arm64-x64-compatibility': {
+        'app/arm_compat.py': ('def windows_arm_host(', 'def arm_compat_enabled(', 'def preserved_backend(', 'def prepare_optional_dependencies('),
+        'app/python_runtime.py': ('sysconfig.get_platform()',),
+        'app/comfy_client.py': ('install_compat_node(ROOT_DIR, COMFY_DIR)', "env['MINIMAX_ARM_COMPAT'] = '1'", "'--disable-dynamic-vram' if arm_compat_enabled() else '--lowvram'"),
+        'app/config.py': ('def compatible_acceleration_mode(', "'turbo_8step' if mode == 'turbo_8step_sage' else 'standard'"),
+        'comfy_extensions/minimax_arm_compat/__init__.py': ('SDPBackend.CUDNN_ATTENTION', '/minimax/arm-compat'),
+        'scripts/configure_hardware.ps1': ('Get-H3HostArchitecture', 'Get-H3PEArchitecture', 'hardware-profile.json'),
+        'scripts/installer/workbench-upgrade.iss': ('configure_hardware.ps1', 'CurStep = ssPostInstall'),
+    },
     'video-comparison-export-after-preview': {
         'desktop-workbench/src/video-comparison.js': ("fetch(source.url,{cache:'no-store'})", "invoke('export_clone_comparison'", '/comparison'),
         'web/studio/video-comparison.js': ("fetch(source.url,{cache:'no-store'})", '/comparison'),
@@ -127,7 +141,8 @@ FEATURES = {
         'app/clone_center.py': ('include_audio=False', 'include_audio=audio'),
     },
     'selected-upscale-resource-auto-preparation': {
-        'app/workflow_preparation.py': ('def prepare_upscale_resources(', "'moody_fps': ('rife49', 'workflow-runtime')", "'seedvr2': ('seed3fp8', 'seed-vae', 'moss-runtime')", 'prepare_workflow_resources(root, pending, emit, canceled)'),
+        'app/upscale_settings.py': ('RETIRED_ENGINES',),
+        'app/workflow_preparation.py': ('def prepare_upscale_resources(', "'moody_fps': ('rife49', 'workflow-runtime')", 'prepare_workflow_resources(root, pending, emit, canceled)'),
         'app/upscale_task.py': ('prepare_upscale_resources(root, settings',),
         'app/clone_worker.py': ('prepare_upscale_resources(ROOT, settings',),
     },

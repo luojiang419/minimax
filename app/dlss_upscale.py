@@ -10,7 +10,8 @@ from contextlib import ExitStack
 from fractions import Fraction
 from pathlib import Path
 
-from .clone_depth_runtime import FLAGS, find_tool
+from .clone_depth_runtime import FLAGS
+from .dlss5_runtime import check_host, find_media_tools, load_manifest, runtime_directory
 from .dlss5_vendor.paths import RuntimeLayout
 from .dlss5_vendor.settings import UPSCALING_MODES, DlssOptions, resolve_output_size
 from .process_lock import InterProcessLock
@@ -18,40 +19,40 @@ from .upscale_settings import DLSS_DEFAULT_SCALE, dlss_scale_percent
 from .worker_lifetime import WorkerLifetime
 
 ROOT = Path(__file__).resolve().parents[1]
-RUNTIME = Path("runtime/dlss5-v3.0")
 
 
 def _backend(root: Path) -> RuntimeLayout:
     if os.name != "nt":
         raise RuntimeError("DLSS 5 视频超分需要 Windows 和 NVIDIA RTX 30/40/50 系列显卡")
-    override = os.environ.get("DLSS5_RUNTIME_DIR")
-    directory = Path(override).expanduser() if override else root / RUNTIME
+    directory = runtime_directory(root)
     try:
         return RuntimeLayout(directory.resolve()).validate()
     except RuntimeError as error:
         raise RuntimeError(
-            f"DLSS 5 本地运行时缺失或不完整（{directory}）。请在工作台根目录运行 "
-            "runtime/python/python.exe -m scripts.install_dlss5_runtime"
+            f"DLSS 5 本地运行时缺失或不完整（{directory}）"
         ) from error
 
 
 def inspect_dlss(root: Path) -> dict:
     try:
-        layout = _backend(root)
-        if not all(find_tool(root, name) for name in ("ffmpeg", "ffprobe")):
-            raise RuntimeError("DLSS 5 视频超分需要 FFmpeg 和 FFprobe")
-        import cv2
+        gpu = check_host()
+        layout = RuntimeLayout(runtime_directory(root))
+        from .dlss5_vendor.diagnostics import inspect_bundle
+        from .dlss5_vendor.paths import REQUIRED_RUNTIME_FILES
 
-        from .dlss5_vendor.diagnostics import detect_gpu, inspect_bundle
-
-        if not hasattr(cv2, "DISOpticalFlow_create"):
-            raise RuntimeError("工作台的 OpenCV 缺少 DLSS 5 所需的 DIS 光流支持")
-        gpu = detect_gpu()
-        if gpu["beta"] and not inspect_bundle(layout)["known_ampere_pair"]:
+        complete = all((layout.root / name).is_file() for name in REQUIRED_RUNTIME_FILES)
+        external = bool(os.environ.get("DLSS5_RUNTIME_DIR"))
+        if external and not complete:
+            raise RuntimeError(f"DLSS5_RUNTIME_DIR 指定的运行时不完整（{layout.root}）")
+        if external and gpu["beta"] and not inspect_bundle(layout)["known_ampere_pair"]:
             raise RuntimeError("RTX 30 系列需要上游验证过的 RenoDX 和 DLSS NR 运行时配对")
-        return {"installed": True, "message": f"DLSS 5 运行时已安装 · {gpu['name']}"}
-    except (RuntimeError, ImportError) as error:
-        return {"installed": False, "message": str(error)}
+        if complete and all(find_media_tools(root)):
+            return {"installed": True, "can_prepare": True, "message": f"DLSS 5 运行时已安装 · {gpu['name']}"}
+        megabytes = round(load_manifest(root)["archive"]["size"] / 1_000_000)
+        return {"installed": False, "can_prepare": True,
+                "message": f"首次超分时从魔塔下载并校验 DLSS 5 运行时（约 {megabytes} MB） · {gpu['name']}"}
+    except (RuntimeError, ImportError, ValueError, OSError) as error:
+        return {"installed": False, "can_prepare": False, "message": str(error)}
 
 
 def _media_info(ffprobe: str, source: Path) -> dict:
@@ -180,7 +181,7 @@ def run_dlss_upscale(source: Path, target: Path, emit=lambda *_: None, *, root: 
     layout = _backend(root)
     from .dlss5_vendor.session import DlssSession
 
-    ffmpeg, ffprobe = find_tool(root, "ffmpeg"), find_tool(root, "ffprobe")
+    ffmpeg, ffprobe = find_media_tools(root)
     if not ffmpeg or not ffprobe:
         raise RuntimeError("DLSS 视频超分需要 FFmpeg 和 FFprobe")
     source, target = source.resolve(strict=True), target.resolve()

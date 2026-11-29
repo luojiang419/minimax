@@ -171,6 +171,8 @@ begin
   Key := 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
   Result := (RegQueryStringValue(HKLM32, Key, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0'));
   if not Result then
+    Result := (RegQueryStringValue(HKLM64, Key, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0'));
+  if not Result then
     Result := (RegQueryStringValue(HKCU, Key, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0'));
 end;
 
@@ -196,6 +198,14 @@ var
   Code: Integer;
 begin
   if CurStep = ssPostInstall then begin
+    WizardForm.StatusLabel.Caption := '正在检测系统架构并配置兼容运行方案...';
+    if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+      '-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "' +
+      ExpandConstant('{app}\scripts\configure_hardware.ps1') + '" -Root "' + ExpandConstant('{app}') + '"',
+      '', SW_HIDE, ewWaitUntilTerminated, Code) then
+      RaiseException('无法启动系统架构检测，安装配置未完成。');
+    if Code <> 0 then
+      RaiseException(Format('系统架构适配失败（错误码 %d），请重新安装完整程序。', [Code]));
     if not VCInstalled then begin
       WizardForm.StatusLabel.Caption := '正在安装 Microsoft Visual C++ 运行库...';
       if not Exec(ExpandConstant('{tmp}\vc_redist.x64.exe'), '/install /quiet /norestart', '', SW_HIDE, ewWaitUntilTerminated, Code) then

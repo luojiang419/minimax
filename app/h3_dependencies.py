@@ -13,6 +13,7 @@ from pathlib import Path
 
 from .clone_depth_runtime import download_verified, safe_extract
 from .process_lock import InterProcessLock
+from .python_runtime import windows_x64_python
 
 
 def load_manifest(root: Path, manifest_name: str | None = None) -> dict:
@@ -32,6 +33,9 @@ def load_manifest(root: Path, manifest_name: str | None = None) -> dict:
 
 
 def backend_python_path(root: Path, manifest: dict | None = None) -> Path | None:
+    from .arm_compat import preserved_backend
+    if preserved_backend(root, root / 'vendor/ComfyUI'):
+        return None  # 已验证的 x64 兼容快照不混入另一版 PyTorch/CUDA 覆盖层。
     manifest = manifest or load_manifest(root)
     target = root / "outputs/runtime/h3-python" / manifest["version"]
     marker = target / "ready.json"
@@ -99,6 +103,14 @@ def prepare_h3_dependencies(root: Path, comfy_dir: Path, emit=lambda *_: None, b
         return prepare_linux_dependencies(root,comfy_dir,emit,before_install)
     if comfy_dir != root / "vendor/ComfyUI" or not (comfy_dir / "main.py").is_file():
         return False
+    from .arm_compat import preserved_backend, backend_receipt
+    if preserved_backend(root, comfy_dir):
+        if manifest_name and manifest_name != 'scripts/h3-dependencies.json':
+            raise RuntimeError('该工作流需要新版 ComfyUI，当前 ARM 兼容后端仅已验证本地 H3 视频生成')
+        from .external_models import atomic_json
+        atomic_json(root / 'outputs/runtime/arm-compat-backend.json', backend_receipt(root, comfy_dir))
+        emit(100, 'ARM x64 兼容环境已检查，沿用实机验证的 H3 后端与模型')
+        return False
     manifest = load_manifest(root, manifest_name)
     if manifest.get("schema") != 1:
         raise RuntimeError("H3 依赖清单版本不受支持")
@@ -134,8 +146,7 @@ def prepare_h3_dependencies(root: Path, comfy_dir: Path, emit=lambda *_: None, b
             emit(100, "本地 H3 依赖已齐全")
             return False
         emit(0, "检测到缺失或损坏的依赖，正在准备修复")
-        if (core_needed or python_needed) and (sys.platform != "win32" or sys.version_info[:2] != (3, 12)
-                or platform.machine().lower() not in {"amd64", "x86_64"}):
+        if (core_needed or python_needed) and (sys.version_info[:2] != (3, 12) or not windows_x64_python()):
             raise RuntimeError("H3 后端兼容包需要 Windows x64 Python 3.12，请使用随工作台分发的 Python")
         cache = runtime / "h3-downloads" / manifest["version"]
         # 先完成所有下载及逐文件校验，再停止空闲后端并安装。

@@ -86,6 +86,13 @@ class Job:
     model_preparation: dict | None = None
 
 
+def _numeric_api_value(value):
+    try:
+        return max(0, float(value))
+    except (TypeError, ValueError):
+        return 0
+
+
 LONG_RUN_SECONDS = 20 * 60
 
 
@@ -104,6 +111,7 @@ class JobManager:
         self._request_lock = Lock()
         self._prompt_ids: dict[str, str] = {}
         self._executor = ThreadPoolExecutor(max_workers=1)
+        self._provider_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix='video-api')
         self._queue_upscale = queue_upscale
         self._comfy = ComfyClient()
         self._library = library or WorkLibrary()
@@ -119,6 +127,63 @@ class JobManager:
                 existing = self.get(identifier)
                 return existing if existing is not None else self._create(data, identifier)
         return self._create(data)
+
+    def create_provider_job(self, profile, request, body, perform):
+        identifier = str(uuid.UUID(request.request_id.removeprefix('prepare-')))
+        with self._request_lock:
+            existing = self.get(identifier)
+            if existing is not None:
+                return asdict(existing)
+            job = Job(
+                id=identifier, mode='keyframes', prompt=body['prompt'], user_brief=body['prompt'],
+                resolution=str(body.get('size') or body.get('resolution') or ''),
+                duration=_numeric_api_value(body.get('seconds', body.get('duration'))),
+                steps=int(_numeric_api_value(body.get('steps'))),
+                seed=body.get('seed') if type(body.get('seed')) is int else None,
+                message=f'等待 {profile.name} 接收任务',
+                workflow={'id': profile.id, 'name': profile.name, 'family': 'API'},
+            )
+            self._store.save(asdict(job))
+            with self._lock:
+                self._job_order[job.id] = self._next_order
+                self._next_order += 1
+                self._jobs[job.id] = job
+            self._provider_executor.submit(self._run_provider_job, job, perform)
+            return asdict(job)
+
+    def _run_provider_job(self, job, perform):
+        from .clone_depth_runtime import check_canceled
+
+        def check():
+            check_canceled(lambda: self._is_canceled(job.id))
+
+        started = time()
+        temporary = WEB_OUTPUT_DIR / f'.{job.id}.mp4'
+        try:
+            check()
+            self._update(job.id, status='running', started_at=started, message='视频 API 正在生成')
+            raw, = perform(check)
+            if raw[4:8] != b'ftyp':
+                raise ValueError('视频 API 未返回 MP4 文件')
+            check()
+            temporary.write_bytes(raw)
+            output = promote_generated_video(temporary, WEB_OUTPUT_DIR)
+            url = f'/outputs/{output.name}'
+            completed = time()
+            self._library.add(WorkItem(
+                id=job.id, output=url, filename=output.name, prompt=job.prompt, resolution=job.resolution,
+                duration=job.duration, steps=job.steps, seed=job.seed, mode=job.mode, first_frame=None,
+                last_frame=None, reference_images=[], reference_videos=[], reference_audios=[],
+                created_at=job.created_at, completed_at=completed, elapsed_seconds=completed-started,
+                user_brief=job.user_brief,
+            ))
+            self._update(job.id, status='done', progress=100, message='视频已保存', output=url,
+                         completed_at=completed, elapsed_seconds=completed-started)
+        except Exception as error:
+            if not self._is_canceled(job.id):
+                self._update(job.id, status='error', message='视频 API 生成失败', error=str(error), completed_at=time())
+        finally:
+            temporary.unlink(missing_ok=True)
 
     def _create(self, data: dict, request_id: str | None = None) -> Job:
         startup=self._comfy.startup_status()
@@ -250,7 +315,7 @@ class JobManager:
             workflow={k: workflow[k] for k in ('id', 'name', 'family', 'steps', 'cfg')} if workflow else None,
         )
         from .config import OUTPUT_DIR
-        from .local_assistant_residency import release as release_assistant
+        from .local_assistant_residency import release_for_generation as release_assistant
         release_assistant(OUTPUT_DIR)
         self._store.save(asdict(job))
         with self._lock:

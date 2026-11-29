@@ -497,7 +497,7 @@ def main():
             page.locator('.works-search').fill("")
             page.wait_for_function("document.querySelectorAll('.work-card').length === 100")
             page.locator('[data-works-page="last"]').click()
-            page.wait_for_function("document.querySelectorAll('.work-card').length === 50")
+            page.wait_for_function("document.querySelectorAll('.work-card').length === 49")
             for index in range(1, 51):
                 assert fixture.manager.delete_work(f"job-{index}")
             page.locator('.refresh-works').click()

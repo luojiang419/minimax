@@ -1187,23 +1187,6 @@
       "category_dir": "vae"
     },
     {
-      "id": "seed3fp8",
-      "name": "SeedVR2",
-      "category": "超分模型",
-      "family": "SeedVR2",
-      "version": "3B FP8",
-      "size": 3.39,
-      "source": "魔搭",
-      "filename": "seedvr2_ema_3b_fp8_e4m3fn.safetensors",
-      "urls": [
-        "https://modelscope.cn/models/numz/SeedVR2_comfyUI/resolve/master/seedvr2_ema_3b_fp8_e4m3fn.safetensors"
-      ],
-      "bytes": 3391544696,
-      "sha256": "3bf1e43ebedd570e7e7a0b1b60d6a02e105978f505c8128a241cde99a8240cff",
-      "network": "direct",
-      "category_dir": "SEEDVR2"
-    },
-    {
       "id": "seed3fp16",
       "name": "SeedVR2",
       "category": "超分模型",
@@ -3719,6 +3702,7 @@
     },
     {
       "id": "mystic-fl-flow",
+      "nsfw": true,
       "name": "成人写实增强 · 首尾帧（Mystic V5）",
       "type": "视频",
       "family": "H3",
@@ -3752,6 +3736,7 @@
     },
     {
       "id": "mystic-ref-flow",
+      "nsfw": true,
       "name": "成人写实增强 · 多参考（Mystic V5）",
       "type": "视频",
       "family": "H3",
@@ -3782,25 +3767,6 @@
         "workflow-mystic-ref",
         "skill-h3"
       ]
-    },
-    {
-      "id": "seed-upscale",
-      "name": "SeedVR2 · 超分",
-      "type": "后处理",
-      "family": "SeedVR2",
-      "description": "独立 SeedVR2 视频 2× 增强；使用 3B FP8、分块 VAE，保留原音轨和帧率。",
-      "builtin": true,
-      "loras": [],
-      "main": "seed3fp8",
-      "vae": "seed-vae",
-      "steps": 1,
-      "cfg": 1,
-      "review": false,
-      "dependencies": [
-        "moss-runtime"
-      ],
-      "supported": true,
-      "postprocess": "seedvr2"
     },
     {
       "id": "moody-fps",
@@ -3973,6 +3939,7 @@
     },
     {
       "id": "slop-director",
+      "nsfw": true,
       "name": "Slop · 作者 Director",
       "type": "视频",
       "family": "H3",

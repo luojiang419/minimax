@@ -30,7 +30,7 @@ def upscale_saved_video(source_name: str, *, root: Path = ROOT_DIR, settings: di
     if not force and target.is_file() and target.stat().st_size > 0:
         return target
     from .workflow_preparation import prepare_upscale_resources
-    from .local_assistant_residency import release as release_assistant
+    from .local_assistant_residency import release_for_generation as release_assistant
 
     release_assistant(root / 'outputs')
     prepare_upscale_resources(root, settings, emit=lambda percent, message: print(f'{percent}% {message}', flush=True))
@@ -56,19 +56,12 @@ def _upscale_locked(source: Path, target: Path, root: Path, settings: dict) -> P
     temporary = source.with_name(f"{source.stem}{suffix}.partial.mp4")
     temporary.unlink(missing_ok=True)
     try:
-        if settings['engine'] == 'seedvr2':
-            from .seedvr_video import run
-            run(source, temporary, settings, root=root, emit=lambda percent, message: print(f'{percent}% {message}', flush=True))
-        elif settings['engine'] == 'moody_fps':
+        if settings['engine'] == 'moody_fps':
             from .moody_video import run
             run(source, temporary, settings, root=root, emit=lambda percent, message: print(f'{percent}% {message}', flush=True))
         elif settings["engine"] == "topaz":
             from .topaz_upscale import run_topaz_upscale
             run_topaz_upscale(source, temporary, settings, emit=lambda percent, message: print(f"{percent}% {message}", flush=True))
-        elif settings["engine"] == "vosr2":
-            from .vosr_upscale import run_vosr_upscale
-            run_vosr_upscale(source, temporary, settings, root=root,
-                             emit=lambda percent, message: print(f"{percent}% {message}", flush=True))
         elif settings["engine"] == "dlss":
             from .dlss_upscale import run_dlss_upscale
             run_dlss_upscale(source, temporary, root=root, scale=settings.get("dlss_scale", DLSS_DEFAULT_SCALE),

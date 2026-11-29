@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "strategy": "windows-arm64-x64-compat",
+  "source_sha256": "4b88e09a924ffcdb9df85cde0db8cb1e515b26d7839e9c130aa03669e5ba279d",
+  "python": "3.12",
+  "platform": "win_amd64",
+  "preserve_backend": {
+    "comfy_version": "0.33.4",
+    "torch_prefix": "2.11.0+cu128",
+    "required_files": ["main.py", "nodes.py", "comfyui_version.py", "comfy/ops.py", "comfy/model_management.py", "comfy/samplers.py", "comfy_extras/nodes_minimax_h3.py"]
+  },
+  "launch_args": ["--disable-dynamic-vram"],
+  "excluded_launch_args": ["--lowvram"],
+  "attention": "exclude-cudnn-sdpa",
+  "acceleration_fallbacks": {"sage_attention": "standard", "turbo_8step_sage": "turbo_8step"},
+  "optional_packages": {"gguf": "0.19.0"}
+}

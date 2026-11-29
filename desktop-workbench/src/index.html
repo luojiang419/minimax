@@ -1,5 +1,14 @@
 <!doctype html><html lang="zh-CN"><head><link rel="stylesheet" href="./cloud-errors.css"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MiniMax Studio</title><link rel="stylesheet" href="./platform-mode.css"><style>html,body{width:100%;height:100%;margin:0;min-width:320px;min-height:520px;background:#1b1b1b;overflow:hidden}#minimax-plan{width:100%;height:100%}#minimax-plan .app{height:100dvh;min-height:520px;border-radius:0}
-  </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="./external-model-settings.css?v=20261021"><link rel="stylesheet" href="./workflow-center.css?v=20261031"><link rel="stylesheet" href="./works-batch.css?v=20261029"><link rel="stylesheet" href="./cluster-settings.css"><link rel="stylesheet" href="./compute-pool.css"></head><body>
+  
+    .companion-software{display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:12px}
+    .companion-software[hidden]{display:none}
+    .companion-software button{width:34px;height:34px;padding:5px;border-radius:8px}
+    .companion-software button[data-installed="false"] img{filter:grayscale(1);opacity:.44}
+    .companion-software img{display:block;width:100%;height:100%;object-fit:contain}
+    .companion-contact{width:min(330px,calc(100% - 30px));max-height:90vh;padding:18px;border-radius:14px}
+    .companion-contact img{display:block;width:100%;max-height:55vh;object-fit:contain;margin-block:12px}
+    @media(max-width:600px){.companion-software>span{display:none}}
+    </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="./external-model-settings.css?v=20261021"><link rel="stylesheet" href="./workflow-center.css?v=20261031"><link rel="stylesheet" href="./works-batch.css?v=20261029"><link rel="stylesheet" href="./cluster-settings.css"><link rel="stylesheet" href="./compute-pool.css"></head><body>
 <div id="minimax-plan" aria-label="MiniMax H3 一体化工作台">
   <style>
     #minimax-plan.reduce-motion *,
@@ -315,7 +324,8 @@
       flex-wrap: wrap;
       gap: 8px;
     }
-    #minimax-plan .service-refresh-state { flex-basis:100%; text-align:right; font-size:11px; color:var(--mm-muted); }
+    #minimax-plan .service-panel-meta { display:flex; align-items:center; gap:8px; white-space:nowrap; }
+    #minimax-plan .service-uptime { font-size:11px; color:var(--mm-muted); font-variant-numeric:tabular-nums; }
     #minimax-plan .hero-status strong {
       display: block;
       margin-bottom: 5px;
@@ -2944,6 +2954,7 @@
       </div>
       <div class="title-actions">
         <div class="editor-mode-slot" hidden></div>
+        <div class="companion-software" hidden></div>
         <div class="platform-run-switch" role="group" aria-label="运行模式">
           <span class="badge cloud-points" hidden title="当前可用积分">积分 --</span>
           <div class="platform-run-options">
@@ -2968,7 +2979,10 @@
         <section class="panel service-panel">
           <div class="panel-head">
             <h2>服务状态</h2>
-            <span class="badge">检查中</span>
+            <div class="service-panel-meta">
+              <span class="badge">检查中</span>
+              <span class="service-uptime" aria-live="off">已运行 00:00:00</span>
+            </div>
           </div>
           <div class="hero-status">
             <div>
@@ -2980,7 +2994,6 @@
               <button class="secondary stop-service" type="button">停止服务</button>
               <button class="secondary restart-service" type="button">重启服务</button>
               <button class="secondary refresh-service-status" type="button" aria-busy="false">刷新状态</button>
-              <span class="service-refresh-state" aria-live="off"></span>
             </div>
           </div>
           <div class="service-actions">
@@ -3311,6 +3324,7 @@
           <button type="button" data-setting="connection">连接与服务</button>
           <button type="button" data-setting="cluster">集群服务器</button>
           <button type="button" data-setting="assistant">AI 助手</button>
+          <button type="button" data-setting="api-config">API 配置</button>
           <details class="settings-nav-group">
             <summary>工作流与模型</summary>
             <div class="settings-subnav" role="group" aria-label="工作流与模型">
@@ -3551,7 +3565,7 @@
             <div class="settings-pane-head"><div><h2>视频超分</h2><p>应用于本机生成的视频、作品和克隆超分。算力节点使用节点自身配置。</p></div><span class="badge upscale-settings-state" role="status">尚未检测</span></div>
             <section class="settings-section">
               <div class="setting"><div><strong>生成完毕自动超分</strong><small>保存后，本服务生成的 H3 视频完成即按下方设置排队超分，原片会保留。</small></div><button class="toggle off upscale-auto" type="button" role="switch" aria-label="生成完毕自动超分" aria-checked="false" disabled></button></div>
-              <div class="setting"><div><strong>超分引擎</strong><small>应用于作品和克隆视频</small></div><select class="upscale-engine" aria-label="超分引擎"><option value="realesrgan">Real-ESRGAN 2×</option><option value="topaz">Topaz Video 2×</option><option value="vosr2">VOSR 2.0 2×</option><option value="moody_fps">Moody 放大 + RIFE 补帧</option><option value="seedvr2">SeedVR2 视频 2×</option><option value="dlss">NVIDIA DLSS 5</option></select></div>
+              <div class="setting"><div><strong>超分引擎</strong><small>应用于作品和克隆视频</small></div><select class="upscale-engine" aria-label="超分引擎"><option value="realesrgan">Real-ESRGAN 2×</option><option value="topaz">Topaz Video 2×</option><option value="moody_fps">Moody 放大 + RIFE 补帧</option><option value="dlss">NVIDIA DLSS 5</option></select></div>
               <div class="setting dlss-install-info" hidden>
                 <div><strong>NVIDIA DLSS 5 Neural Rendering</strong><p class="subtitle">需要 Windows 和 NVIDIA RTX 30/40/50 系列显卡。支持固定帧率 SDR 视频，保留原音轨。</p><p class="subtitle dlss-runtime-state"></p></div>
                 <div class="upscale-number-fields"><label class="upscale-number-field"><span>放大倍数</span><input class="dlss-scale" aria-label="DLSS 放大倍数" aria-describedby="dlss-scale-range" type="number" min="1.25" max="4" step="0.01" value="2" required><small id="dlss-scale-range">1.25×–4×</small></label></div>
@@ -3559,7 +3573,6 @@
               <div class="setting topaz-path-row"><div><strong>Topaz 安装路径</strong><small>选择包含 ffmpeg.exe 的安装目录，或留空自动识别</small></div><div class="topaz-controls"><input class="topaz-path" aria-label="Topaz 安装路径" type="text" placeholder="自动识别本机 Topaz" /><button type="button" class="secondary topaz-pick">选择目录</button><button type="button" class="secondary topaz-detect">检测路径</button><button type="button" class="secondary topaz-auto">自动识别</button></div></div>
               <div class="setting"><div><strong>Topaz 模型</strong><small class="topaz-install-info">检测后显示当前安装中的经典模型；首次使用缺失权重时由 Topaz 下载</small></div><select class="topaz-model" aria-label="Topaz 模型" disabled><option value="">请先检测 Topaz</option></select></div>
               <div class="setting topaz-status-row"><div><strong>星光 2.6 / Starlight Precise</strong><small class="topaz-starlight">检测后显示兼容情况</small></div></div>
-              <div class="setting vosr2-install-info" hidden><div><strong>VOSR 2.0 · 单步细节修复</strong><p class="subtitle">首次使用从魔塔自动下载约 6.49 GiB 配套模型，校验并修复缺失文件；已有模型不重复下载。使用 NVIDIA CUDA，512px 分块逐帧超分，保留原片与音频。该模型不提供多帧时序修复。</p></div></div>
               <div class="setting moody-fps-settings" hidden>
                 <div><strong>Moody Video Upscale + FPS Boost V1</strong><small>原工作流：Lanczos 放大、RIFE 4.9 补帧和音轨变速；保留原视频。</small></div>
                 <div class="upscale-number-fields">
@@ -3594,10 +3607,12 @@
               <div><strong>启用 AI 助手与提示词优化</strong><small>关闭后直接使用你填写的提示词，不调用 AI 助手或本地 Qwen；适用于使用 Codex 等工具自行编写提示词。</small><small class="assistant-toggle-state" role="status">正在读取开关状态…</small></div>
               <button class="toggle assistant-master-toggle" type="button" role="switch" aria-label="启用 AI 助手与提示词优化" aria-checked="true" disabled></button>
             </div>
+          </div>
+          <div class="settings-pane" data-setting-pane="api-config">
             <div class="provider-toolbar">
               <div>
                 <h3>API 配置</h3>
-                <p class="subtitle">按顺序使用可用配置，失败时自动切换</p>
+                <p class="subtitle">用于图片、H3 视频和 AI 片场的提示词优化</p>
               </div>
               <div class="inline"><button class="secondary test-api-chat" type="button">测试 API</button><button class="primary add-provider" type="button">
                 添加 API
@@ -4037,7 +4052,7 @@
     </nav>
   </div>
   <iframe class="platform-shell" data-src="./cloud-mode/index.html?embedded=1" title="MiniMax Studio 云端模式" hidden></iframe>
-  <script type="module" src="./demo-runtime.js?v=20261028-node-media"></script>
+  <script type="module" src="./demo-runtime.js?v=companion-20261128"></script>
   <script type="module" src="./updater-ui.js?v=20261017-shared-motion"></script>
 </div>
 </body></html>

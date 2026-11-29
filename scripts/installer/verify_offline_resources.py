@@ -96,6 +96,8 @@ def check_environment(root: Path, manifest: dict):
             importlib.import_module(name)
         subprocess.run([str(root / 'vendor/clone-llama/llama-server.exe'), '--version'],
                        check=True, capture_output=True, timeout=60)
+    elif manifest['profile'] == 'basic':
+        importlib.import_module('spandrel')
     print('CUDA 小运算、Python 推理模块和媒体工具通过：' + repr(devices), flush=True)
     return {'torch': torch.__version__, 'cuda': torch.version.cuda, 'architectures': architectures, 'devices': devices}
 
@@ -114,6 +116,8 @@ def probe_existing(root: Path, spec: dict) -> dict:
                'requests', 'einops', 'gguf', 'comfy_kitchen', 'comfy_aimdo']
     if spec.get('profile') == 'complete':
         modules += ['hydra', 'iopath', 'spandrel', 'easydict', 'sam2.build_sam']
+    elif spec.get('profile') == 'basic':
+        modules += ['spandrel']
     aliases = {'PIL': ['PIL', 'pillow'], 'cv2': ['cv2', 'opencv'], 'hydra': ['hydra', 'hydra_core'],
                'torch': ['torch', 'torchgen', 'functorch', 'torchaudio', 'torchvision', 'triton', 'sageattention']}
     prefixes, errors = set(), {}

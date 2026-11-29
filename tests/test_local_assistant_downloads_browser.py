@@ -56,6 +56,7 @@ def test_only_first_family_shows_recommendation_until_versions_open(studio,width
 def test_version_selector_only_downloads_chosen_asset(studio, legacy_popover, width):
     if legacy_popover:
         studio[0].add_init_script("""
+            AbortSignal.any = undefined;
             for (const method of ['querySelector', 'querySelectorAll', 'matches']) {
                 const original = Element.prototype[method];
                 Element.prototype[method] = function(selector, ...args) {

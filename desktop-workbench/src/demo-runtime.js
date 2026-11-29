@@ -4,7 +4,7 @@ import {mountCloneHeader} from './clone-toolbar.js';
 import {bindClusterSettings,clusterLabel} from './cluster-settings.js';
 import {bindWorkflowCenter,bindVideoWorkflowSelector} from './workflow-center.js?v=0.4.182';
 import {bindImageDownloads} from './image-download.js';
-import {bindWorksBatch} from './works-batch.js';
+import {bindWorksBatch} from './works-batch.js?v=20261130-ctrl-delete';
 let worksBatch;
 import {cloudTaskVisible,currentCloudScope,workVisible} from './cloud-scope.js';
 import {cloudErrorText, taskFailureText} from './cloud-error-zh.js';
@@ -2941,6 +2941,7 @@ function bindWorksPagination() {
     context: () => ({base:API, type:runtime.worksType, query:runtime.worksQuery, total:runtime.worksTotal}),
     reload: () => loadWorks({force:true,background:true}),
     downloadSingle: downloadWork,
+    deleteSingle: work => deleteWorkFromGallery(work, {reload:false}),
     currentWork: () => runtime.selectedWork,
     playerWork: () => runtime.playerWork,
     filterChanged: () => loadWorks({offset:0,force:true}),
@@ -4664,12 +4665,12 @@ function showWorkDeleteError(error, dialog = false) {
   if (dialog) window.alert(message);
 }
 
-async function deleteWorkFromGallery(work) {
+async function deleteWorkFromGallery(work, {reload = true} = {}) {
   if (isWhiteboxWork(work)) {
     await requestWorkDelete(work.sourceBase || await aiSetBase(), `/api/ai-set/whitebox/${encodeURIComponent(work.id)}`);
   } else await deleteLibraryWork(work);
   if (runtime.selectedWork?.id === work.id) clearSelectedWork();
-  if (runtime.page === 'works') await loadWorks({force:true});
+  if (reload && runtime.page === 'works') await loadWorks({force:true});
 }
 
 async function requestWorkDelete(base, path) {

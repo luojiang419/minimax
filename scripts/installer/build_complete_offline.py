@@ -112,7 +112,10 @@ def main():
     payload.generated(stage, overlay + '/ready.json', {'sha256': dependency['backend']['sha256']})
     payload.generated(stage, 'outputs/runtime/qwen-compat-active.json', {'version': dependency['version']})
     payload.tree(b.HERE / 'model-notices', 'outputs/offline-resources/licenses')
-    payload.verify(root / '.tmp/offline-resource-hash-cache.json')
+    # 大模型在 MediaWriter 写入分卷的同一轮读取中校验 SHA-256，避免先扫描再复制。
+    runtime_payload = b.Payload()
+    runtime_payload.files = {key: file for key, file in payload.files.items() if not file['model']}
+    runtime_payload.verify(root / '.tmp/offline-resource-hash-cache.json')
     files = list(payload.files.values())
     b.write(stage / 'payload-sources.json', files)
     runtime = stage / 'runtime.zip'

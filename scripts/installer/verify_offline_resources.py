@@ -35,6 +35,9 @@ def check_files(root: Path, manifest: dict):
             raise RuntimeError('资源缺失或大小不完整：' + item['path'])
     # Only hash the small managed compatibility trees; models and base runtime
     # were verified in the installer's write loop before atomic replacement.
+    installed_paths = {item['path'] for item in manifest['files']}
+    image_manifest = root / 'scripts/minimax-image-dependencies.json'
+    image = json.loads(image_manifest.read_text(encoding='utf-8')) if image_manifest.is_file() else {}
     for name in ('h3-dependencies.json', 'qwen21-dependencies.json'):
         dependency = json.loads((root / 'scripts' / name).read_text(encoding='utf-8'))
         if 'h3-turing-fp32-fallback' not in dependency['features']:
@@ -42,7 +45,10 @@ def check_files(root: Path, manifest: dict):
         for group, prefix in (('nodes', ''), ('backend', 'comfy/')):
             for relative, expected in dependency[group]['files'].items():
                 if relative.startswith(prefix):
+                    if relative.startswith('custom_nodes/minimax_fasth3_vsa/') and 'vendor/ComfyUI/' + relative not in installed_paths:
+                        continue
                     path = safe_path(root / 'vendor/ComfyUI', relative[len(prefix):])
+                    expected = image.get('archive', {}).get('files', {}).get(relative[len(prefix):], expected)
                     with path.open('rb') as stream:
                         if hashlib.file_digest(stream, 'sha256').hexdigest() != expected:
                             raise RuntimeError('兼容节点/后端校验失败：' + relative)
@@ -54,6 +60,10 @@ def check_environment(root: Path, manifest: dict):
         raise RuntimeError('需要安装包配套的 Python 3.12')
     overlay = root / 'outputs/runtime/h3-python' / manifest['dependency_version']
     sys.path.insert(0, str(overlay))
+    clone = json.loads((root / 'scripts/clone-models.json').read_text(encoding='utf-8')) if manifest['profile'] == 'complete' else {}
+    tracking = clone.get('tracking_python_source')
+    if tracking:
+        sys.path.insert(0, str(root / 'outputs/runtime/clone-tracking-python' / tracking['version'] / tracking['root']))
     for name in ('fastapi', 'uvicorn', 'numpy', 'PIL', 'cv2', 'safetensors', 'torch',
                  'torchvision', 'torchaudio', 'transformers', 'sentencepiece', 'triton',
                  'sageattention', 'aiohttp', 'requests', 'einops', 'gguf', 'comfy_kitchen', 'comfy_aimdo'):
@@ -94,6 +104,11 @@ def probe_existing(root: Path, spec: dict) -> dict:
     """只检测现有环境，返回需要修复的组件前缀；不改安装状态。"""
     overlay = root / 'outputs/runtime/h3-python' / spec['dependency_version']
     sys.path.insert(0, str(overlay))
+    clone_manifest = root / 'scripts/clone-models.json'
+    if spec.get('profile') == 'complete' and clone_manifest.is_file():
+        tracking = json.loads(clone_manifest.read_text(encoding='utf-8')).get('tracking_python_source')
+        if tracking:
+            sys.path.insert(0, str(root / 'outputs/runtime/clone-tracking-python' / tracking['version'] / tracking['root']))
     modules = ['fastapi', 'uvicorn', 'numpy', 'PIL', 'cv2', 'safetensors', 'torch', 'torchvision',
                'torchaudio', 'transformers', 'sentencepiece', 'triton', 'sageattention', 'aiohttp',
                'requests', 'einops', 'gguf', 'comfy_kitchen', 'comfy_aimdo']

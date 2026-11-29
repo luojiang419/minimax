@@ -68,9 +68,11 @@ def ensure_policy(root: Path, *, desktop=False, vram_gb='detect') -> dict:
         manual_workflow = bool(state.get('manual_workflow', False))
         if state.get('version') and defaults.get('视频', '') != state.get('previous_default', ''):
             manual_workflow = True
+        from .config import compatible_acceleration_mode
+        effective = compatible_acceleration_mode(current)
         state.update(version=POLICY_VERSION, automatic=bool(plan and not manual_workflow and current != 'vsa_4step'),
                      manual=bool(current != 'sage_attention'), manual_workflow=manual_workflow,
-                     previous_default=defaults.get('视频', ''), applied_mode=current, effective_mode=current)
+                     previous_default=defaults.get('视频', ''), applied_mode=current, effective_mode=effective)
         if plan:
             state.update({key: value for key, value in plan.items() if key != 'acceleration_mode'})
         atomic_json(marker, state)

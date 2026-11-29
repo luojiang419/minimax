@@ -335,6 +335,8 @@ def build_prompt(
             acceleration_mode = configured_acceleration_mode()
     if acceleration_mode not in ACCELERATION_MODES:
         raise ValueError(f"不支持的生成加速方案: {acceleration_mode}")
+    from .config import compatible_acceleration_mode
+    acceleration_mode = compatible_acceleration_mode(acceleration_mode)
     use_sage_attention = acceleration_mode in {"sage_attention", "turbo_8step_sage"}
     if low_vram_chunk_rows and use_sage_attention:
         raise ValueError("低显存分块需要标准注意力模式（关闭 SageAttention），以启用分块 QKV")

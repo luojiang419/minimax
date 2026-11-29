@@ -532,6 +532,8 @@ class ComfyClient:
                 acceleration_mode = get_acceleration_mode()
         if acceleration_mode not in ACCELERATION_MODES:
             raise ValueError(f"不支持的生成加速方案: {acceleration_mode}")
+        from .config import compatible_acceleration_mode
+        acceleration_mode = compatible_acceleration_mode(acceleration_mode)
         if nsfw_enabled is None:
             nsfw_enabled = get_nsfw_enabled()
         if nsfw_enabled and nsfw_profile is None:

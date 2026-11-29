@@ -3,9 +3,27 @@ from __future__ import annotations
 
 import os
 import subprocess
+from functools import lru_cache
 from pathlib import Path
 
 LOW_VRAM_GPU_LIMIT_GB = 16.5
+
+
+@lru_cache(maxsize=1)
+def gpu_compute_capability() -> tuple[int, int] | None:
+    try:
+        result = subprocess.run(['nvidia-smi', '--query-gpu=compute_cap', '--format=csv,noheader'],
+                                capture_output=True, text=True, timeout=2, check=True,
+                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0) if os.name == 'nt' else 0)
+        major, minor = result.stdout.splitlines()[0].strip().split('.')
+        return int(major), int(minor)
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        return None
+
+
+def sage_attention_supported() -> bool:
+    # 当前运行时在 SM75 上选择的 Triton 内核编译失败，改用标准 Attention。
+    return gpu_compute_capability() != (7, 5)
 
 
 def low_ram_launch_args(gpu_memory_gb: float | None, system_memory_gb: float | None) -> list[str]:

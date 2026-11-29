@@ -1,0 +1,302 @@
+"""以稳定任务 ID 协调本机及空闲节点，执行与归档分开，完成状态晚于归档校验。"""
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import logging
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import threading
+
+from fastapi import HTTPException
+from .lan_storage import file_digest
+
+LOG = logging.getLogger(__name__)
+FINAL = {'done', 'completed', 'succeeded', 'failed', 'error', 'canceled', 'cancelled'}
+SUCCESS = {'done', 'completed', 'succeeded'}
+ADAPTERS = {
+    'video': ('/api/generate', '/api/jobs/'),
+    'image': ('/api/image-studio/jobs', '/api/image-studio/jobs/'),
+    'image-edit': ('/api/image-studio/local-edits', '/api/image-studio/jobs/'),
+    'clone': ('/api/clone/tasks/generate', '/api/clone/tasks/'),
+    'upscale': ('/api/upscale', '/api/upscale/'),
+}
+DISPLAY_FIELDS = frozenset(('mode', 'prompt', 'user_brief', 'prompt_plan', 'resolution', 'duration', 'steps', 'seed',
+                           'workflow_id', 'model', 'size', 'optimize_prompt', 'transparent', 'filename'))
+RESULT_FIELDS = DISPLAY_FIELDS | frozenset(('status', 'phase', 'message', 'progress', 'percent', 'error', 'started_at',
+    'completed_at', 'finished_at', 'elapsed_seconds', 'run_seconds', 'running_at', 'sampling_timing', 'model_preparation',
+    'requested_resolution', 'resolution_adjustment', 'workflow', 'raw_prompt', 'optimized_prompt', 'prompt_optimizer',
+    'total', 'completed', 'generation_mode', 'reference_count', 'name'))
+IMAGE_FIELDS = frozenset(('model', 'requested_model', 'width', 'height', 'size', 'resolution', 'steps', 'seed', 'prompt',
+    'raw_prompt', 'optimized_prompt', 'transparent', 'workflow', 'created_at', 'generation_mode', 'prompt_optimizer'))
+CLONE_FIELDS = frozenset(('input_mode', 'reference_mode', 'reference_type', 'source_id', 'depth_id', 'analysis_id', 'region_id',
+    'start', 'end', 'prompt', 'user_prompt', 'people', 'reference_images', 'reference_videos', 'reference_audios',
+    'reference_bindings', 'background_id', 'resolution', 'steps', 'seed', 'workflow_id', 'upscale', 'generation_goal',
+    'prepare_prompt', 'auto_prompt', 'material_manifest', 'input_contract'))
+
+
+class LanTaskBroker:
+    def __init__(self, runtime):
+        self.runtime = runtime
+        self.lock = threading.RLock()
+        self.stop_event = threading.Event()
+        self.thread = None
+        self.pool = ThreadPoolExecutor(max_workers=16, thread_name_prefix='lan-task')
+        self.pending = {}
+
+    def create(self, kind, payload, owner):
+        payload = self.runtime.archive_inputs(payload, kind)
+        identifier = payload.get('request_id') or payload.get('extra_body', {}).get('request_id') or str(uuid.uuid4())
+        if kind.startswith('image'):
+            identifier = identifier.replace('-', '')
+        with self.lock:
+            previous = self.runtime.store.get('tasks', identifier)
+            if previous:
+                if previous['owner_id'] != owner['device_id'] or previous['payload'] != payload:
+                    raise ValueError('请求 ID 已用于其他任务')
+                return self.present(previous)
+            now = time.time()
+            record = {**{key: copy.deepcopy(value) for key, value in payload.items() if key in DISPLAY_FIELDS}, 'id': identifier, 'kind': kind, 'lan': True, 'status': 'queued',
+                      'phase': 'queued', 'message': '等待空闲算力节点', 'created_at': now, 'updated_at': now,
+                      'owner_id': owner['device_id'], 'device_name': owner['device_name'],
+                      'user_name': owner['user_name'], 'progress': 0, 'output': None, 'images': [],
+                      'total': payload.get('n', 1), 'completed': 0, 'payload': copy.deepcopy(payload),
+                      'node': None, 'cancel_requested': False}
+            if kind == 'clone':
+                record['request'] = {key: copy.deepcopy(value) for key, value in payload.items() if key in CLONE_FIELDS}
+            self.runtime.store.save('tasks', identifier, record)
+            return self.present(record)
+
+    def present(self, row):
+        item = {key: value for key, value in row.items() if key not in {'payload', 'node'}}
+        if row['kind'] == 'clone':
+            item['kind'] = 'generate'
+        if row['kind'] == 'upscale':
+            item['task_id'] = row['id']
+        if row['status'] == 'queued':
+            queue = [task for task in self.runtime.store.rows('tasks') if task['status'] == 'queued']
+            queue.sort(key=lambda task: task['created_at'])
+            item['jobs_ahead'] = next((i for i, task in enumerate(queue) if task['id'] == row['id']), 0)
+        return item
+
+    def rows(self, kind=None):
+        return [self.present(row) for row in self.runtime.store.rows('tasks') if kind is None or row['kind'] == kind or kind == 'image' and row['kind'].startswith('image')]
+
+    def cancel(self, identifier):
+        with self.lock:
+            row = self.runtime.store.get('tasks', identifier)
+            if row is None:
+                raise HTTPException(404, '任务不存在')
+            if row['status'] not in FINAL:
+                row['cancel_requested'] = True
+                if not row['node']:
+                    row.update(status='canceled', message='已取消排队', updated_at=time.time())
+                self.runtime.store.save('tasks', identifier, row)
+            return self.present(row)
+
+    def worker_submit(self, request):
+        runtime = self.runtime
+        identifier, kind = request['id'], request['kind']
+        fingerprint = hashlib.sha256(json.dumps([kind, request['owner_id'], request['payload']], sort_keys=True).encode()).hexdigest()
+        with runtime.execution_lock:
+            previous = runtime.store.get('workers', identifier)
+            if previous:
+                if previous['owner_id'] != request['owner_id'] or not previous.get('canceled_before_submit') and previous.get('fingerprint') != fingerprint:
+                    raise HTTPException(409, '任务 ID 已用于其他生成请求')
+                return previous
+            if runtime.busy() or (request.get('owner_id') != runtime.config.data['device_id'] and runtime.own_pending()):
+                raise HTTPException(409, '本机正在处理自己的任务，暂不接单')
+            payload = runtime.unpack(request['payload'], kind)
+            if kind == 'video':
+                payload['request_id'] = identifier
+            raw = runtime.local_request(ADAPTERS[kind][0], payload)
+            record = {'id': identifier, 'kind': kind, 'raw_id': raw.get('id') or raw['task_id'], 'owner_id': request['owner_id'],
+                      'record': raw, 'confirmed': False, 'fingerprint': fingerprint}
+            if kind == 'upscale':
+                record['temporary_source'] = payload['filename']
+            runtime.store.save('workers', identifier, record)
+            return record
+
+    def worker_status(self, identifier):
+        row = self.runtime.store.get('workers', identifier)
+        if row is None:
+            return None
+        if row.get('confirmed') or row.get('canceled_before_submit'):
+            return row
+        raw = self.runtime.local_request(ADAPTERS[row['kind']][1] + row['raw_id'], method='GET')
+        row['record'] = raw
+        self.runtime.store.save('workers', identifier, row)
+        return row
+
+    @staticmethod
+    def media_paths(row):
+        if row.get('media_paths'):
+            return row['media_paths']
+        raw = row['record']
+        if row['kind'].startswith('image'):
+            return [image.get('url') or f"/api/image-studio/images/{image['id']}/file" for image in raw.get('images', [])]
+        output = raw.get('output') or raw.get('result', {}).get('original_video') or raw.get('result', {}).get('video')
+        paths = [output] if output else []
+        upscale = raw.get('upscale') or {}
+        variant = upscale.get('output') if upscale.get('status') == 'done' else raw.get('result', {}).get('upscaled_video')
+        if variant and variant not in paths:
+            paths.append(variant)
+        return paths
+
+    def collect(self, row, worker):
+        runtime = self.runtime
+        paths = self.media_paths(worker)
+        if not paths:
+            raise ValueError('执行节点尚未返回完整作品')
+        works = []
+        for index, path in enumerate(paths):
+            work_id = uuid.uuid5(uuid.NAMESPACE_URL, f"{row['id']}:{index}").hex
+            saved = runtime.store.get('works', work_id)
+            if saved and Path(saved['local_path']).is_file() and file_digest(saved['local_path']) == saved['sha256']:
+                works.append(saved)
+                continue
+            suffix = '.png' if row['kind'].startswith('image') else Path(path).suffix or '.mp4'
+            cache = runtime.root / 'outputs/lan-transfers'
+            cache.mkdir(parents=True, exist_ok=True)
+            staged = cache / f"{row['id']}-{index}{suffix}"
+            runtime.download(row['node'], f"/api/lan/worker/media/{row['id']}/{index}", staged)
+            image = worker['record'].get('images', [{}] * len(paths))[index] if row['kind'].startswith('image') else {}
+            work = runtime.storage.publish(staged, {**{key: value for key, value in image.items() if key in IMAGE_FIELDS}, 'id': work_id,
+                'job_id': row['id'], 'media_type': 'image' if row['kind'].startswith('image') else 'video',
+                'source_image_id': image.get('id'), 'source_job_id': worker['raw_id'],
+                'source_filename': Path(path).name, 'source_node': row['node']['base_url'],
+                'task_kind': row['kind'],
+                'isUpscaleVariant': row['kind'] == 'upscale' or index > 0 and not row['kind'].startswith('image'),
+                'owner_id': row['owner_id'], 'device_name': row['device_name'], 'user_name': row['user_name'],
+                'prompt': worker['record'].get('optimized_prompt') or row.get('prompt', ''),
+                'created_at': row['created_at'], 'duration': row.get('duration', 0)})
+            staged.unlink()
+            works.append(work)
+        # 执行端逐件核对 SHA 后才删除；归档失败时不会发送确认。
+        if row['node'].get('base_url'):
+            runtime.rpc(row['node'], '/api/lan/worker/confirm/' + row['id'],
+                        {'files': [{'sha256': work['sha256'], 'size': work['size']} for work in works]})
+        elif row['kind'] == 'upscale':
+            (runtime.storage.output_dir / worker['temporary_source']).unlink(missing_ok=True)
+        return works
+
+    def sync(self, identifier):
+        runtime = self.runtime
+        row = runtime.store.get('tasks', identifier)
+        try:
+            if not row['node']:
+                candidates = runtime.execution_nodes()
+                for node in candidates:
+                    info = runtime.node_info(node)
+                    if info.get('busy') or not info.get('compute_enabled'):
+                        continue
+                    # 分配先持久化；网络返回不确定时继续查询同一节点，不迁移同一任务。
+                    with self.lock:
+                        current = runtime.store.get('tasks', identifier)
+                        if current['status'] in FINAL or current['cancel_requested']:
+                            return
+                        row['node'] = {**node, 'device_id': info.get('device_id')}
+                        runtime.store.save('tasks', identifier, row)
+                    break
+                if not row['node']:
+                    return
+            node = row['node']
+            worker = runtime.rpc(node, '/api/lan/worker/task/' + identifier, method='GET')
+            row['cancel_requested'] = runtime.store.get('tasks', identifier)['cancel_requested']
+            if worker is None:
+                if row['cancel_requested']:
+                    worker = runtime.rpc(node, '/api/lan/worker/cancel/' + identifier,
+                                         {'kind': row['kind'], 'owner_id': row['owner_id']})
+                else:
+                    worker = runtime.rpc(node, '/api/lan/worker/submit', {
+                        'id': identifier, 'kind': row['kind'], 'owner_id': row['owner_id'],
+                        'payload': runtime.pack(row['payload'], row['kind'])})
+            elif row['cancel_requested'] and worker['record']['status'] not in FINAL:
+                runtime.rpc(node, '/api/lan/worker/cancel/' + identifier, {'kind': row['kind'], 'owner_id': row['owner_id']})
+            if worker:
+                raw = worker['record']
+                metadata = {key: row[key] for key in ('id', 'kind', 'lan', 'owner_id', 'device_name', 'user_name',
+                                                     'payload', 'node', 'created_at', 'cancel_requested')}
+                if row['kind'] == 'video':
+                    from .lan import ASSET_FIELDS
+                    metadata.update({key: row['payload'][key] for key in ASSET_FIELDS if key in row['payload']})
+                if row['kind'] == 'clone':
+                    metadata['request'] = row['request']
+                if row['kind'] == 'image':
+                    metadata['references'] = [{'url': f"/api/image-studio/jobs/{row['id']}/references/{index}",
+                                                'name': Path(value).name} for index, value in enumerate(row['payload'].get('image', []))]
+                safe = {key: value for key, value in raw.items() if key in RESULT_FIELDS}
+                if raw.get('upscale'):
+                    safe['upscale'] = {key: value for key, value in raw['upscale'].items() if key in {'status', 'output', 'error', 'filename'}}
+                row.update(safe, **metadata, execution_device=node.get('device_name', '本机'))
+                if raw['status'] in SUCCESS or row['kind'].startswith('image') and raw['status'] in FINAL and raw.get('images'):
+                    if (raw.get('upscale') or {}).get('status') in {'queued', 'running'}:
+                        row.update(status='running', phase='upscale', message='等待自动超分完成后统一保存作品')
+                        runtime.store.save('tasks', identifier, row)
+                        return
+                    works = self.collect(row, worker)
+                    completed_status = ('completed' if row['kind'].startswith('image') else 'done') if raw['status'] in SUCCESS else raw['status']
+                    row.update(status=completed_status, phase=completed_status,
+                               output=works[0]['output'], completed_at=time.time(), message='作品已保存并校验',
+                               images=works if row['kind'].startswith('image') else [], works=works)
+                    if row['kind'].startswith('image'):
+                        row['completed'] = len(works)
+                    row['name'] = works[0]['filename']
+                    if row['kind'] == 'clone':
+                        row['result'] = {'video': works[0]['output'], 'original_video': works[0]['output']}
+                    if len(works) > 1 and not row['kind'].startswith('image'):
+                        row['upscale'] = {'status': 'done', 'output': works[1]['output'], 'filename': works[1]['filename']}
+                        if row['kind'] == 'clone':
+                            row['result']['upscaled_video'] = works[1]['output']
+                    elif (row.get('upscale') or {}).get('status') == 'done':
+                        row['upscale'] = {'status': 'done', 'output': works[0]['output'], 'filename': works[0]['filename']}
+            row['updated_at'] = time.time()
+            with self.lock:
+                row['cancel_requested'] = runtime.store.get('tasks', identifier)['cancel_requested']
+                runtime.store.save('tasks', identifier, row)
+        except HTTPException as exc:
+            if exc.status_code == 409 and row['status'] == 'queued':
+                row['node'] = None
+                runtime.store.save('tasks', identifier, row)
+            elif exc.status_code in {400, 422}:
+                row.update(status='failed' if row['kind'].startswith('image') else 'error', error=str(exc.detail))
+                runtime.store.save('tasks', identifier, row)
+            else:
+                LOG.info('局域网任务 %s 等待节点恢复：%s', identifier, exc.detail)
+        except (OSError, ValueError) as exc:
+            LOG.info('局域网任务 %s 等待同步或保存重试：%s', identifier, exc)
+
+    def tick(self):
+        self.runtime.direct.tick()
+        if self.runtime.config.data['server']:
+            return
+        rows = [row for row in self.runtime.store.rows('tasks') if row['status'] not in FINAL]
+        own = self.runtime.config.data['device_id']
+        rows.sort(key=lambda row: (row['owner_id'] != own, row['created_at']))
+        # 同一节点只进行一笔分配；工作线程并行同步其他节点已在执行的任务。
+        for row in rows:
+            if row['id'] in self.pending and not self.pending[row['id']].done():
+                continue
+            if row['node']:
+                self.pending[row['id']] = self.pool.submit(self.sync, row['id'])
+            elif not any(not future.done() for key, future in self.pending.items()
+                         if not self.runtime.store.get('tasks', key).get('node')):
+                self.pending[row['id']] = self.pool.submit(self.sync, row['id'])
+        self.pending = {key: value for key, value in self.pending.items() if not value.done()}
+
+    def start(self):
+        def run():
+            while not self.stop_event.wait(1):
+                try:
+                    self.tick()
+                except Exception:
+                    LOG.exception('局域网任务同步失败')
+        self.thread = threading.Thread(target=run, daemon=True, name='lan-task-scheduler')
+        self.thread.start()
+
+    def stop(self):
+        self.stop_event.set()
+        self.pool.shutdown(wait=False, cancel_futures=True)

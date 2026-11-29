@@ -611,6 +611,16 @@ class JobManager:
             fallback = {"id": work_id, "filename": filename}
         return self._library.delete(work_id, fallback=fallback)
 
+    def forget_transferred(self, job_id: str) -> None:
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job and job.status != 'done':
+                raise ValueError('任务完成后才能清理已转移记录')
+            self._store.forget_transferred(job_id)
+            self._jobs.pop(job_id, None)
+            self._job_order.pop(job_id, None)
+            self._prompt_ids.pop(job_id, None)
+
     def _migrate_legacy_history(self) -> int:
         offset = 0
         imported = 0

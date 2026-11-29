@@ -11,6 +11,8 @@
     .companion-contact img{display:block;width:100%;max-height:55vh;object-fit:contain;margin-block:12px}
     @media(max-width:600px){.companion-software>span{display:none}}
 
+    #minimax-plan .lan-task-owner {display:block;text-align:right;color:var(--mm-muted);font-size:10px;margin-top:5px;}
+    #minimax-plan .work-reference {position:absolute;right:8px;bottom:8px;z-index:2;border:1px solid #79c99e55;border-radius:5px;padding:5px 8px;background:#1b2b22ed;color:var(--mm-green);font-size:10px;cursor:pointer;}
     #minimax-plan.reduce-motion *,
     #minimax-plan.reduce-motion *:before,
     #minimax-plan.reduce-motion *:after {
@@ -3244,6 +3246,8 @@
         <div class="page-head">
           <div class="filters">
             <div class="works-type-filter" role="group" aria-label="作品类型筛选">
+              <button type="button" data-works-owner="all" aria-pressed="true">全部作品</button>
+              <button type="button" data-works-owner="mine" aria-pressed="false">我的作品</button>
               <button type="button" data-works-type="all" aria-pressed="true">全部</button>
               <button type="button" data-works-type="video" aria-pressed="false">视频</button>
               <button type="button" data-works-type="image" aria-pressed="false">图片</button>
@@ -3326,6 +3330,7 @@
           <button class="active" type="button" data-setting="generation" aria-current="page">生成设置</button>
           <button type="button" data-setting="connection">连接与服务</button>
           <button type="button" data-setting="cluster">集群服务器</button>
+          <button type="button" data-setting="lan">局域网节点</button>
           <button type="button" data-setting="assistant">AI 助手</button>
           <button type="button" data-setting="api-config">API 配置</button>
           <details class="settings-nav-group">
@@ -3338,6 +3343,8 @@
           </details>
           <button type="button" data-setting="qwen-api">API Key</button>
           <button type="button" data-setting="files">文件与缓存</button>
+          <button type="button" data-setting="works-storage">作品保存位置</button>
+          <button type="button" data-setting="upload-cache">缓存管理</button>
           <button type="button" data-setting="app">应用偏好</button>
           <button type="button" data-setting="diagnostics">关于与诊断</button>
         </nav>
@@ -3351,6 +3358,9 @@
             <dialog class="cluster-dialog" data-cluster-editor aria-label="编辑集群服务器"><form><h2>编辑服务器</h2><label>编号<strong data-cluster-code></strong></label><label>名称<input name="name" required maxlength="60" aria-label="服务器名称" /></label><label>公网地址<input name="public_url" type="url" required aria-label="服务器公网地址" /></label><label class="cluster-enabled"><input name="enabled" type="checkbox" />接收任务</label><div role="status"></div><footer><button class="secondary" type="button" data-cluster-close>取消</button><button class="primary" type="submit">保存</button></footer></form></dialog>
             <dialog class="cluster-dialog" data-cluster-removal aria-label="删除集群服务器"><form><h2>删除服务器</h2><div data-cluster-delete-name></div><div role="status"></div><footer><button class="secondary" type="button" data-cluster-close>取消</button><button class="primary" type="submit">删除</button></footer></form></dialog>
           </div>
+          <div class="settings-pane" data-setting-pane="lan"></div>
+          <div class="settings-pane" data-setting-pane="works-storage"></div>
+          <div class="settings-pane" data-setting-pane="upload-cache"></div>
           <div class="settings-pane" data-setting-pane="service">
             <div class="settings-pane-head">
               <div>

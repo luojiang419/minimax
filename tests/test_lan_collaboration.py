@@ -1,0 +1,340 @@
+import hashlib
+import json
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+import httpx
+import pytest
+
+from app.lan_config import LanConfig, LanDiscovery
+from app.lan_storage import CollaborationStore, LanStorage, file_digest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def wait_for(check, seconds=20):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        try:
+            result = check()
+            if result:
+                return result
+        except (httpx.HTTPError, KeyError):
+            pass
+        time.sleep(.15)
+    raise AssertionError('等待隔离节点超时')
+
+
+def free_port(protocol=socket.SOCK_STREAM):
+    with socket.socket(socket.AF_INET,protocol) as listener:
+        listener.bind(('127.0.0.1', 0))
+        return listener.getsockname()[1]
+
+
+@pytest.fixture
+def devices(tmp_path):
+    processes = []
+    nodes = []
+    discovery_port = free_port(socket.SOCK_DGRAM)
+    video=tmp_path/'sample.mp4'
+    subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','color=c=0x315641:s=64x64:r=4','-t','2',
+                    '-c:v','mpeg4','-pix_fmt','yuv420p','-y',str(video)],check=True,capture_output=True)
+    for name in ['server', 'worker-b', 'worker-c', 'client-a', 'client-d']:
+        root = tmp_path / name
+        config = LanConfig(root)
+        config.save({'device_name': name, 'user_name': name + '-user', 'access_code': '0007',
+                     'compute_enabled': name.startswith('worker'), 'server_enabled': name == 'server'})
+        provider = root / 'config/assistant-providers.json'
+        provider.write_text(json.dumps([{'id': name, 'name': name, 'baseUrl': 'local://assistant',
+                                         'defaultModel': name, 'enabled': True}]), encoding='utf-8')
+        port = free_port()
+        import os
+        env = {**os.environ, 'MINIMAX_LAN_PORT': '0', 'MINIMAX_LAN_DISCOVERY_PORT': str(discovery_port),'MINIMAX_LAN_TEST_VIDEO':str(video)}
+        log = (tmp_path / (name + '.log')).open('w', encoding='utf-8')
+        process = subprocess.Popen([sys.executable, str(ROOT / 'tests/lan_fixture_server.py'), str(root), str(port)],
+                                   env=env, stdout=log, stderr=log)
+        processes.append((process, log))
+        url = f'http://127.0.0.1:{port}'
+        wait_for(lambda: httpx.get(url + '/api/lan/info').status_code == 200)
+        nodes.append({'name': name, 'root': root, 'url': url})
+    try:
+        yield nodes
+    finally:
+        for process, log in processes:
+            process.terminate()
+        for process, log in processes:
+            process.wait(timeout=10)
+            log.close()
+
+
+def test_config_access_code_and_role_persistence(tmp_path):
+    config = LanConfig(tmp_path)
+    config.save({'access_code': '0000000000009', 'device_name': '创作台 A', 'server_enabled': True})
+    restored = LanConfig(tmp_path)
+    assert restored.data['access_code'] == '0000000000009'
+    assert restored.data['device_id'] == config.data['device_id']
+    assert restored.data['compute_enabled'] is True
+    with pytest.raises(ValueError):
+        restored.save({'access_code': 'abc'})
+
+
+def test_discovery_ages_out_and_does_not_expose_access_code():
+    import time
+    discovery = LanDiscovery(lambda: {'device_id': 'self'})
+    discovery.receive({'protocol': 'minimax-lan-v1', 'device_id': 'peer', 'device_name': 'A',
+                       'port': 47864, 'access_code': 'secret'}, '192.168.1.20')
+    assert discovery.devices()[0]['base_url'] == 'http://192.168.1.20:47864'
+    assert 'access_code' not in discovery.devices()[0]
+    discovery.peers['peer']['last_seen'] = time.monotonic() - 9
+    assert discovery.devices() == []
+
+
+def test_material_deduplication_and_verified_shared_storage(tmp_path):
+    from types import SimpleNamespace
+    runtime = SimpleNamespace(root=tmp_path, config=LanConfig(tmp_path), store=CollaborationStore(tmp_path))
+    storage = LanStorage(runtime, tmp_path / 'input', tmp_path / 'default')
+    content = b'\x89PNG\r\n\x1a\nfixture'
+    digest = hashlib.sha256(content).hexdigest()
+    with ThreadPoolExecutor(4) as pool:
+        results = list(pool.map(lambda _: storage.upload(content, '图片.png', digest), range(4)))
+    assert sum(not item['reused'] for item in results) == 1
+    assert len(list((tmp_path / 'input/h3_refs/lan').glob('*.png'))) == 1
+    with pytest.raises(ValueError):
+        storage.upload(b'wrong', '图片.png', digest)
+    storage.set_paths(str(tmp_path / 'network-drive'), '\\\\192.168.1.10\\团队作品')
+    source = tmp_path / 'original.png'
+    source.write_bytes(content)
+    work = storage.publish(source, {'id': 'one', 'media_type': 'image'})
+    assert work['shared_path'] == '\\\\192.168.1.10\\团队作品\\lan-one.png'
+    assert file_digest(work['local_path']) == digest
+    assert source.read_bytes() == content
+    storage.cache_dir.mkdir(parents=True)
+    (storage.cache_dir / 'upload.part').write_bytes(b'cache')
+    assert storage.clear_cache()['bytes'] == 0
+    assert source.is_file() and Path(work['local_path']).is_file()
+
+
+def test_isolated_clients_server_workers_and_assistant_balance(devices):
+    server, worker_b, worker_c, client_a, client_d = devices
+    server_url = server['url']
+    # 使用实际发现公布的端口，无须绑定节点 IP。
+    found = wait_for(lambda: (lambda data: data if len(data['devices']) >= 4 else None)(
+        httpx.get(server_url + '/api/lan/local/state').json()))
+    peers = {peer['device_name']: peer for peer in found['devices']}
+    panel = {'compute_nodes': [{'address': peers[name]['base_url'], 'name': name, 'enabled': True}
+                               for name in ['worker-b', 'worker-c']]}
+    # 第三台通过原计算 API 添加，关闭 LAN 自动共享仍可作为手动配置的云端节点。
+    panel['compute_nodes'][1]['address']=worker_c['url']
+    httpx.post(worker_c['url']+'/api/lan/local/settings',json={'compute_enabled':False}).raise_for_status()
+    (server['root'] / 'config/control-panel-settings.json').write_text(json.dumps(panel), encoding='utf-8')
+    httpx.post(server_url+'/api/lan/local/storage',json={'works_directory':str(server['root']/'saved-works'),
+               'shared_directory':'\\\\192.168.1.10\\团队作品'}).raise_for_status()
+    for node in [client_a, client_d]:
+        bad = httpx.post(node['url'] + '/api/lan/local/connect', json={'base_url': server_url, 'access_code': 'wrong'})
+        assert bad.status_code == 401
+        response = httpx.post(node['url'] + '/api/lan/local/connect', json={'base_url': server_url, 'access_code': '0007'})
+        assert response.status_code == 200, response.text
+        assert response.json()['server']['device_name'] == 'server'
+        assert 'token' not in response.json()['server']
+    forwarded=httpx.get(client_a['url']+'/api/test-forward',headers={'Authorization':'Bearer local-only',
+        'Cookie':'local-only=value','X-Minimax-Cluster-Key':'local-only'}).json()
+    assert all(value is None for value in forwarded.values())
+    def optimize(index):
+        node = client_a if index % 2 else client_d
+        return httpx.post(node['url'] + '/api/lan/assistant/optimize',
+                          json={'prompt': 'request-' + str(index), 'providerId': 'client-local',
+                                'apiKey': 'must-not-forward', 'model': 'client-local'}, timeout=20).json()
+    with ThreadPoolExecutor(6) as pool:
+        optimized = list(pool.map(optimize, range(6)))
+    models = [item['optimizer']['model'] for item in optimized]
+    assert set(models) == {'worker-b', 'worker-c'}
+    assert abs(models.count('worker-b') - models.count('worker-c')) <= 1
+    for worker in [worker_b, worker_c]:
+        calls = httpx.get(worker['url'] + '/test/events').json()
+        assert all('apiKey' not in call['request'] and 'providerId' not in call['request']
+                   for call in calls if call['type'] == 'assistant')
+    assert httpx.get(client_a['url'] + '/test/events').json() == []
+    # 真实 HTTP 提交三笔任务，执行器只是写入固定媒体头，不执行模型。
+    ids = []
+    for index in range(4):
+        response = httpx.post(client_a['url'] + '/api/generate', json={'prompt': 'fixture-' + str(index)}, timeout=15)
+        assert response.status_code == 200, response.text
+        row = response.json()
+        ids.append(row['id'])
+        assert row['device_name'] == 'client-a' and row['user_name'] == 'client-a-user'
+    def completed():
+        rows = [httpx.get(client_a['url'] + '/api/jobs/' + identifier).json() for identifier in ids]
+        return rows if all(row['status'] == 'done' for row in rows) else None
+    rows = wait_for(completed, seconds=40)
+    works = httpx.get(client_a['url'] + '/api/works/page?media_type=all&mine=true').json()['items']
+    assert len(works) == 4
+    assert all(Path(work['local_path']).is_file() and file_digest(work['local_path']) == work['sha256'] for work in works)
+    thumb=httpx.get(client_a['url']+f"/api/lan/works/{works[0]['id']}/thumbnail")
+    assert thumb.status_code==200 and thumb.content.startswith(b'\xff\xd8')
+    assert all(row['owner_id'] == found['device_id'] or row['device_name'] == 'client-a' for row in rows)
+    assert httpx.get(client_a['url'] + '/test/events').json() == []
+    assert any(row['execution_device'] in {'worker-b','worker-c'} for row in rows)
+    assert httpx.get(client_d['url']+'/api/works/page?media_type=all&mine=true').json()['items']==[]
+    shared = httpx.get(client_a['url']+f"/api/lan/works/{works[0]['id']}/path").json()['path']
+    assert shared.startswith('\\\\192.168.1.10\\团队作品\\')
+    # 不完整下载确认必须保留文件；完整 SHA 确认只删除对应远端副本。
+    receipt=httpx.post(server_url+'/api/lan/transfer/manifest',json={'id':works[0]['job_id'],'kind':'video','output':works[0]['output']}).json()
+    failed=httpx.post(server_url+'/api/lan/transfer/confirm',json={**receipt,'size':receipt['size']-1})
+    assert failed.status_code==409 and Path(works[0]['local_path']).is_file()
+    local_copy=client_a['root']/'downloaded.mp4'
+    local_copy.write_bytes(httpx.get(client_a['url']+works[0]['output']).content)
+    assert file_digest(local_copy)==receipt['sha256']
+    httpx.post(server_url+'/api/lan/transfer/confirm',json=receipt).raise_for_status()
+    assert local_copy.is_file() and not Path(works[0]['local_path']).exists()
+    assert httpx.post(server_url+'/api/lan/transfer/confirm',json=receipt).json()['deleted']
+    # 跨用户内容去重，未命中时上传一次；清理本机上传缓存不影响服务器素材。
+    content=b'\x89PNG\r\n\x1a\nshared-fixture'
+    digest=hashlib.sha256(content).hexdigest()
+    assert httpx.get(client_a['url']+'/api/lan/materials/'+digest).status_code==404
+    uploaded=httpx.put(client_a['url']+'/api/lan/materials/'+digest+'?filename=shared.png',content=content).json()
+    reused=httpx.get(client_d['url']+'/api/lan/materials/'+digest).json()
+    assert uploaded['relative']==reused['relative']
+    assert httpx.get(client_a['url']+'/api/lan/local/cache').json()['count']==1
+    httpx.delete(client_a['url']+'/api/lan/local/cache').raise_for_status()
+    assert httpx.get(client_d['url']+'/api/lan/materials/'+digest).status_code==200
+    # 图片批次与素材克隆均经真实节点协议执行，保持统一作品目录。
+    reference_url='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+    image_job=httpx.post(client_a['url']+'/api/image-studio/jobs',json={'prompt':'image fixture','n':2,'image':[reference_url]}).json()
+    image_result=wait_for(lambda:(lambda row:row if row['status']=='completed' else None)(
+        httpx.get(client_a['url']+'/api/image-studio/jobs/'+image_job['id']).json()),seconds=35)
+    assert len(image_result['images'])==2
+    assert all(len(image['id'])==32 for image in image_result['images'])
+    assert all('localPath' not in image and 'clientLocal' not in image for image in image_result['images'])
+    assert httpx.get(client_a['url']+image_result['references'][0]['url']).content.startswith(b'\x89PNG')
+    image=image_result['images'][0]
+    assert httpx.get(client_a['url']+f"/api/image-studio/images/{image['id']}/file").content.startswith(b'\x89PNG')
+    material=httpx.post(client_a['url']+f"/api/lan/works/{image['id']}/reference",json={}).json()
+    clone_asset=httpx.post(client_a['url']+f"/api/lan/materials/{material['sha256']}/clone",json={}).json()
+    clone_job=httpx.post(client_a['url']+'/api/clone/tasks/generate',json={'prompt':'clone fixture','input_mode':'materials','reference_images':[clone_asset['id']]}).json()
+    clone_result=wait_for(lambda:(lambda row:row if row['status']=='done' else None)(
+        httpx.get(client_a['url']+'/api/clone/tasks/'+clone_job['id']).json()),seconds=35)
+    assert clone_result['kind']=='generate' and clone_result['result']['video'].startswith('/api/lan/works/')
+    assert len(httpx.get(client_a['url']+'/api/image-studio/images').json()['images'])==2
+    variant_job=httpx.post(client_a['url']+'/api/generate',json={'prompt':'auto upscale fixture','_fixture_upscale':True}).json()
+    variant_result=wait_for(lambda:(lambda row:row if row['status']=='done' else None)(
+        httpx.get(client_a['url']+'/api/jobs/'+variant_job['id']).json()),seconds=35)
+    assert len(variant_result['works'])==2 and variant_result['upscale']['status']=='done'
+    assert variant_result['works'][1]['isUpscaleVariant']
+    assert variant_result['upscale']['output']==variant_result['works'][1]['output']
+    manual=httpx.post(client_a['url']+'/api/upscale',json={'filename':variant_result['works'][0]['filename']}).json()
+    manual_result=wait_for(lambda:(lambda row:row if row['status']=='done' else None)(
+        httpx.get(client_a['url']+'/api/upscale/'+manual['task_id']).json()),seconds=35)
+    assert manual_result['works'][0]['isUpscaleVariant']
+    import base64,zipfile,io
+    result=httpx.post(server_url+'/test/image-optimize',json={'prompt':'image assistant route','reference':base64.b64encode(b'pixel-fixture').decode()}).json()
+    assert result['optimizer']['model'] in {'worker-b','worker-c'}
+    batch=httpx.post(client_a['url']+'/api/works/download-batch',json={'filenames':[variant_result['works'][0]['filename']]}).content
+    with zipfile.ZipFile(io.BytesIO(batch)) as archive:assert len(archive.namelist())==1
+    # 聊天只用服务器自身助手，优化才分配到节点。
+    chat=httpx.post(client_a['url']+'/api/lan/assistant/chat',json={'messages':[{'role':'user','content':'hello'}],'model':'client'}).json()
+    assert chat.startswith('server:')
+    # 忙碌节点不能接收其他设备；断开服务器后可走自主算力池。
+    httpx.post(worker_b['url']+'/test/busy').raise_for_status()
+    rejected=httpx.post(worker_b['url']+'/api/lan/worker/submit',json={'id':'foreign','kind':'video','owner_id':'foreign','payload':{'prompt':'do not execute'}})
+    assert rejected.status_code==409
+    httpx.delete(worker_b['url']+'/test/busy').raise_for_status()
+    import uuid
+    canceled_id=str(uuid.uuid4())
+    canceled=httpx.post(worker_b['url']+'/api/lan/worker/cancel/'+canceled_id,json={'kind':'video','owner_id':'cancellation-fixture'}).json()
+    assert canceled['record']['status']=='canceled'
+    delivered=httpx.post(worker_b['url']+'/api/lan/worker/submit',json={'id':canceled_id,'kind':'video','owner_id':'cancellation-fixture','payload':{'prompt':'must not run'}}).json()
+    assert delivered['record']['status']=='canceled'
+    httpx.post(server_url+'/test/busy').raise_for_status()
+    for worker in [worker_b,worker_c]:httpx.post(worker['url']+'/test/lose-ack',json={'enabled':True}).raise_for_status()
+    interrupted=httpx.post(client_a['url']+'/api/generate',json={'prompt':'lost confirmation fixture'}).json()
+    recovered=wait_for(lambda:(lambda row:row if row['status']=='done' else None)(
+        httpx.get(client_a['url']+'/api/jobs/'+interrupted['id']).json()),seconds=35)
+    assert Path(recovered['works'][0]['local_path']).is_file()
+    generated=[event for worker in [worker_b,worker_c] for event in httpx.get(worker['url']+'/test/events').json() if event.get('type')=='generate' and event.get('id')==interrupted['id']]
+    assert len(generated)==1
+    own=httpx.post(server_url+'/api/generate',json={'prompt':'server personal copy','_fixture_unsafe':True,'localPath':'C:/not-a-real-private-file.png'}).json()
+    own_result=wait_for(lambda:(lambda row:row if row['status']=='done' else None)(
+        httpx.get(server_url+'/api/jobs/'+own['id']).json()),seconds=35)
+    assert 'localPath' not in own_result and 'clientLocal' not in own_result and 'cloud' not in own_result
+    work=own_result['works'][0]
+    assert Path(work['local_copy_path']).is_file() and Path(work['local_path']).is_file()
+    assert Path(work['local_copy_path'])!=Path(work['local_path'])
+    assert httpx.get(server_url+f"/api/lan/works/{work['id']}/path").json()['path']==work['local_copy_path']
+    partial=httpx.post(client_a['url']+'/api/image-studio/jobs',json={'prompt':'partial cancel','n':3,'_fixture_partial_cancel':True}).json()
+    partial_result=wait_for(lambda:(lambda row:row if row['status']=='canceled' else None)(
+        httpx.get(client_a['url']+'/api/image-studio/jobs/'+partial['id']).json()),seconds=35)
+    assert len(partial_result['images'])==2 and partial_result['completed']==2
+    direct=httpx.post(client_a['url']+'/api/generation-providers/image/jobs',json={'prompt':'server API creation'}).json()
+    assert direct['lan'] and direct['device_name']=='client-a'
+    def direct_saved():
+        values=httpx.get(client_a['url']+'/api/works/page?media_type=image&mine=true&limit=200').json()['items']
+        return next((value for value in values if value.get('job_id')==direct['id']),None)
+    archived=wait_for(direct_saved,seconds=35)
+    assert Path(archived['local_path']).parent==server['root']/'saved-works'
+    httpx.delete(server_url+'/test/busy').raise_for_status()
+    for worker in [worker_b,worker_c]:httpx.post(worker['url']+'/test/lose-ack',json={'enabled':False}).raise_for_status()
+    httpx.post(client_d['url']+'/api/lan/local/disconnect').raise_for_status()
+    httpx.post(client_d['url']+'/test/busy').raise_for_status()
+    standalone=httpx.post(client_d['url']+'/api/generate',json={'prompt':'standalone pool'}).json()
+    standalone_result=wait_for(lambda:(lambda row:row if row['status']=='done' else None)(
+        httpx.get(client_d['url']+'/api/jobs/'+standalone['id']).json()),seconds=35)
+    assert standalone_result['device_name']=='client-d' and standalone_result['execution_device']!='client-d'
+    httpx.delete(client_d['url']+'/test/busy').raise_for_status()
+    # 新旧作品统一分页，公共 API 原结果不被共享作品合并改写。
+    httpx.post(server_url+'/test/legacy',json={'count':251}).raise_for_status()
+    first=httpx.get(client_a['url']+'/api/works/page?media_type=all&limit=2&offset=0').json()
+    second=httpx.get(client_a['url']+'/api/works/page?media_type=all&limit=2&offset=2').json()
+    assert first['total']>251 and second['total']==first['total']
+    assert {item['id'] for item in first['items']}.isdisjoint(item['id'] for item in second['items'])
+    original=httpx.get(server_url+'/api/works/page?limit=2',headers={'Authorization':'Bearer fixture'}).json()
+    assert original['total']==251
+    httpx.post(server_url+'/test/legacy',json={'count':0}).raise_for_status()
+    # 两个独立浏览器上下文读取真实服务状态，客户机助手只有服务器来源。
+    from playwright.sync_api import sync_playwright, expect
+    with sync_playwright() as p:
+        browser=p.chromium.launch(headless=True,channel='chrome')
+        contexts=[browser.new_context(viewport={'width':1440,'height':1080}) for _ in range(2)]
+        screenshots=ROOT/'.tmp/lan363-verification/browser'
+        screenshots.mkdir(parents=True,exist_ok=True)
+        for context,node in zip(contexts,[server,client_a]):
+            page=context.new_page()
+            errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
+            page.goto(node['url']+'/test/layout')
+            page.wait_for_function('window.ready===true')
+            expect(page.get_by_role('heading',name='局域网节点',exact=True)).to_be_visible()
+            if node==client_a:
+                expect(page.get_by_role('switch',name='作为算力节点',exact=True)).to_be_disabled()
+                assert page.evaluate('providers().length')==1
+                assert page.evaluate('providers()[0].serverManaged')
+                blocked=page.evaluate("async()=>{try{await assistant('local_assistant',{request:{action:'load'}});return false}catch(error){return error.message}}")
+                assert '本地 AI 助手不可选' in blocked
+            page.screenshot(path=str(screenshots/(node['name']+'.png')),full_page=True)
+            page.set_viewport_size({'width':390,'height':844})
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+            assert not errors,errors
+        httpx.post(client_a['url']+'/test/offline-server',json={'base_url':f'http://127.0.0.1:{free_port()}'}).raise_for_status()
+        offline=httpx.get(client_a['url']+'/api/lan/local/state',timeout=10).json()
+        assert offline['server'] and offline['server_error'] and not offline['assistant']['enabled']
+        page=contexts[1].new_page()
+        page.goto(client_a['url']+'/test/layout')
+        page.wait_for_function('window.ready===true')
+        expect(page.get_by_role('button',name='断开服务器',exact=True)).to_be_visible()
+        page.get_by_role('button',name='断开服务器',exact=True).click()
+        expect(page.get_by_text('自主计算 · 空闲算力自动协作',exact=True)).to_be_visible()
+        browser.close()
+
+
+def test_image_optimizer_routes_before_local_provider_selection(tmp_path,monkeypatch):
+    from types import SimpleNamespace
+    import app.lan_assistant as routing
+    from app.image_prompt_optimizer import optimize_image_prompt
+    calls=[]
+    assistants=SimpleNamespace(optimize_image=lambda prompt,references,options:(calls.append((prompt,references,options)) or {'prompt':'node optimized','optimizer':{'source':'assistant'}}))
+    runtime=SimpleNamespace(root=tmp_path,config=SimpleNamespace(data={'server_enabled':True}),configured_nodes=lambda:[{'base_url':'node'}],assistants=assistants)
+    monkeypatch.setattr(routing,'_runtime',runtime)
+    assert optimize_image_prompt('brief',[b'pixels'],width=640,height=360)['prompt']=='node optimized'
+    assert calls[0][1]==[b'pixels'] and calls[0][2]['width']==640

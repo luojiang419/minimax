@@ -59,6 +59,11 @@ def install_routes(app, store: WorkRatings, output_dir: Path, image_studio=None)
             image_names = {item["filename"] for item in image_studio.work_items()
                            if principal.role != "api" or item.get("key_id") == principal.id}
         for name in names:
+            lan = getattr(app.state, 'lan', None)
+            if lan is not None and not request.headers.get('authorization'):
+                work = next((work for work in lan.store.rows('works') if work['filename'] == name), None)
+                if work and Path(work['local_path']).is_file():
+                    continue
             if name in image_names:
                 continue
             path = output_dir / name

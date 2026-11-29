@@ -361,6 +361,31 @@ async fn open_work_video_path(source_filename: String) -> Result<(), String> {
     }).await.map_err(|err| format!("打开作品目录异常结束：{err}"))?
 }
 
+#[tauri::command]
+async fn open_collaboration_path(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let target = PathBuf::from(path);
+        if !target.is_absolute() { return Err("共享作品路径必须是本地绝对路径或 UNC 路径".to_string()); }
+        if target.is_dir(){
+            #[cfg(windows)] {use std::os::windows::process::CommandExt;Command::new("explorer.exe").arg(&target).creation_flags(0x08000000).spawn().map_err(|error|error.to_string())?;}
+            #[cfg(not(windows))] {open_target(&target.to_string_lossy())?;}
+            return Ok(());
+        }
+        if !target.is_file() { return Err("作品共享路径不可访问，请检查共享权限或网络驱动器".to_string()); }
+        #[cfg(windows)] { reveal_work_video(&target)?; }
+        #[cfg(not(windows))] { open_target(&target.parent().unwrap().to_string_lossy())?; }
+        Ok(())
+    }).await.map_err(|error| format!("打开共享作品目录失败：{error}"))?
+}
+
+#[tauri::command]
+fn lan_device_identity() -> Result<Option<String>, String> {
+    let path=project_root()?.join("config/lan-collaboration.json");
+    if !path.is_file(){return Ok(None);}
+    let value:Value=serde_json::from_slice(&fs::read(path).map_err(|error|error.to_string())?).map_err(|error|error.to_string())?;
+    Ok(value["device_id"].as_str().map(str::to_string))
+}
+
 #[cfg(windows)]
 fn reveal_work_video(path: &Path) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
@@ -2001,6 +2026,10 @@ fn node_work_url(base_url: &str, output: &str) -> Result<(url::Url, String), Str
         image_works::image_path(Path::new(""), id)?;
         return Ok((base.join(output).map_err(|_| "节点图片地址无效")?, format!("{id}.png")));
     }
+    if let Some(id) = output.strip_prefix("/api/lan/works/").and_then(|value| value.strip_suffix("/file")) {
+        if id.is_empty() || !id.chars().all(|ch| ch.is_ascii_hexdigit() || ch=='-') { return Err("局域网作品编号无效".into()); }
+        return Ok((base.join(output).map_err(|_| "局域网作品地址无效")?, format!("{id}.mp4")));
+    }
     let filename = output.strip_prefix("/outputs/").ok_or("节点作品路径无效")?;
     if filename.is_empty() || filename.chars().any(|ch| matches!(ch, '/' | '\\' | '?' | '#')) || filename == "." || filename == ".." {
         return Err("节点作品文件名无效".into());
@@ -2938,6 +2967,8 @@ fn main() {
             assistant::get_assistant_settings,
             assistant::set_assistant_enabled,
             open_work_video_path,
+            open_collaboration_path,
+            lan_device_identity,
             list_local_works,
             persist_work_ratings,
             delete_local_image_work,

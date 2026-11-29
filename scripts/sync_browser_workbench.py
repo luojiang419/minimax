@@ -15,6 +15,7 @@ FILES = (
     'local-assistant.js', 'local-assistant.css', 'local-assistant-downloads.js',
     'video-source-editor.js', 'video-source-editor.css', 'clone-center/clip-timeline.js',
     'compute-pool.js', 'compute-pool.css',
+    'lan-settings.js', 'lan-settings.css', 'lan-template.js', 'lan-client.js',
     'cluster-settings.js', 'cluster-settings.css',
     'image-download.js',
     'video-comparison.js', 'video-comparison-dialog.js', 'video-comparison.css',
@@ -54,7 +55,7 @@ def desktop_outputs(root: Path = ROOT) -> dict[Path, bytes]:
     source = root / 'desktop-workbench/src'
     data = {source / folder / name: (source / name).read_bytes()
             for folder in ('clone-center', 'image-studio')
-            for name in ('media-upload.js', 'submission-queue.js', 'cloud-error-zh.js', 'viewport.js')}
+            for name in ('media-upload.js', 'submission-queue.js', 'cloud-error-zh.js', 'viewport.js', 'lan-client.js')}
     data[source / 'clone-center/references.js'] = (source / 'references.js').read_bytes()
     data[source / 'clone-center/references.css'] = (source / 'references.css').read_bytes()
     for name in ('references.js', 'references.css'):
@@ -90,10 +91,11 @@ def outputs(root: Path = ROOT) -> dict[Path, bytes]:
             if path.is_file() and not any(part in ('__pycache__', 'node_modules') for part in path.parts):
                 data[web / folder / path.relative_to(source / folder)] = path.read_bytes()
     for name in ('generation-api.js', 'generation-api.css', 'generation-eta.js', 'generation-service.js', 'service-endpoint.js', 'task-time.js', 'submission-queue.js',
-                 'resolution-selectors.js', 'reference-image.js', 'motion.js', 'motion.css', 'cloud-error-zh.js', 'interval-editor.js', 'interval-editor.css', 'batch-tasks.js', 'batch-tasks.css', 'references.js', 'interval-plan.js', 'interval-submission.js', 'shot-detection.js', 'shot-model.js', 'shot-model-worker.js', 'shot-model-manifest.js', 'interval-timeline.js', 'media-upload.js'):
+                 'resolution-selectors.js', 'reference-image.js', 'lan-client.js', 'motion.js', 'motion.css', 'cloud-error-zh.js', 'interval-editor.js', 'interval-editor.css', 'batch-tasks.js', 'batch-tasks.css', 'references.js', 'interval-plan.js', 'interval-submission.js', 'shot-detection.js', 'shot-model.js', 'shot-model-worker.js', 'shot-model-manifest.js', 'interval-timeline.js', 'media-upload.js'):
         data[web / name] = generated if name=='shot-model-manifest.js' else (source / name).read_bytes()
     for name in ('clone-center','image-studio'):
         data[web / name / 'viewport.js'] = (source / 'viewport.js').read_bytes()
+        data[web / name / 'lan-client.js'] = (source / 'lan-client.js').read_bytes()
         data[web / name / 'media-upload.js'] = (source / 'media-upload.js').read_text(encoding='utf-8').encode('utf-8')
         data[web / name / 'submission-queue.js'] = (source / 'submission-queue.js').read_text(encoding='utf-8').encode('utf-8')
         data[web / name / 'cloud-error-zh.js'] = (source / 'cloud-error-zh.js').read_text(encoding='utf-8').encode('utf-8')

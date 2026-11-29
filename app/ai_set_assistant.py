@@ -32,9 +32,10 @@ class StageAssistant:
             from .local_assistant_models import ready_models
             names = {row['id']:row['name'] for row in ready_models()}
         return {'providers': [
-            {'id': p['id'], 'name': p.get('name') or p['id'], 'default_model': p['defaultModel'],
-             'chat_models': list(dict.fromkeys([p['defaultModel'], *(p.get('models') or [])])),
-             **({'chat_model_names':names} if p['baseUrl']=='local://assistant' else {})}
+            {'id': p['id'], 'name': p.get('name') or p['id'],
+             'default_model': names.get(p['defaultModel'],p['defaultModel']) if p['baseUrl']=='local://assistant' else p['defaultModel'],
+             'chat_models': [names.get(model,model) if p['baseUrl']=='local://assistant' else model
+                             for model in dict.fromkeys([p['defaultModel'], *(p.get('models') or [])])]}
             for p in providers
         ], 'default_provider_ids': {'chat': next((p['id'] for p in providers if p['baseUrl']=='local://assistant'),
                                                  providers[0]['id'] if providers else '')}}
@@ -42,6 +43,11 @@ class StageAssistant:
     async def complete(self, owner, packet, publish):
         provider = next((p for p in self.configured(owner) if p['id']==packet.get('provider')), None)
         model = packet.get('model')
+        if provider and provider['baseUrl']=='local://assistant':
+            from .local_assistant_models import ready_models
+            allowed = [provider['defaultModel'], *(provider.get('models') or [])]
+            aliases = {row['name']:row['id'] for row in ready_models() if row['id'] in allowed}
+            model = aliases.get(model,model)
         if not provider or model not in [provider['defaultModel'], *(provider.get('models') or [])]:
             raise HTTPException(422, '请在设置 › AI 助手启用并选择已配置的模型')
         history = packet.get('messages', [])

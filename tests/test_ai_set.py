@@ -7,26 +7,27 @@ from app.ai_set import install_ai_set
 from app.ai_set_assistant import StageAssistant
 
 
-def test_local_stage_models_keep_ids_and_expose_readable_names(tmp_path,monkeypatch):
+def test_local_stage_selector_exposes_readable_names(tmp_path,monkeypatch):
     adapter=StageAssistant(tmp_path)
     monkeypatch.setattr(adapter,'configured',lambda owner:[{'id':'local','name':'本地助手','baseUrl':'local://assistant','defaultModel':'public-gguf-fixture','models':['public-gguf-fixture']}])
     monkeypatch.setattr('app.local_assistant_models.ready_models',lambda:[{'id':'public-gguf-fixture','name':'Qwen3.5 27B · Q4_K_M'}])
     provider,=adapter.public(None)['providers']
-    assert provider['chat_models']==['public-gguf-fixture']
-    assert provider['chat_model_names']['public-gguf-fixture']=='Qwen3.5 27B · Q4_K_M'
+    assert provider['chat_models']==['Qwen3.5 27B · Q4_K_M']
+    assert provider['default_model']=='Qwen3.5 27B · Q4_K_M'
 
 
 def test_local_stage_tool_calls_use_structured_json(tmp_path,monkeypatch):
     import asyncio
     adapter=StageAssistant(tmp_path);calls=[]
     monkeypatch.setattr(adapter,'configured',lambda owner:[{'id':'local','baseUrl':'local://assistant','defaultModel':'fixture'}])
+    monkeypatch.setattr('app.local_assistant_models.ready_models',lambda:[{'id':'fixture','name':'Qwen3.5 27B'}])
     def complete(model,messages,**options):
-        calls.append(options)
+        calls.append((model,options))
         return '{"tool":"finish","arguments":{"summary":"完成"}}'
     monkeypatch.setattr('app.local_assistant_runtime.complete',complete)
     async def publish(value):pass
-    result=asyncio.run(adapter.complete(None,{'provider':'local','model':'fixture','system_prompt':'输出片场工具JSON','message':'搭建擂台'},publish))
-    assert 'finish' in result['text'] and calls==[{'json_mode':True}]
+    result=asyncio.run(adapter.complete(None,{'provider':'local','model':'Qwen3.5 27B','system_prompt':'输出片场工具JSON','message':'搭建擂台'},publish))
+    assert 'finish' in result['text'] and calls==[('fixture',{'json_mode':True})]
 
 
 def test_ai_set_storage_and_assistant_settings(tmp_path, monkeypatch):

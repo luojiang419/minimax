@@ -48,6 +48,7 @@ from .jobs import JobManager
 from .prompt_optimizer import load_assistant_providers, optimize_preferred_prompt
 from .public_release import enabled as public_release_enabled
 from .assistant_settings import load_assistant_settings
+from .submission_prompt import prepare_submission_prompt
 from .thumbnails import video_thumbnail
 from .web_assets import WorkbenchAssetCache
 
@@ -313,6 +314,7 @@ def restart_comfy(request: Request) -> dict:
 def generate(payload: dict) -> dict:
     try:
         payload = _archive_api_reference_payload(payload)
+        payload = prepare_submission_prompt(payload)
         job = jobs.create(payload)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -356,6 +358,7 @@ async def generate_upload(
     prompt: str = Form(...),
     user_brief: str = Form(""),
     prompt_plan: str = Form(""),
+    assistant_prepared: bool = Form(False),
     mode: str = Form("keyframes"),
     reference_model: str = Form("ref2va"),
     resolution: str = Form("0.2MP 16:9 - 608x352"),
@@ -373,6 +376,7 @@ async def generate_upload(
         "reference_model": reference_model,
         "prompt": prompt,
         "user_brief": user_brief,
+        "assistant_prepared": assistant_prepared,
         "resolution": resolution,
         "duration": duration,
         "steps": steps,
@@ -415,6 +419,7 @@ async def generate_upload(
     if saved_reference_audios:
         payload["reference_audios"] = saved_reference_audios
     try:
+        payload = await asyncio.to_thread(prepare_submission_prompt, payload)
         job = jobs.create(payload)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

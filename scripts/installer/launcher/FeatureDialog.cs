@@ -21,6 +21,10 @@ namespace MiniMaxBootstrap {
             string[] descriptions={"包含基础模型、Turbo、扩展 LoRA 与编码器。","完整准备参考视频生成模型。","完整准备图片生成与编辑模型。","自动准备隔离环境与抠图模型。","包括语义分析、深度、质量分割、SAM2 跟踪与超分。"};
 #if OFFLINE_RESOURCES
             descriptions=new[]{"标准、Turbo、VSA 与扩展权重，均从本地安装。","Ref2VA 权重从离线分卷补齐。","图片生成与编辑模型离线补齐。","从本地补齐隔离环境与抠图模型。","语义分析、深度、跟踪、Real-ESRGAN 与 VOSR2。"};
+            if(manifest.profile=="basic"){
+                titles=new[]{"H3 标准视频","H3 标准参考视频","Qwen 2.1 图片创作","透明背景（使用时自动补齐）","Real-ESRGAN 2× 超分"};
+                descriptions=new[]{"标准视频模型、编码器、VAE 和基础 Turbo，离线安装。","预置 Ref2VA，支持标准参考视频生成。","Qwen 2.1 图片生成与编辑模型，离线安装。","此离线包不预装该模型，可在工作台按需选用。","只预置 2× 超分模型；其他超分方式按需补齐。"};
+            }
 #endif
             switches=new GlowSwitch[Keys.Length];
             for(int i=0;i<Keys.Length;i++) {

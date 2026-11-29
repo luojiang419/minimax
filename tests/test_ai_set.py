@@ -7,6 +7,15 @@ from app.ai_set import install_ai_set
 from app.ai_set_assistant import StageAssistant
 
 
+def test_local_stage_models_keep_ids_and_expose_readable_names(tmp_path,monkeypatch):
+    adapter=StageAssistant(tmp_path)
+    monkeypatch.setattr(adapter,'configured',lambda owner:[{'id':'local','name':'本地助手','baseUrl':'local://assistant','defaultModel':'public-gguf-fixture','models':['public-gguf-fixture']}])
+    monkeypatch.setattr('app.local_assistant_models.ready_models',lambda:[{'id':'public-gguf-fixture','name':'Qwen3.5 27B · Q4_K_M'}])
+    provider,=adapter.public(None)['providers']
+    assert provider['chat_models']==['public-gguf-fixture']
+    assert provider['chat_model_names']['public-gguf-fixture']=='Qwen3.5 27B · Q4_K_M'
+
+
 def test_ai_set_storage_and_assistant_settings(tmp_path, monkeypatch):
     async def owner(request):
         account = request.headers.get('x-test-account')

@@ -27,9 +27,14 @@ class StageAssistant:
 
     def public(self, owner):
         providers = self.configured(owner)
+        names = {}
+        if any(p['baseUrl'] == 'local://assistant' for p in providers):
+            from .local_assistant_models import ready_models
+            names = {row['id']:row['name'] for row in ready_models()}
         return {'providers': [
             {'id': p['id'], 'name': p.get('name') or p['id'], 'default_model': p['defaultModel'],
-             'chat_models': list(dict.fromkeys([p['defaultModel'], *(p.get('models') or [])]))}
+             'chat_models': list(dict.fromkeys([p['defaultModel'], *(p.get('models') or [])])),
+             **({'chat_model_names':names} if p['baseUrl']=='local://assistant' else {})}
             for p in providers
         ], 'default_provider_ids': {'chat': next((p['id'] for p in providers if p['baseUrl']=='local://assistant'),
                                                  providers[0]['id'] if providers else '')}}

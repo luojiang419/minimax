@@ -59,7 +59,7 @@ class StageAssistant:
         if provider['baseUrl']=='local://assistant':
             from .local_assistant_runtime import complete
             try:
-                return {'text': await asyncio.to_thread(complete, model, messages)}
+                return {'text': await asyncio.to_thread(complete, model, messages, json_mode=True)}
             except (ValueError, RuntimeError) as error:
                 raise HTTPException(502, str(error)) from error
         key = _decrypt_assistant_key(provider.get('encryptedKey') or '')

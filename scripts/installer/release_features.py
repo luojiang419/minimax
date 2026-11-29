@@ -77,8 +77,8 @@ FEATURES = {
         'app/local_assistant_models.py': ('def _mirror_matches(', 'def _is_modelscope(', 'probe_modelscope'),
         'app/assistant_gpu_runtime.py': ('def model_vram(', 'memory.total'),
         'app/local_assistant.py': ("'vram_fit'", "'estimated_bytes'"),
-        'desktop-workbench/src/local-assistant-downloads.js': ('function versionPicker(', 'showPopover(', 'window.confirm('),
-        'web/studio/local-assistant-downloads.js': ('function versionPicker(', 'showPopover(', 'window.confirm('),
+        'desktop-workbench/src/local-assistant-downloads.js': ('function versionPicker(', "document.createElement('dialog')", 'menu.showModal(', 'menu.close(', '.lad-variant-menu[open]', 'window.confirm('),
+        'web/studio/local-assistant-downloads.js': ('function versionPicker(', "document.createElement('dialog')", 'menu.showModal(', 'menu.close(', '.lad-variant-menu[open]', 'window.confirm('),
     },
     'minimax-image-official-prompt-templates': {
         'app/minimax_image_prompt.py': ('def messages(', 'def reference_ratios(', 'task_prompt.txt', '35603d4b63949afa12cb098227fffefedf081afa'),

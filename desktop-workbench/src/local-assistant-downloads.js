@@ -22,10 +22,9 @@ function versionPicker(title, current, base, versions, onSelect, showRecommendat
   trigger.setAttribute('aria-label', `${title} 模型版本 ${current.version}`);
   trigger.setAttribute('aria-haspopup', 'listbox');
   trigger.setAttribute('aria-expanded', 'false');
-  const menu = document.createElement('div');
+  const menu = document.createElement('dialog');
   menu.className = 'lad-variant-menu';
   menu.id = `lad-versions-${base.id}`;
-  menu.setAttribute('popover', 'auto');
   menu.setAttribute('role', 'listbox');
   menu.setAttribute('aria-label', `${title} 可选版本`);
   trigger.setAttribute('aria-controls', menu.id);
@@ -66,12 +65,16 @@ function versionPicker(title, current, base, versions, onSelect, showRecommendat
     option.setAttribute('aria-selected', String(variant.id === current.id));
     versionContent(variant, option, true);
     option.addEventListener('click', () => {
-      menu.hidePopover();
+      closeMenu();
       onSelect(variant.id);
     });
     menu.append(option);
     return option;
   });
+  function closeMenu() {
+    menu.close();
+    trigger.setAttribute('aria-expanded', 'false');
+  }
   function openMenu() {
     const rect = trigger.getBoundingClientRect();
     const above = rect.top - 8;
@@ -82,11 +85,12 @@ function versionPicker(title, current, base, versions, onSelect, showRecommendat
     menu.style.maxHeight = `${Math.min(340, Math.max(72, opensUp ? above : below))}px`;
     menu.style.top = opensUp ? 'auto' : `${rect.bottom + 4}px`;
     menu.style.bottom = opensUp ? `${window.innerHeight - rect.top + 4}px` : 'auto';
-    menu.showPopover();
+    menu.showModal();
+    trigger.setAttribute('aria-expanded', 'true');
     options[versions.findIndex(variant => variant.id === current.id)]?.focus();
   }
   trigger.addEventListener('click', () => {
-    if (menu.matches(':popover-open')) menu.hidePopover();
+    if (menu.open) closeMenu();
     else openMenu();
   });
   trigger.addEventListener('keydown', event => {
@@ -94,16 +98,24 @@ function versionPicker(title, current, base, versions, onSelect, showRecommendat
     event.preventDefault();
     openMenu();
   });
-  menu.addEventListener('toggle', event => trigger.setAttribute('aria-expanded', String(event.newState === 'open')));
+  menu.addEventListener('cancel', event => {event.preventDefault();closeMenu();});
+  menu.addEventListener('pointerdown', event => {
+    const rect = menu.getBoundingClientRect();
+    if (event.target === menu && (event.clientX < rect.left || event.clientX > rect.right
+        || event.clientY < rect.top || event.clientY > rect.bottom)) {
+      event.preventDefault();
+      closeMenu();
+    }
+  });
   menu.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
       event.preventDefault();
-      menu.hidePopover();
+      closeMenu();
       trigger.focus();
       return;
     }
     if (event.key === 'Tab') {
-      menu.hidePopover();
+      closeMenu();
       trigger.focus();
       return;
     }
@@ -280,9 +292,9 @@ export function bindLocalAssistantDownloads(root, {call, navigate, onUse}) {
     q('refresh').disabled=true;
     loading=Promise.resolve().then(async()=>{
       try{
-        if (!pane.querySelector('.lad-variant-menu:popover-open')) {
+        if (!pane.querySelector('.lad-variant-menu[open]')) {
           data=await call({action:'catalog',refresh});
-          if (!pane.querySelector('.lad-variant-menu:popover-open')) render();
+          if (!pane.querySelector('.lad-variant-menu[open]')) render();
         }
       }
       catch(error){notice=`读取模型失败：${error.message||error}，可点击刷新重试。`;q('status').textContent=notice}

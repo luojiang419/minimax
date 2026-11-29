@@ -51,9 +51,24 @@ def test_only_first_family_shows_recommendation_until_versions_open(studio,width
     assert not errors and not dialogs
 
 
-def test_version_selector_only_downloads_chosen_asset(studio):
+@pytest.mark.parametrize('legacy_popover', [False, True], ids=['modern', 'legacy-webview'])
+@pytest.mark.parametrize('width', [1280, 540])
+def test_version_selector_only_downloads_chosen_asset(studio, legacy_popover, width):
+    if legacy_popover:
+        studio[0].add_init_script("""
+            for (const method of ['querySelector', 'querySelectorAll', 'matches']) {
+                const original = Element.prototype[method];
+                Element.prototype[method] = function(selector, ...args) {
+                    if (selector.includes(':popover-open')) throw new DOMException('Invalid selector: ' + selector, 'SyntaxError');
+                    return original.call(this, selector, ...args);
+                };
+            }
+            HTMLElement.prototype.showPopover = undefined;
+            HTMLElement.prototype.hidePopover = undefined;
+        """)
     approve = False
     page, _, _, errors, dialogs = install(studio, accept_dialog=lambda message: approve)
+    page.set_viewport_size({'width':width, 'height':1000})
     rows = [
         {'id': 'heretic', 'name': 'Heretic Q4_K_M', 'version_group': 'heretic', 'version': 'Q4_K_M', 'recommended': True},
         {'id': 'heretic-q6', 'name': 'Heretic Q6_K', 'version_group': 'heretic', 'version': 'Q6_K'},
@@ -86,8 +101,23 @@ def test_version_selector_only_downloads_chosen_asset(studio):
     expect(trigger).to_be_visible()
     trigger.press('ArrowDown')
     menu = page.get_by_role('listbox', name='Heretic 可选版本')
+    expect(trigger).to_have_attribute('aria-expanded', 'true')
+    page.keyboard.press('Escape')
+    expect(menu).not_to_be_visible()
+    expect(trigger).to_have_attribute('aria-expanded', 'false')
+    expect(trigger).to_be_focused()
+    trigger.click()
+    page.mouse.click(1, 1)
+    expect(menu).not_to_be_visible()
+    expect(trigger).to_have_attribute('aria-expanded', 'false')
+    trigger.press('ArrowDown')
     expect(menu.get_by_role('option', name=re.compile('Q4_K_M.*推荐'))).to_be_focused()
     expect(menu.get_by_role('option', name=re.compile('Q6_K.*显存不足'))).to_be_visible()
+    bounds = menu.bounding_box()
+    assert bounds['x'] >= 0 and bounds['x'] + bounds['width'] <= width
+    assert bounds['y'] >= 0 and bounds['y'] + bounds['height'] <= 1000
+    OUT.mkdir(exist_ok=True, parents=True)
+    page.screenshot(path=str(OUT / f'assistant-version-menu-{width}-{legacy_popover}.png'), animations='disabled')
     page.keyboard.press('ArrowDown')
     page.keyboard.press('Enter')
     expect(heretic.locator('h3')).to_have_text('Heretic')

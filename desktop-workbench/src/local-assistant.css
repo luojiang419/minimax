@@ -39,6 +39,7 @@
 #minimax-plan .lad-variant button[aria-haspopup]{width:100%;grid-template-columns:minmax(0,1fr) auto auto auto}
 #minimax-plan .lad-variant button[aria-haspopup]::after{content:'▾';color:var(--mm-muted)}
 #minimax-plan .lad-variant-menu{position:fixed;inset:auto;box-sizing:border-box;margin:0;padding:5px;overflow:auto;border:1px solid var(--mm-line);border-radius:9px;background:var(--mm-surface);color:var(--mm-text);box-shadow:0 8px 24px #0006}
+#minimax-plan .lad-variant-menu::backdrop{background:transparent;backdrop-filter:none}
 #minimax-plan .lad-variant-menu button{width:100%;border-color:transparent;background:transparent;padding:8px;min-height:34px}
 #minimax-plan .lad-variant-menu button[aria-selected="true"]{border-color:var(--mm-line);background:var(--mm-field)}
 #minimax-plan .lad-variant-menu button:hover,#minimax-plan .lad-variant-menu button:focus-visible{outline:1px solid var(--mm-green);outline-offset:-1px}

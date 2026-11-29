@@ -22,7 +22,7 @@ function harness(engine, auxiliaryReady = true) {
     invoke: async (command, args) => {
       commands.push({command, args});
       if (command === 'get_upscale_settings') return {settings: {engine}};
-      if (command === 'upscale_video') return {name: 'clip-topaz-prob-4-2x.mp4', output: '/outputs/clip-topaz-prob-4-2x.mp4'};
+      if (command === 'upscale_video') return {name: 'clip-topaz-prob-4-2x.mp4', output: '/outputs/clip-topaz-prob-4-2x.mp4',upscale_elapsed_seconds:85.5};
       throw new Error(command);
     },
   });
@@ -37,6 +37,7 @@ test('历史作品选用 Topaz 时直接超分，不触发 CUDA 辅助运行时�
   assert.deepEqual(h.commands.map(row => row.command), ['get_upscale_settings', 'upscale_video']);
   assert.equal(h.commands[1].args.sourceFilename, 'clip.mp4');
   assert.equal(h.records.at(-1).status, 'done');
+  assert.equal(h.records.at(-1).upscale_elapsed_seconds, 85.5);
   assert.match(h.records.at(-1).name, /topaz-prob-4/);
   assert.deepEqual(h.errors, []);
 });

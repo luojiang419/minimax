@@ -138,7 +138,11 @@ export class IntervalEditor {
   current() { return this.segments.find(segment => segment.id === this.selected); }
   ensureBatchClient() {
     this.batchButton.hidden=false;
+    this.notifyToolbarState();
     return this.batchClient ||= new IntervalBatchClient(this.options.scope,client=>this.renderBatchStatus(client),this.options.getBatchEndpoint);
+  }
+  notifyToolbarState() {
+    this.options.onToolbarState?.({enabled:this.enabled,batchAvailable:!this.batchButton.hidden});
   }
   openBatchStatus() {
     const client=this.ensureBatchClient();
@@ -311,6 +315,7 @@ export class IntervalEditor {
     this.host.parentElement.classList.toggle('intervals-source',this.enabled&&!!this.context.sourceId);
     this.$('.ie-body').hidden = !this.enabled;
     this.toolbar.querySelectorAll('[data-ie-mode]').forEach(el=>el.setAttribute('aria-pressed',String((el.dataset.ieMode==='segments')===this.enabled)));
+    this.notifyToolbarState();
     this.moveAssets();
     this.$('[data-ie-source]').textContent = this.context.sourceId ? `${this.context.sourceName} · ${time(this.context.duration)} 秒 · ${Math.ceil(this.context.duration/15)} 个限位段（≤15s）` : `从零创作 · ${time(this.context.duration)} 秒`;
     this.$('.ie-head-hint').textContent = this.context.sourceId?'各段独立设置 · 区间外保留原片':'各段独立创作 · 空白沿用全局需求';

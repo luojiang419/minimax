@@ -164,3 +164,28 @@ def test_successful_image_and_video_save_do_not_open_dialog(studio):
         expect(button).to_be_enabled()
     assert dialogs == []
     assert not errors, errors
+
+
+def test_upscale_works_show_processing_time_separately_from_generation(studio):
+    page, _, works, _, errors = install(studio)
+    source = dict(id='timed-source', filename='timed-source.mp4', output='/outputs/timed-source.mp4',
+                  media_type='video', resolution='512x768', prompt='', created_at=1000,
+                  duration=5, elapsed_seconds=300)
+    works.extend([source,
+                  {**source, 'id':'timed-upscale', 'filename':'timed-source-topaz-prob-4-2x.mp4',
+                   'created_at':1001, 'isUpscaleVariant':True, 'upscale_elapsed_seconds':85.5},
+                  {**source, 'id':'legacy-upscale', 'filename':'legacy-2x.mp4', 'created_at':1002}])
+    page.locator('.refresh-works').click()
+    processed = page.locator('.work-card[data-work-id="timed-upscale"]')
+    expect(processed.locator('.work-info small')).to_contain_text('超分处理耗时 1 分 26 秒')
+    expect(processed.locator('.work-info small')).not_to_contain_text('生成耗时')
+    processed.click()
+    expect(page.locator('[data-work-detail="elapsed"]')).to_have_text('1 分 26 秒')
+    expect(page.locator('[data-work-detail="elapsed"]').locator('xpath=preceding-sibling::span')).to_have_text('超分处理耗时')
+    page.locator('.work-card[data-work-id="legacy-upscale"]').click()
+    expect(page.locator('[data-work-detail="elapsed"]')).to_have_text('未记录')
+    original = page.locator('.work-card[data-work-id="timed-source"]')
+    expect(original.locator('.work-info small')).to_contain_text('生成耗时 5 分 00 秒')
+    original.click()
+    expect(page.locator('[data-work-detail="elapsed"]').locator('xpath=preceding-sibling::span')).to_have_text('生成耗时')
+    assert not errors, errors

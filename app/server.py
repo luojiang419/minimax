@@ -114,7 +114,8 @@ def node_upscale_status(task_id: str) -> dict:
         path = future.result()
     except Exception as exc:
         return {"task_id": task_id, "status": "failed", "error": str(exc)}
-    return {"task_id": task_id, "status": "done", "name": path.name, "output": f"/outputs/{path.name}"}
+    from .upscale_task import upscale_metadata
+    return {"task_id": task_id, "status": "done", "name": path.name, "output": f"/outputs/{path.name}", **upscale_metadata(path)}
 
 app.mount("/assets", StaticFiles(directory=str(WEB_DIR)), name="assets")
 app.mount("/outputs", StaticFiles(directory=str(WEB_OUTPUT_DIR)), name="outputs")
@@ -495,9 +496,14 @@ def works_page(request: Request, offset: int = 0, limit: int = 24, order: str = 
         if media_type != 'video' and image_studio is not None:
             principal = image_studio.keys.principal(request)
             image_items = [item for item in image_studio.work_items() if principal.role != 'api' or item.get('key_id') == principal.id]
-        return jobs.page_works(offset=offset, limit=limit, order=order, query=query.strip()[:200],
+        page = jobs.page_works(offset=offset, limit=limit, order=order, query=query.strip()[:200],
                                image_items=image_items,
                                include_videos=media_type != "image")
+        from .upscale_task import upscale_metadata
+        for item in page['items']:
+            if item.get('media_type') != 'image' and str(item.get('filename', '')).lower().endswith('-2x.mp4'):
+                item.update(upscale_metadata(WEB_OUTPUT_DIR / Path(item['filename']).name))
+        return page
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

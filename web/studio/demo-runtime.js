@@ -324,11 +324,13 @@ function showPage(name) {
   }
   const changed = runtime.page !== name;
   runtime.page = name;
+  qsa('.title-actions > .ie-page-toolbar').forEach(toolbar=>{toolbar.hidden=toolbar.dataset.editorPage!==name;});
   if (name === 'image') connectImageStudio().catch(notifyError);
   qs(".app").classList.toggle("show-mode-titlebar", ['overview','workbench','clone'].includes(name) || (isPlatform() && name === 'settings'));
   const cloneFrame = qs('.clone-center-frame');
   if (name === 'clone' && cloneFrame && !cloneFrame.hasAttribute('src')) connectCloneFrame().catch(notifyError);
   else if (name === 'clone') sendCloneState();
+  if (name === 'clone') cloneFrame?.contentWindow?.postMessage({type:'clone-editor-state-request'}, '*');
   if (name !== 'clone') cloneFrame?.contentWindow?.postMessage({type:'clone-hidden'}, '*');
   if (changed) {
     qs(".preview-media")?.pause();
@@ -574,6 +576,16 @@ async function submitCloneCloud(request, snapshot, context) {
 }
 window.addEventListener('message', async event => {
   if (event.source !== qs('.clone-center-frame')?.contentWindow) return;
+  if (event.data?.type === 'clone-editor-state') {
+    const toolbar=qs('.title-actions > [data-editor-page="clone"]');
+    if(!toolbar)return;
+    toolbar.querySelectorAll('[data-ie-mode]').forEach(button=>{
+      button.disabled=false;
+      button.setAttribute('aria-pressed',String((button.dataset.ieMode==='segments')===Boolean(event.data.enabled)));
+    });
+    toolbar.querySelector('.ie-recent-batch').hidden=!event.data.batchAvailable;
+    return;
+  }
   if (event.data?.type === 'clone-material-clip') {
     const {nonce,request} = event.data;
     try {
@@ -926,7 +938,7 @@ async function upscaleWork(job) {
         result = await request(`/api/upscale/${encodeURIComponent(started.task_id)}`);
       } while (result.status === 'running');
       if (result.status !== 'done') throw new Error(result.error || '节点超分失败');
-      saveUpscaleRecord({sourceId:job.id,status:'done',nodeBase,name:result.name,output:result.output,createdAt:Date.now()});
+      saveUpscaleRecord({sourceId:job.id,status:'done',nodeBase,name:result.name,output:result.output,upscale_elapsed_seconds:result.upscale_elapsed_seconds,createdAt:Date.now()});
       runtime.worksSignature = '';
       if (runtime.page === 'works') loadWorks({force:true}).catch(() => {});
       sendCloneState();
@@ -946,7 +958,7 @@ async function upscaleWork(job) {
       sourceFilename = job.filename || decodeURIComponent(job.output.split('/').pop());
     }
     const result = await invoke('upscale_video', {sourceFilename});
-    saveUpscaleRecord({sourceId:job.id,status:'done',path:result.path,output:result.output,name:result.name,createdAt:Date.now()});
+    saveUpscaleRecord({sourceId:job.id,status:'done',path:result.path,output:result.output,name:result.name,upscale_elapsed_seconds:result.upscale_elapsed_seconds,createdAt:Date.now()});
     runtime.worksSignature = '';
     if (runtime.page === 'works') loadWorks({force:true}).catch(() => {});
     sendCloneState();
@@ -1030,7 +1042,7 @@ function previewInterval(segment, play = false) {
 function installVideoIntervals() {
   videoIntervals=new IntervalEditor(qs('.workbench'),{
     scope:'video',
-    assetsPanel:qs('.workbench > .rail:first-child'),taskPanel:qs('.workbench > .rail:last-of-type'),modeContainer:qs('[data-page="workbench"]'),modeBefore:qs('.workbench'),
+    assetsPanel:qs('.workbench > .rail:first-child'),taskPanel:qs('.workbench > .rail:last-of-type'),modeContainer:qs('.title-actions'),modeBefore:qs('.platform-run-switch'),
     getReferences:()=>assetPicker.mode==='references'?assetPicker.references:Object.values(assetPicker.frames).filter(Boolean),
     getBatchEndpoint:()=>({apiBase:API,endpointMode:isNode()?'node':'local'}),
     getGenerationSnapshot:()=>{
@@ -1063,6 +1075,18 @@ function installVideoIntervals() {
       if(editor.enabled && intervalSourceUrl && (qs('.preview-media').hidden || qs('.preview-media').getAttribute('src') !== intervalSourceUrl))previewInterval(editor.current());
     },
   });
+  videoIntervals.toolbar.dataset.editorPage='workbench';
+  videoIntervals.toolbar.hidden=runtime.page!=='workbench';
+  const cloneToolbar=videoIntervals.toolbar.cloneNode(true);
+  cloneToolbar.dataset.editorPage='clone';cloneToolbar.hidden=runtime.page!=='clone';
+  cloneToolbar.querySelector('.ie-recent-batch').hidden=true;
+  cloneToolbar.querySelectorAll('[data-ie-mode]').forEach(button=>{button.disabled=true;button.setAttribute('aria-pressed','false');});
+  cloneToolbar.addEventListener('click',event=>{
+    const mode=event.target.closest('[data-ie-mode]');
+    if(mode)qs('.clone-center-frame')?.contentWindow?.postMessage({type:'clone-editor-mode',enabled:mode.dataset.ieMode==='segments'},'*');
+    else if(event.target.closest('.ie-recent-batch'))qs('.clone-center-frame')?.contentWindow?.postMessage({type:'clone-editor-batch'},'*');
+  });
+  qs('.title-actions').insertBefore(cloneToolbar,qs('.platform-run-switch'));
   qs('.preview-media').addEventListener('timeupdate',()=>{
     if(!videoIntervals.enabled)return;
     const media=qs('.preview-media'),segment=videoIntervals.current();
@@ -1928,6 +1952,9 @@ function selectWork(work, card) {
   qs('[data-work-detail="spec"]').textContent = isImageWork(work) ? `${work.resolution || '--'} · 图片` : `${work.resolution || "--"} · ${work.duration || "--"} 秒`;
   qs('[data-work-detail="mode"]').textContent = work.mode || "--";
   qs('[data-work-detail="elapsed"]').textContent = formatElapsedSeconds(work.elapsed_seconds) || "--";
+  const upscaled=work.isUpscaleVariant || String(work.filename || '').toLowerCase().endsWith('-2x.mp4');
+  qs('[data-work-detail="elapsed"]').previousElementSibling.textContent=upscaled?'超分处理耗时':'生成耗时';
+  if(upscaled)qs('[data-work-detail="elapsed"]').textContent=formatElapsedSeconds(work.upscale_elapsed_seconds) || '未记录';
 }
 
 function resetMediaView(viewport) {
@@ -2364,6 +2391,7 @@ function enrichUnifiedWorks(works) {
     if (variant) {
       const source = savedCloudTasks().find(task => task.id === variant.sourceId) || runtime.taskItems.find(task => task.id === variant.sourceId);
       return {...work,id:`${variant.sourceId}:2x`,sourceId:variant.sourceId,isUpscaleVariant:true,localPath:variant.path || work.localPath,
+        upscale_elapsed_seconds:work.upscale_elapsed_seconds ?? variant.upscale_elapsed_seconds,
         cloud:Boolean(source?.cloud),prompt:source?.prompt || work.prompt || '',duration:source?.duration || work.duration,
         resolution:`${source?.resolution || work.resolution || ''} · 2×`};
     }
@@ -2567,7 +2595,9 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
       title.title = title.textContent;
       const meta = document.createElement("small");
       const elapsed = formatElapsedSeconds(work.elapsed_seconds);
-      meta.textContent = isImageWork(work) ? `${work.resolution || '规格未知'} · 图片` : `${work.resolution || "规格未知"} · ${work.duration || "--"} 秒 · 视频${elapsed ? ` · 生成耗时 ${elapsed}` : ""}`;
+      const upscaled=work.isUpscaleVariant || String(work.filename || '').toLowerCase().endsWith('-2x.mp4');
+      const elapsedLabel=upscaled?` · 超分处理耗时 ${formatElapsedSeconds(work.upscale_elapsed_seconds) || '未记录'}`:elapsed?` · 生成耗时 ${elapsed}`:'';
+      meta.textContent = isImageWork(work) ? `${work.resolution || '规格未知'} · 图片` : `${work.resolution || "规格未知"} · ${work.duration || "--"} 秒 · 视频${elapsedLabel}`;
       info.append(title, meta);
       const actions = document.createElement("div");
       actions.className = "work-actions";

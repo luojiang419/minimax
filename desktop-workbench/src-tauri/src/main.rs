@@ -481,6 +481,14 @@ fn local_work_items(root: &Path, offset: usize, limit: usize, order: &str, query
             .cloned()
             .unwrap_or_else(|| serde_json::json!({}));
         let mut item = metadata.as_object().cloned().unwrap_or_default();
+        if filename.to_ascii_lowercase().ends_with("-2x.mp4") {
+            item.insert("isUpscaleVariant".into(), Value::Bool(true));
+            if let Some(seconds) = fs::read_to_string(path.with_extension("upscale.json")).ok()
+                .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+                .and_then(|data| data["upscale_elapsed_seconds"].as_f64()).filter(|seconds| seconds.is_finite() && *seconds >= 0.0) {
+                item.insert("upscale_elapsed_seconds".into(), serde_json::json!(seconds));
+            }
+        }
         item.insert("id".to_string(), item.get("id").cloned().unwrap_or_else(|| Value::String(format!("file:{filename}"))));
         item.insert("filename".to_string(), Value::String(filename));
         item.insert("output".to_string(), Value::String(format!("/outputs/{}", path.file_name().unwrap().to_string_lossy())));

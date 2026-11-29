@@ -1,0 +1,186 @@
+[
+  {
+    "model": {
+      "id": "qwen36-27b-heretic2-q4-k-m",
+      "name": "27B Qwen3.6 Heretic2 · Q4_K_M",
+      "path": "/.autodl-model/data/10/6c/41/106c419297079fc012494710aacd2156"
+    },
+    "command": [
+      "/root/minimax-node/vendor/clone-llama/llama-server",
+      "-m",
+      "/.autodl-model/data/10/6c/41/106c419297079fc012494710aacd2156",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "53109",
+      "--alias",
+      "qwen36-27b-heretic2-q4-k-m",
+      "-c",
+      "8192",
+      "-ngl",
+      "999",
+      "--device",
+      "CUDA0",
+      "--fit",
+      "off",
+      "--parallel",
+      "1",
+      "--threads",
+      "8",
+      "--no-warmup",
+      "--reasoning-budget",
+      "0"
+    ],
+    "runs": [
+      {
+        "repeat": 1,
+        "ttft_seconds": 0.3256879672408104,
+        "total_seconds": 21.431151129305363,
+        "usage": {
+          "completion_tokens": 1009,
+          "prompt_tokens": 227,
+          "total_tokens": 1236,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 227,
+          "prompt_ms": 313.338,
+          "prompt_per_token_ms": 1.3803436123348019,
+          "prompt_per_second": 724.4572953168782,
+          "predicted_n": 1009,
+          "predicted_ms": 21104.712,
+          "predicted_per_token_ms": 20.937214285714287,
+          "predicted_per_second": 47.761845790646184
+        },
+        "finish_reason": "stop",
+        "output": "/root/minimax-node/outputs/assistant360/qwen36-27b-heretic2-q4-k-m-run1.txt",
+        "characters": 1917,
+        "gpu": "17042, 84"
+      },
+      {
+        "repeat": 2,
+        "ttft_seconds": 0.5298081710934639,
+        "total_seconds": 21.605710696429014,
+        "usage": {
+          "completion_tokens": 1009,
+          "prompt_tokens": 227,
+          "total_tokens": 1236,
+          "prompt_tokens_details": {
+            "cached_tokens": 223
+          }
+        },
+        "timings": {
+          "cache_n": 223,
+          "prompt_n": 4,
+          "prompt_ms": 143.483,
+          "prompt_per_token_ms": 35.87075,
+          "prompt_per_second": 27.8778670643909,
+          "predicted_n": 1009,
+          "predicted_ms": 21075.41,
+          "predicted_per_token_ms": 20.90814484126984,
+          "predicted_per_second": 47.82825102809388
+        },
+        "finish_reason": "stop",
+        "output": "/root/minimax-node/outputs/assistant360/qwen36-27b-heretic2-q4-k-m-run2.txt",
+        "characters": 1917,
+        "gpu": "17042, 67"
+      }
+    ],
+    "load_seconds": 25.18034501373768
+  },
+  {
+    "model": {
+      "id": "qwen36-27b-model-input-q4-k-m",
+      "name": "Model_Input · Q4_K_M",
+      "path": "/.autodl-model/data/72/42/5e/72425e2c8806a32c5dd3467c4b2d0262"
+    },
+    "command": [
+      "/root/minimax-node/vendor/clone-llama/llama-server",
+      "-m",
+      "/.autodl-model/data/72/42/5e/72425e2c8806a32c5dd3467c4b2d0262",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "51047",
+      "--alias",
+      "qwen36-27b-model-input-q4-k-m",
+      "-c",
+      "8192",
+      "-ngl",
+      "999",
+      "--device",
+      "CUDA0",
+      "--fit",
+      "off",
+      "--parallel",
+      "1",
+      "--threads",
+      "8",
+      "--no-warmup",
+      "--reasoning-budget",
+      "0"
+    ],
+    "runs": [
+      {
+        "repeat": 1,
+        "ttft_seconds": 0.3024067133665085,
+        "total_seconds": 18.59122098609805,
+        "usage": {
+          "completion_tokens": 895,
+          "prompt_tokens": 227,
+          "total_tokens": 1122,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 227,
+          "prompt_ms": 296.278,
+          "prompt_per_token_ms": 1.3051894273127753,
+          "prompt_per_second": 766.1723111402129,
+          "predicted_n": 895,
+          "predicted_ms": 18288.149,
+          "predicted_per_token_ms": 20.456542505592843,
+          "predicted_per_second": 48.884116156315216
+        },
+        "finish_reason": "stop",
+        "output": "/root/minimax-node/outputs/assistant360/qwen36-27b-model-input-q4-k-m-run1.txt",
+        "characters": 1799,
+        "gpu": "16744, 60"
+      },
+      {
+        "repeat": 2,
+        "ttft_seconds": 0.5419805869460106,
+        "total_seconds": 18.91178096458316,
+        "usage": {
+          "completion_tokens": 895,
+          "prompt_tokens": 227,
+          "total_tokens": 1122,
+          "prompt_tokens_details": {
+            "cached_tokens": 223
+          }
+        },
+        "timings": {
+          "cache_n": 223,
+          "prompt_n": 4,
+          "prompt_ms": 144.962,
+          "prompt_per_token_ms": 36.2405,
+          "prompt_per_second": 27.59343828037693,
+          "predicted_n": 895,
+          "predicted_ms": 18368.98,
+          "predicted_per_token_ms": 20.54695749440716,
+          "predicted_per_second": 48.66900611792272
+        },
+        "finish_reason": "stop",
+        "output": "/root/minimax-node/outputs/assistant360/qwen36-27b-model-input-q4-k-m-run2.txt",
+        "characters": 1799,
+        "gpu": "16744, 68"
+      }
+    ],
+    "load_seconds": 23.526173401623964
+  }
+]

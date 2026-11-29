@@ -1,0 +1,297 @@
+[
+  {
+    "path": "/.autodl-model/data/20/85/8c/20858c9204a637018c33658761fe7328",
+    "size": 22905256000,
+    "metadata": {
+      "general.architecture": "qwen35",
+      "general.type": "model",
+      "general.sampling.top_k": 20,
+      "general.sampling.top_p": 0.949999988079071,
+      "general.sampling.temp": 1.0,
+      "general.name": "SenseNova 6.8 Code2Video HF",
+      "general.size_label": "27B",
+      "general.license": "apache-2.0",
+      "general.quantization_version": 2,
+      "general.file_type": 18
+    },
+    "quantization": "Q6_K"
+  },
+  {
+    "path": "/.autodl-model/data/2d/28/76/2d28763dd20466374449a42072a3c4db",
+    "size": 16547395456,
+    "metadata": {
+      "general.architecture": "qwen35",
+      "general.type": "model",
+      "general.name": "6ebcfe1e24771daec7f2d43e020633e6cad985b4",
+      "general.finetune": "6ebcfe1e24771daec7f2d43e020633e6cad985b4",
+      "general.size_label": "27B",
+      "general.license": "apache-2.0",
+      "general.base_model.count": 1,
+      "general.base_model.0.name": "Qwen3.5 27B",
+      "general.base_model.0.organization": "Unsloth",
+      "general.base_model.0.repo_url": "https://huggingface.co/unsloth/Qwen3.5-27B",
+      "general.quantization_version": 2,
+      "general.file_type": 15
+    },
+    "quantization": "Q4_K_M"
+  },
+  {
+    "path": "/.autodl-model/data/ab/56/3c/ab563c60c799ba3654db23b4da6b30a2",
+    "size": 16547400224,
+    "metadata": {
+      "general.architecture": "qwen35",
+      "general.type": "model",
+      "general.sampling.top_k": 20,
+      "general.sampling.top_p": 0.949999988079071,
+      "general.sampling.temp": 1.0,
+      "general.name": "Qwen38 Ara v5",
+      "general.version": "v5",
+      "general.basename": "qwen38-ara",
+      "general.size_label": "27B",
+      "general.quantization_version": 2,
+      "general.file_type": 15
+    },
+    "quantization": "Q4_K_M"
+  },
+  {
+    "path": "/.autodl-model/data/be/b8/ff/beb8ff6c5a3226d86df09f0b90c92761",
+    "size": 30239020576,
+    "metadata": {
+      "general.architecture": "qwen35",
+      "general.type": "model",
+      "general.sampling.top_k": 20,
+      "general.sampling.top_p": 0.949999988079071,
+      "general.sampling.temp": 1.0,
+      "general.name": "Qwen3.8 27B Brainwaves NM HERETIC BR LOA1",
+      "general.finetune": "Brainwaves-NM-HERETIC-BR-LOA1",
+      "general.basename": "Qwen3.8",
+      "general.size_label": "27B",
+      "general.quantization_version": 2,
+      "general.file_type": 7
+    },
+    "quantization": "Q8_0"
+  },
+  {
+    "path": "/.autodl-model/data/7b/ce/49/7bce49356c7bc3522ec102c7d1fd5182",
+    "size": 13818689504,
+    "metadata": {
+      "general.architecture": "qwen35",
+      "general.type": "model",
+      "general.sampling.top_k": 20,
+      "general.sampling.top_p": 0.949999988079071,
+      "general.sampling.temp": 1.0,
+      "general.name": "Qwen3.8-27B",
+      "general.basename": "Qwen3.8-27B",
+      "general.description": "Renewal of the beloved Qwen model, delivering unmatched intelligence density.",
+      "general.quantized_by": "Unsloth",
+      "general.size_label": "27B",
+      "general.license": "apache-2.0",
+      "general.repo_url": "https://huggingface.co/unsloth",
+      "general.base_model.count": 1,
+      "general.base_model.0.name": "Qwen3.8 27B",
+      "general.base_model.0.organization": "Qwen",
+      "general.base_model.0.repo_url": "https://huggingface.co/Qwen/Qwen3.8-27B",
+      "general.quantization_version": 2,
+      "general.file_type": 12
+    },
+    "quantization": "Q3_K_M"
+  },
+  {
+    "path": "/.autodl-model/data/10/6c/41/106c419297079fc012494710aacd2156",
+    "size": 16861398400,
+    "metadata": {
+      "general.architecture": "qwen35",
+      "general.type": "model",
+      "general.sampling.top_k": 20,
+      "general.sampling.top_p": 0.949999988079071,
+      "general.sampling.temp": 1.0,
+      "general.name": "27B Qwen3.6 Heretic2",
+      "general.finetune": "27B-Qwen3.6-Heretic2",
+      "general.size_label": "27B",
+      "general.quantization_version": 2,
+      "general.file_type": 15
+    },
+    "quantization": "Q4_K_M"
+  },
+  {
+    "path": "/.autodl-model/data/fe/a1/49/fea14983d80c2f78f9a8278ee9e71037",
+    "size": 29047086048,
+    "metadata": {
+      "general.architecture": "qwen35",
+      "general.type": "model",
+      "general.sampling.top_k": 20,
+      "general.sampling.top_p": 0.949999988079071,
+      "general.sampling.temp": 1.0,
+      "general.name": "Qwen3.8-27B",
+      "general.basename": "Qwen3.8-27B",
+      "general.description": "Renewal of the beloved Qwen model, delivering unmatched intelligence density.",
+      "general.quantized_by": "Unsloth",
+      "general.size_label": "27B",
+      "general.license": "apache-2.0",
+      "general.repo_url": "https://huggingface.co/unsloth",
+      "general.base_model.count": 1,
+      "general.base_model.0.name": "Qwen3.8 27B",
+      "general.base_model.0.organization": "Qwen",
+      "general.base_model.0.repo_url": "https://huggingface.co/Qwen/Qwen3.8-27B",
+      "general.quantization_version": 2,
+      "general.file_type": 7
+    },
+    "quantization": "Q8_0"
+  },
+  {
+    "path": "/.autodl-model/data/6a/c8/26/6ac8265f4f5804805f41ae7677df0167",
+    "size": 18482559040,
+    "metadata": {
+      "general.architecture": "qwen35",
+      "general.type": "model",
+      "general.sampling.top_k": 20,
+      "general.sampling.top_p": 0.949999988079071,
+      "general.sampling.temp": 1.0,
+      "general.name": "SenseNova 6.8 Code2Video HF",
+      "general.size_label": "27B",
+      "general.license": "apache-2.0",
+      "general.quantization_version": 2,
+      "general.file_type": 15
+    },
+    "quantization": "Q4_K_M"
+  },
+  {
+    "path": "/.autodl-model/data/72/42/5e/72425e2c8806a32c5dd3467c4b2d0262",
+    "size": 16547399200,
+    "metadata": {
+      "general.architecture": "qwen35",
+      "general.type": "model",
+      "general.sampling.top_k": 20,
+      "general.sampling.top_p": 0.949999988079071,
+      "general.sampling.temp": 1.0,
+      "general.name": "Model_Input",
+      "general.size_label": "27B",
+      "general.license": "apache-2.0",
+      "general.license.link": "https://huggingface.co/Qwen/Qwen3.6-27B/blob/main/LICENSE",
+      "general.base_model.count": 1,
+      "general.base_model.0.name": "Qwen3.6 27B",
+      "general.base_model.0.organization": "Qwen",
+      "general.base_model.0.repo_url": "https://huggingface.co/Qwen/Qwen3.6-27B",
+      "general.quantization_version": 2,
+      "general.file_type": 15
+    },
+    "quantization": "Q4_K_M"
+  },
+  {
+    "path": "/.autodl-model/data/72/ef/4e/72ef4e0b724139395b5d8b3004bdb341",
+    "size": 16810714528,
+    "metadata": {
+      "general.architecture": "qwen35",
+      "general.type": "model",
+      "general.sampling.top_k": 20,
+      "general.sampling.top_p": 0.949999988079071,
+      "general.sampling.temp": 1.0,
+      "general.name": "Abl 27b",
+      "general.basename": "abl",
+      "general.size_label": "27B",
+      "general.quantization_version": 2,
+      "general.file_type": 15
+    },
+    "quantization": "Q4_K_M"
+  },
+  {
+    "path": "/.autodl-model/data/43/10/3c/43103cbafbfb3bd17aea86fcc0356d9e",
+    "size": 21983677344,
+    "metadata": {
+      "general.architecture": "qwen35",
+      "general.type": "model",
+      "general.sampling.top_k": 20,
+      "general.sampling.top_p": 0.949999988079071,
+      "general.sampling.temp": 1.0,
+      "general.name": "Qwen3.8-27B",
+      "general.basename": "Qwen3.8-27B",
+      "general.description": "Renewal of the beloved Qwen model, delivering unmatched intelligence density.",
+      "general.quantized_by": "Unsloth",
+      "general.size_label": "27B",
+      "general.license": "apache-2.0",
+      "general.repo_url": "https://huggingface.co/unsloth",
+      "general.base_model.count": 1,
+      "general.base_model.0.name": "Qwen3.8 27B",
+      "general.base_model.0.organization": "Qwen",
+      "general.base_model.0.repo_url": "https://huggingface.co/Qwen/Qwen3.8-27B",
+      "general.quantization_version": 2,
+      "general.file_type": 18
+    },
+    "quantization": "Q6_K"
+  },
+  {
+    "path": "/.autodl-model/data/33/5b/54/335b54576d9026291f6f548f72e21660",
+    "size": 24033703456,
+    "metadata": {
+      "general.architecture": "qwen35",
+      "general.type": "model",
+      "general.sampling.top_k": 20,
+      "general.sampling.top_p": 0.949999988079071,
+      "general.sampling.temp": 1.0,
+      "general.name": "Qwen3.8 27B Brainwaves NM HERETIC BR LOA1",
+      "general.finetune": "Brainwaves-NM-HERETIC-BR-LOA1",
+      "general.basename": "Qwen3.8",
+      "general.size_label": "27B",
+      "general.quantization_version": 2,
+      "general.file_type": 18
+    },
+    "quantization": "Q6_K"
+  },
+  {
+    "path": "/.autodl-model/data/60/da/c3/60dac3022ba15f185e0abdacd433b5ee",
+    "size": 29047084448,
+    "metadata": {
+      "general.architecture": "qwen35",
+      "general.type": "model",
+      "general.sampling.top_k": 20,
+      "general.sampling.top_p": 0.949999988079071,
+      "general.sampling.temp": 1.0,
+      "general.name": "Abl 27b",
+      "general.basename": "abl",
+      "general.size_label": "27B",
+      "general.quantization_version": 2,
+      "general.file_type": 7
+    },
+    "quantization": "Q8_0"
+  },
+  {
+    "path": "/.autodl-model/data/ba/33/2b/ba332b0ba24478164790ce88273085c0",
+    "size": 16540267968,
+    "metadata": {
+      "general.architecture": "qwen35",
+      "general.type": "model",
+      "general.name": "Unsloth_Gguf__5Jzzk89",
+      "general.quantized_by": "Unsloth",
+      "general.size_label": "27B",
+      "general.repo_url": "https://huggingface.co/unsloth",
+      "general.quantization_version": 2,
+      "general.file_type": 15
+    },
+    "quantization": "Q4_K_M"
+  },
+  {
+    "path": "/.autodl-model/data/8c/4d/cb/8c4dcbef6f69b16a2ca5bc1970067fa9",
+    "size": 17106775008,
+    "metadata": {
+      "general.architecture": "qwen35",
+      "general.type": "model",
+      "general.sampling.top_k": 20,
+      "general.sampling.top_p": 0.949999988079071,
+      "general.sampling.temp": 1.0,
+      "general.name": "Qwen3.8-27B",
+      "general.basename": "Qwen3.8-27B",
+      "general.description": "Renewal of the beloved Qwen model, delivering unmatched intelligence density.",
+      "general.quantized_by": "Unsloth",
+      "general.size_label": "27B",
+      "general.license": "apache-2.0",
+      "general.repo_url": "https://huggingface.co/unsloth",
+      "general.base_model.count": 1,
+      "general.base_model.0.name": "Qwen3.8 27B",
+      "general.base_model.0.organization": "Qwen",
+      "general.base_model.0.repo_url": "https://huggingface.co/Qwen/Qwen3.8-27B",
+      "general.quantization_version": 2,
+      "general.file_type": 15
+    },
+    "quantization": "Q4_K_M"
+  }
+]

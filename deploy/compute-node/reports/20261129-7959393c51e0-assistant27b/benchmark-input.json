@@ -1,0 +1,16 @@
+{
+  "messages": [
+    {
+      "role": "system",
+      "content": "你是AI片场动作导演。将用户场景设计为一段30秒、6个镜头的可执行3D片场规划。用中文输出一个JSON对象，只包含title、actors、shots。actors说明A和B的初始位置；每个shot包含start、end、action、camera、continuity，其中camera必须包含景别、机位、运动与速度。按原动作先后规划，完整保留高处俯拍、突然拉近、冲刺扫堂腿、锁住双脚僵持。保证A/B身份、进攻方转换、空间方位和动作连续，镜头紧张有呼吸感。不要解释，不要输出思考。"
+    },
+    {
+      "role": "user",
+      "content": "拳击场内擂台上，A正在被动的被B攻击，镜头激烈刺激带有呼吸感，然后A快速绕圈躲避，镜头从高处看到，然后突然拉近，B被A快速冲过来扫堂腿绊倒，随后A死死的锁住B的双脚，场面僵持不下。自动帮我规划运镜，必须紧张刺激，动作激烈。"
+    }
+  ],
+  "temperature": 0,
+  "max_tokens": 2400,
+  "context": 8192,
+  "repetitions": 2
+}

@@ -1,0 +1,769 @@
+{
+  "rows": [
+    {
+      "path": "/.autodl-model/data/6f/fd/03/6ffd03ef4e14900660b50875cfa24b30",
+      "size": 28852861568,
+      "metadata": {
+        "general.architecture": "qwen35moe",
+        "general.type": "model",
+        "general.sampling.top_k": 20,
+        "general.sampling.top_p": 0.949999988079071,
+        "general.sampling.temp": 1.0,
+        "general.name": "Qwen3.5-35B-A3B",
+        "general.basename": "Qwen3.5-35B-A3B",
+        "general.quantized_by": "Unsloth",
+        "general.size_label": "35B-A3B",
+        "general.license": "apache-2.0",
+        "general.license.link": "https://huggingface.co/Qwen/Qwen3.5-35B-A3B/blob/main/LICENSE",
+        "general.repo_url": "https://huggingface.co/unsloth",
+        "general.base_model.count": 1,
+        "general.base_model.0.name": "Qwen3.5 35B A3B",
+        "general.base_model.0.organization": "Qwen",
+        "general.base_model.0.repo_url": "https://huggingface.co/Qwen/Qwen3.5-35B-A3B",
+        "general.tags": null,
+        "qwen35moe.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/20/85/8c/20858c9204a637018c33658761fe7328",
+      "size": 22905256000,
+      "metadata": {
+        "general.architecture": "qwen35",
+        "general.type": "model",
+        "general.sampling.top_k": 20,
+        "general.sampling.top_p": 0.949999988079071,
+        "general.sampling.temp": 1.0,
+        "general.name": "SenseNova 6.8 Code2Video HF",
+        "general.size_label": "27B",
+        "general.license": "apache-2.0",
+        "general.tags": null,
+        "general.languages": null,
+        "qwen35.context_length": 262144,
+        "qwen35.rope.scaling.original_context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/2d/28/76/2d28763dd20466374449a42072a3c4db",
+      "size": 16547395456,
+      "metadata": {
+        "general.architecture": "qwen35",
+        "general.type": "model",
+        "general.name": "6ebcfe1e24771daec7f2d43e020633e6cad985b4",
+        "general.finetune": "6ebcfe1e24771daec7f2d43e020633e6cad985b4",
+        "general.size_label": "27B",
+        "general.license": "apache-2.0",
+        "general.base_model.count": 1,
+        "general.base_model.0.name": "Qwen3.5 27B",
+        "general.base_model.0.organization": "Unsloth",
+        "general.base_model.0.repo_url": "https://huggingface.co/unsloth/Qwen3.5-27B",
+        "general.tags": null,
+        "general.languages": null,
+        "qwen35.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/16/90/f6/1690f6e55c0282ca00e5f57fb9890451",
+      "size": 6305309312,
+      "metadata": {
+        "general.architecture": "qwen35",
+        "general.type": "model",
+        "general.name": "Qwen Image 2.1 PE I2I",
+        "general.size_label": "9.0B",
+        "general.license": "other",
+        "general.license.name": "qwen-research",
+        "general.license.link": "LICENSE",
+        "general.tags": null,
+        "qwen35.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/71/ca/9f/71ca9fef0b85deacb069f845ff7c15f0",
+      "size": 11659235456,
+      "metadata": {
+        "general.architecture": "qwen35moe",
+        "general.type": "model",
+        "general.sampling.top_k": 20,
+        "general.sampling.top_p": 0.949999988079071,
+        "general.sampling.temp": 1.0,
+        "general.name": "Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive",
+        "general.finetune": "3Ref",
+        "general.basename": "KL0.0764",
+        "qwen35moe.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/ab/56/3c/ab563c60c799ba3654db23b4da6b30a2",
+      "size": 16547400224,
+      "metadata": {
+        "general.architecture": "qwen35",
+        "general.type": "model",
+        "general.sampling.top_k": 20,
+        "general.sampling.top_p": 0.949999988079071,
+        "general.sampling.temp": 1.0,
+        "general.name": "Qwen38 Ara v5",
+        "general.version": "v5",
+        "general.basename": "qwen38-ara",
+        "general.size_label": "27B",
+        "qwen35.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/f3/a3/10/f3a31016568711129d8feab16e0796c8",
+      "size": 8098524032,
+      "metadata": {
+        "general.architecture": "qwen2vl",
+        "general.type": "model",
+        "general.size_label": "7.6B",
+        "general.license": "other",
+        "general.license.name": "apache-2.0",
+        "general.license.link": "https://huggingface.co/Qwen/Qwen2.5-Omni-7B/blob/main/LICENSE",
+        "general.tags": null,
+        "general.languages": null,
+        "qwen2vl.context_length": 32768,
+        "general.file_type": 7,
+        "general.quantization_version": 2
+      }
+    },
+    {
+      "path": "/.autodl-model/data/14/f0/0f/14f00fec6edfb38d93048b730ae387fc",
+      "size": 4683072384,
+      "metadata": {
+        "general.architecture": "qwen2vl",
+        "general.type": "model",
+        "general.name": "Qwen2.5-Vl-7B-Instruct",
+        "general.finetune": "Instruct",
+        "general.basename": "Qwen2.5-Vl-7B-Instruct",
+        "general.quantized_by": "Unsloth",
+        "general.size_label": "7B",
+        "general.repo_url": "https://huggingface.co/unsloth",
+        "qwen2vl.context_length": 128000
+      }
+    },
+    {
+      "path": "/.autodl-model/data/99/43/22/994322e27cb5bbdd8eb051e46c6a9641",
+      "size": 6305309312,
+      "metadata": {
+        "general.architecture": "qwen35",
+        "general.type": "model",
+        "general.name": "Qwen Image 2.1 PE T2I",
+        "general.size_label": "9.0B",
+        "general.license": "other",
+        "general.license.name": "qwen-research",
+        "general.license.link": "LICENSE",
+        "general.tags": null,
+        "qwen35.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/df/7b/d8/df7bd8292fa7b6372958073632d969fb",
+      "size": 13065746976,
+      "metadata": {
+        "general.architecture": "qwen_image",
+        "general.quantization_version": 2,
+        "general.file_type": 15
+      }
+    },
+    {
+      "path": "/.autodl-model/data/38/50/48/385048af2d141194c0ba590a26edc02b",
+      "size": 4683072384,
+      "metadata": {
+        "general.architecture": "qwen2vl",
+        "general.type": "model",
+        "general.size_label": "7.6B",
+        "general.license": "other",
+        "general.license.name": "apache-2.0",
+        "general.license.link": "https://huggingface.co/Qwen/Qwen2.5-Omni-7B/blob/main/LICENSE",
+        "general.tags": null,
+        "general.languages": null,
+        "qwen2vl.context_length": 32768
+      }
+    },
+    {
+      "path": "/.autodl-model/data/bb/14/88/bb148863d5d3e3c869d0c821e8ce3400",
+      "size": 12140608032,
+      "metadata": {
+        "general.architecture": "qwen_image",
+        "general.quantization_version": 2,
+        "general.file_type": 14
+      }
+    },
+    {
+      "path": "/.autodl-model/data/0d/21/67/0d2167248e73010c7ce4adc3b62d7e53",
+      "size": 12843678240,
+      "metadata": {
+        "general.architecture": "qwen_image",
+        "general.quantization_version": 2,
+        "general.file_type": 3
+      }
+    },
+    {
+      "path": "/.autodl-model/data/be/b8/ff/beb8ff6c5a3226d86df09f0b90c92761",
+      "size": 30239020576,
+      "metadata": {
+        "general.architecture": "qwen35",
+        "general.type": "model",
+        "general.sampling.top_k": 20,
+        "general.sampling.top_p": 0.949999988079071,
+        "general.sampling.temp": 1.0,
+        "general.name": "Qwen3.8 27B Brainwaves NM HERETIC BR LOA1",
+        "general.finetune": "Brainwaves-NM-HERETIC-BR-LOA1",
+        "general.basename": "Qwen3.8",
+        "general.size_label": "27B",
+        "qwen35.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/7b/ce/49/7bce49356c7bc3522ec102c7d1fd5182",
+      "size": 13818689504,
+      "metadata": {
+        "general.architecture": "qwen35",
+        "general.type": "model",
+        "general.sampling.top_k": 20,
+        "general.sampling.top_p": 0.949999988079071,
+        "general.sampling.temp": 1.0,
+        "general.name": "Qwen3.8-27B",
+        "general.basename": "Qwen3.8-27B",
+        "general.description": "Renewal of the beloved Qwen model, delivering unmatched intelligence density.",
+        "general.quantized_by": "Unsloth",
+        "general.size_label": "27B",
+        "general.license": "apache-2.0",
+        "general.repo_url": "https://huggingface.co/unsloth",
+        "general.base_model.count": 1,
+        "general.base_model.0.name": "Qwen3.8 27B",
+        "general.base_model.0.organization": "Qwen",
+        "general.base_model.0.repo_url": "https://huggingface.co/Qwen/Qwen3.8-27B",
+        "general.tags": null,
+        "qwen35.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/5e/46/6c/5e466cc10877e46034edf0a42063b654",
+      "size": 12290628576,
+      "metadata": {
+        "general.architecture": "qwen35moe",
+        "general.type": "model",
+        "general.sampling.top_k": 20,
+        "general.sampling.top_p": 0.949999988079071,
+        "general.sampling.temp": 1.0,
+        "general.name": "Qwen3.6-35B-A3B",
+        "general.basename": "Qwen3.6-35B-A3B",
+        "general.quantized_by": "Unsloth",
+        "general.size_label": "35B-A3B",
+        "general.license": "apache-2.0",
+        "general.license.link": "https://huggingface.co/Qwen/Qwen3.6-35B-A3B/blob/main/LICENSE",
+        "general.repo_url": "https://huggingface.co/unsloth",
+        "general.base_model.count": 1,
+        "general.base_model.0.name": "Qwen3.6 35B A3B",
+        "general.base_model.0.organization": "Qwen",
+        "general.base_model.0.repo_url": "https://huggingface.co/Qwen/Qwen3.6-35B-A3B",
+        "general.tags": null,
+        "qwen35moe.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/10/6c/41/106c419297079fc012494710aacd2156",
+      "size": 16861398400,
+      "metadata": {
+        "general.architecture": "qwen35",
+        "general.type": "model",
+        "general.sampling.top_k": 20,
+        "general.sampling.top_p": 0.949999988079071,
+        "general.sampling.temp": 1.0,
+        "general.name": "27B Qwen3.6 Heretic2",
+        "general.finetune": "27B-Qwen3.6-Heretic2",
+        "general.size_label": "27B",
+        "qwen35.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/cd/0a/c8/cd0ac85515aa54a305974cb615cb5244",
+      "size": 5851108576,
+      "metadata": {
+        "general.architecture": "qwen3",
+        "general.type": "model",
+        "general.name": "Qwen3 8B Abliterated",
+        "general.finetune": "abliterated",
+        "general.basename": "Qwen3",
+        "general.size_label": "8B",
+        "general.license": "apache-2.0",
+        "general.license.link": "https://huggingface.co/Qwen/Qwen3-8B/blob/main/LICENSE",
+        "general.base_model.count": 1,
+        "general.base_model.0.name": "Qwen3 8B",
+        "general.base_model.0.organization": "Qwen",
+        "general.base_model.0.repo_url": "https://huggingface.co/Qwen/Qwen3-8B",
+        "general.tags": null,
+        "qwen3.context_length": 40960
+      }
+    },
+    {
+      "path": "/.autodl-model/data/cd/a3/5a/cda35a79067fd91c3835456c5c880c21",
+      "size": 17923393664,
+      "metadata": {
+        "general.architecture": "qwen35",
+        "qwen35.context_length": 262144,
+        "general.file_type": 15
+      }
+    },
+    {
+      "path": "/.autodl-model/data/b9/01/fc/b901fc888b8b46b2f83d9af6ebc5d161",
+      "size": 13342416288,
+      "metadata": {
+        "general.architecture": "qwen_image",
+        "general.quantization_version": 2,
+        "general.file_type": 15
+      }
+    },
+    {
+      "path": "/.autodl-model/data/5a/92/1e/5a921ee8f1d3184fbf9806bd640a7e68",
+      "size": 9527501760,
+      "metadata": {
+        "general.architecture": "qwen35",
+        "general.type": "model",
+        "general.name": "Qwen3.5 9B Heretic v2",
+        "general.version": "v2",
+        "general.finetune": "heretic",
+        "general.basename": "Qwen3.5",
+        "general.size_label": "9B",
+        "general.license": "apache-2.0",
+        "general.license.link": "https://huggingface.co/Qwen/Qwen3.5-9B/blob/main/LICENSE",
+        "general.base_model.count": 1,
+        "general.base_model.0.name": "Qwen3.5 9B Base",
+        "general.base_model.0.organization": "Qwen",
+        "general.base_model.0.repo_url": "https://huggingface.co/Qwen/Qwen3.5-9B-Base",
+        "general.tags": null,
+        "qwen35.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/fe/a1/49/fea14983d80c2f78f9a8278ee9e71037",
+      "size": 29047086048,
+      "metadata": {
+        "general.architecture": "qwen35",
+        "general.type": "model",
+        "general.sampling.top_k": 20,
+        "general.sampling.top_p": 0.949999988079071,
+        "general.sampling.temp": 1.0,
+        "general.name": "Qwen3.8-27B",
+        "general.basename": "Qwen3.8-27B",
+        "general.description": "Renewal of the beloved Qwen model, delivering unmatched intelligence density.",
+        "general.quantized_by": "Unsloth",
+        "general.size_label": "27B",
+        "general.license": "apache-2.0",
+        "general.repo_url": "https://huggingface.co/unsloth",
+        "general.base_model.count": 1,
+        "general.base_model.0.name": "Qwen3.8 27B",
+        "general.base_model.0.organization": "Qwen",
+        "general.base_model.0.repo_url": "https://huggingface.co/Qwen/Qwen3.8-27B",
+        "general.tags": null,
+        "qwen35.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/6a/c8/26/6ac8265f4f5804805f41ae7677df0167",
+      "size": 18482559040,
+      "metadata": {
+        "general.architecture": "qwen35",
+        "general.type": "model",
+        "general.sampling.top_k": 20,
+        "general.sampling.top_p": 0.949999988079071,
+        "general.sampling.temp": 1.0,
+        "general.name": "SenseNova 6.8 Code2Video HF",
+        "general.size_label": "27B",
+        "general.license": "apache-2.0",
+        "general.tags": null,
+        "general.languages": null,
+        "qwen35.context_length": 262144,
+        "qwen35.rope.scaling.original_context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/72/42/5e/72425e2c8806a32c5dd3467c4b2d0262",
+      "size": 16547399200,
+      "metadata": {
+        "general.architecture": "qwen35",
+        "general.type": "model",
+        "general.sampling.top_k": 20,
+        "general.sampling.top_p": 0.949999988079071,
+        "general.sampling.temp": 1.0,
+        "general.name": "Model_Input",
+        "general.size_label": "27B",
+        "general.license": "apache-2.0",
+        "general.license.link": "https://huggingface.co/Qwen/Qwen3.6-27B/blob/main/LICENSE",
+        "general.base_model.count": 1,
+        "general.base_model.0.name": "Qwen3.6 27B",
+        "general.base_model.0.organization": "Qwen",
+        "general.base_model.0.repo_url": "https://huggingface.co/Qwen/Qwen3.6-27B",
+        "general.tags": null,
+        "qwen35.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/72/ef/4e/72ef4e0b724139395b5d8b3004bdb341",
+      "size": 16810714528,
+      "metadata": {
+        "general.architecture": "qwen35",
+        "general.type": "model",
+        "general.sampling.top_k": 20,
+        "general.sampling.top_p": 0.949999988079071,
+        "general.sampling.temp": 1.0,
+        "general.name": "Abl 27b",
+        "general.basename": "abl",
+        "general.size_label": "27B",
+        "qwen35.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/e1/dd/79/e1dd7963b121374b33ea23f82fa5c2ae",
+      "size": 19762150208,
+      "metadata": {
+        "general.architecture": "qwen3vl",
+        "general.type": "model",
+        "general.name": "Text_Encoder",
+        "general.size_label": "33B",
+        "qwen3vl.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/f2/40/5e/f2405ed3eea2ebb4aa6fd5ee305e8b49",
+      "size": 9527501184,
+      "metadata": {
+        "general.architecture": "qwen35",
+        "general.type": "model",
+        "general.name": "Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-BF16",
+        "general.basename": "Qwen3.5",
+        "general.size_label": "9B",
+        "qwen35.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/8e/59/a8/8e59a86a8dc0245d68cfb682c93b3681",
+      "size": 5027785824,
+      "metadata": {
+        "general.architecture": "qwen3vl",
+        "general.type": "model",
+        "general.name": "Qwen3 VL 8B Instruct Abliterated v2.0",
+        "general.version": "v2.0",
+        "general.finetune": "Instruct-abliterated",
+        "general.basename": "Qwen3-VL",
+        "general.size_label": "8B",
+        "general.license": "apache-2.0",
+        "general.base_model.count": 1,
+        "general.base_model.0.name": "Qwen3 VL 8B Instruct",
+        "general.base_model.0.organization": "Qwen",
+        "general.base_model.0.repo_url": "https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct",
+        "general.tags": null,
+        "general.languages": null,
+        "qwen3vl.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/ae/da/1e/aeda1e1528a8130d3a776ac1fb42cce6",
+      "size": 9527501216,
+      "metadata": {
+        "general.architecture": "qwen35",
+        "general.type": "model",
+        "general.name": "Qwen_Qwen3.5 9B",
+        "general.basename": "Qwen_Qwen3.5",
+        "general.size_label": "9B",
+        "qwen35.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/44/57/ca/4457cab2f8897a26c78a0fff5c6688b6",
+      "size": 21166758016,
+      "metadata": {
+        "general.architecture": "qwen35moe",
+        "general.type": "model",
+        "general.sampling.top_k": 20,
+        "general.sampling.top_p": 0.949999988079071,
+        "general.sampling.temp": 1.0,
+        "general.name": "Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive",
+        "general.finetune": "3Ref",
+        "general.basename": "KL0.0764",
+        "qwen35moe.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/d0/d2/3e/d0d23ed8ece55543ee721528db8ac7ae",
+      "size": 47039860096,
+      "metadata": {
+        "general.architecture": "qwen4exp",
+        "general.type": "model",
+        "general.sampling.top_k": 20,
+        "general.sampling.top_p": 0.949999988079071,
+        "general.sampling.temp": 1.0,
+        "general.name": "Qwen3.8-Flash-Next GSQ-RCO",
+        "general.description": "A Preview of the Qwen4 Architecture",
+        "general.size_label": "512x56B",
+        "qwen4exp.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/3b/de/a9/3bdea9a000faae0363c61f26c07a5611",
+      "size": 9527497600,
+      "metadata": {
+        "general.architecture": "qwen35",
+        "general.type": "model",
+        "general.name": "Unsloth_Gguf_Yy57D7Hq",
+        "general.quantized_by": "Unsloth",
+        "general.size_label": "9.0B",
+        "general.repo_url": "https://huggingface.co/unsloth",
+        "general.tags": null,
+        "qwen35.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/77/88/ba/7788ba8f521dd09ca1e55d2d2ea0bcab",
+      "size": 22134528992,
+      "metadata": {
+        "general.architecture": "qwen35moe",
+        "general.type": "model",
+        "general.sampling.top_k": 20,
+        "general.sampling.top_p": 0.949999988079071,
+        "general.sampling.temp": 1.0,
+        "general.name": "Qwen3.6-35B-A3B",
+        "general.basename": "Qwen3.6-35B-A3B",
+        "general.quantized_by": "Unsloth",
+        "general.size_label": "35B-A3B",
+        "general.license": "apache-2.0",
+        "general.license.link": "https://huggingface.co/Qwen/Qwen3.6-35B-A3B/blob/main/LICENSE",
+        "general.repo_url": "https://huggingface.co/unsloth",
+        "general.base_model.count": 1,
+        "general.base_model.0.name": "Qwen3.6 35B A3B",
+        "general.base_model.0.organization": "Qwen",
+        "general.base_model.0.repo_url": "https://huggingface.co/Qwen/Qwen3.6-35B-A3B",
+        "general.tags": null,
+        "qwen35moe.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/43/10/3c/43103cbafbfb3bd17aea86fcc0356d9e",
+      "size": 21983677344,
+      "metadata": {
+        "general.architecture": "qwen35",
+        "general.type": "model",
+        "general.sampling.top_k": 20,
+        "general.sampling.top_p": 0.949999988079071,
+        "general.sampling.temp": 1.0,
+        "general.name": "Qwen3.8-27B",
+        "general.basename": "Qwen3.8-27B",
+        "general.description": "Renewal of the beloved Qwen model, delivering unmatched intelligence density.",
+        "general.quantized_by": "Unsloth",
+        "general.size_label": "27B",
+        "general.license": "apache-2.0",
+        "general.repo_url": "https://huggingface.co/unsloth",
+        "general.base_model.count": 1,
+        "general.base_model.0.name": "Qwen3.8 27B",
+        "general.base_model.0.organization": "Qwen",
+        "general.base_model.0.repo_url": "https://huggingface.co/Qwen/Qwen3.8-27B",
+        "general.tags": null,
+        "qwen35.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/49/9e/79/499e791e4929d017ff483e884a3bf649",
+      "size": 5027785728,
+      "metadata": {
+        "general.architecture": "qwen3vl",
+        "general.type": "model",
+        "general.name": "Huihui Qwen3 VL 8B Instruct Abliterated",
+        "general.finetune": "Instruct-abliterated",
+        "general.basename": "Huihui-Qwen3-VL",
+        "general.size_label": "8B",
+        "general.license": "apache-2.0",
+        "general.base_model.count": 1,
+        "general.base_model.0.name": "Qwen3 VL 8B Instruct",
+        "general.base_model.0.organization": "Qwen",
+        "general.base_model.0.repo_url": "https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct",
+        "general.tags": null,
+        "qwen3vl.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/c8/9c/54/c89c54a63d9d14bc665c2bedd333d00c",
+      "size": 5627044224,
+      "metadata": {
+        "general.architecture": "qwen35",
+        "general.type": "model",
+        "general.name": "Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-BF16",
+        "general.basename": "Qwen3.5",
+        "general.size_label": "9B",
+        "qwen35.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/dd/8f/11/dd8f110a94d0bd2802ee2707c2797981",
+      "size": 18556688000,
+      "metadata": {
+        "general.architecture": "qwen3vlmoe",
+        "general.type": "model",
+        "general.sampling.top_k": 20,
+        "general.sampling.top_p": 0.949999988079071,
+        "general.sampling.temp": 0.800000011920929,
+        "general.name": "Qwen3-Vl-30B-A3B-Thinking",
+        "general.finetune": "Thinking",
+        "general.basename": "Qwen3-Vl-30B-A3B-Thinking",
+        "general.quantized_by": "Unsloth",
+        "general.size_label": "30B-A3B",
+        "general.license": "apache-2.0",
+        "general.repo_url": "https://huggingface.co/unsloth",
+        "general.base_model.count": 1,
+        "general.base_model.0.name": "Qwen3 VL 30B A3B Thinking",
+        "general.base_model.0.organization": "Qwen",
+        "general.base_model.0.repo_url": "https://huggingface.co/Qwen/Qwen3-VL-30B-A3B-Thinking",
+        "general.tags": null,
+        "qwen3vlmoe.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/92/e2/3f/92e23f0b9119e4f1a239016ecba840d7",
+      "size": 9527497600,
+      "metadata": {
+        "general.architecture": "qwen35",
+        "general.type": "model",
+        "general.name": "Unsloth_Gguf_1K8_1N_W",
+        "general.quantized_by": "Unsloth",
+        "general.size_label": "9.0B",
+        "general.repo_url": "https://huggingface.co/unsloth",
+        "general.tags": null,
+        "qwen35.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/e4/b9/0b/e4b90be248242b579eb8b6d543069959",
+      "size": 8709520480,
+      "metadata": {
+        "general.architecture": "qwen3vl",
+        "general.type": "model",
+        "general.name": "Qwen3 VL 8B Instruct Abliterated v2.0",
+        "general.version": "v2.0",
+        "general.finetune": "Instruct-abliterated",
+        "general.basename": "Qwen3-VL",
+        "general.size_label": "8B",
+        "general.license": "apache-2.0",
+        "general.base_model.count": 1,
+        "general.base_model.0.name": "Qwen3 VL 8B Instruct",
+        "general.base_model.0.organization": "Qwen",
+        "general.base_model.0.repo_url": "https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct",
+        "general.tags": null,
+        "general.languages": null,
+        "qwen3vl.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/33/5b/54/335b54576d9026291f6f548f72e21660",
+      "size": 24033703456,
+      "metadata": {
+        "general.architecture": "qwen35",
+        "general.type": "model",
+        "general.sampling.top_k": 20,
+        "general.sampling.top_p": 0.949999988079071,
+        "general.sampling.temp": 1.0,
+        "general.name": "Qwen3.8 27B Brainwaves NM HERETIC BR LOA1",
+        "general.finetune": "Brainwaves-NM-HERETIC-BR-LOA1",
+        "general.basename": "Qwen3.8",
+        "general.size_label": "27B",
+        "qwen35.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/60/da/c3/60dac3022ba15f185e0abdacd433b5ee",
+      "size": 29047084448,
+      "metadata": {
+        "general.architecture": "qwen35",
+        "general.type": "model",
+        "general.sampling.top_k": 20,
+        "general.sampling.top_p": 0.949999988079071,
+        "general.sampling.temp": 1.0,
+        "general.name": "Abl 27b",
+        "general.basename": "abl",
+        "general.size_label": "27B",
+        "qwen35.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/83/5d/6b/835d6be1c9861b5e9e91f25afa4cecd6",
+      "size": 39225954592,
+      "metadata": {
+        "general.architecture": "qwen4exp",
+        "general.type": "model",
+        "general.sampling.top_k": 20,
+        "general.sampling.top_p": 0.949999988079071,
+        "general.sampling.temp": 1.0,
+        "general.size_label": "512x56B",
+        "qwen4exp.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/ba/33/2b/ba332b0ba24478164790ce88273085c0",
+      "size": 16540267968,
+      "metadata": {
+        "general.architecture": "qwen35",
+        "general.type": "model",
+        "general.name": "Unsloth_Gguf__5Jzzk89",
+        "general.quantized_by": "Unsloth",
+        "general.size_label": "27B",
+        "general.repo_url": "https://huggingface.co/unsloth",
+        "general.tags": null,
+        "qwen35.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/8c/4d/cb/8c4dcbef6f69b16a2ca5bc1970067fa9",
+      "size": 17106775008,
+      "metadata": {
+        "general.architecture": "qwen35",
+        "general.type": "model",
+        "general.sampling.top_k": 20,
+        "general.sampling.top_p": 0.949999988079071,
+        "general.sampling.temp": 1.0,
+        "general.name": "Qwen3.8-27B",
+        "general.basename": "Qwen3.8-27B",
+        "general.description": "Renewal of the beloved Qwen model, delivering unmatched intelligence density.",
+        "general.quantized_by": "Unsloth",
+        "general.size_label": "27B",
+        "general.license": "apache-2.0",
+        "general.repo_url": "https://huggingface.co/unsloth",
+        "general.base_model.count": 1,
+        "general.base_model.0.name": "Qwen3.8 27B",
+        "general.base_model.0.organization": "Qwen",
+        "general.base_model.0.repo_url": "https://huggingface.co/Qwen/Qwen3.8-27B",
+        "general.tags": null,
+        "qwen35.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/unsloth/Qwen3.5-9B-GGUF/Qwen3.5-9B-Q8_0.gguf",
+      "size": 9527502048,
+      "metadata": {
+        "general.architecture": "qwen35",
+        "general.type": "model",
+        "general.name": "Qwen3.5-9B",
+        "general.basename": "Qwen3.5-9B",
+        "general.quantized_by": "Unsloth",
+        "general.size_label": "9B",
+        "general.license": "apache-2.0",
+        "general.license.link": "https://huggingface.co/Qwen/Qwen3.5-9B/blob/main/LICENSE",
+        "general.repo_url": "https://huggingface.co/unsloth",
+        "general.base_model.count": 1,
+        "general.base_model.0.name": "Qwen3.5 9B",
+        "general.base_model.0.organization": "Qwen",
+        "general.base_model.0.repo_url": "https://huggingface.co/Qwen/Qwen3.5-9B",
+        "general.tags": null,
+        "qwen35.context_length": 262144
+      }
+    },
+    {
+      "path": "/.autodl-model/data/Abiray/MiniMax-H3-GGUF/text_encoders/qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
+      "size": 14576977960,
+      "metadata": {
+        "general.architecture": "qwen3vl",
+        "general.quantization_version": 2,
+        "general.alignment": 32,
+        "general.file_type": 15
+      }
+    }
+  ],
+  "scanned": 1835,
+  "seconds": 37.32142288610339
+}

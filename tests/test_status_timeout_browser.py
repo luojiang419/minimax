@@ -86,7 +86,7 @@ def test_status_and_works_without_abort_signal_any(node):
             if node:
                 assert any('/api/node-info' in url for url in requests)
             page.locator('.dock [data-target="works"]').click()
-            expect(page.locator('.works-status')).to_contain_text('还没有作品')
+            expect(page.locator('.works-status')).to_contain_text('0 个作品')
             assert not errors, errors
             browser.close()
     finally:

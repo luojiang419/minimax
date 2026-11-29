@@ -126,11 +126,15 @@ def main():
                 print('压缩运行时文件：' + str(i), flush=True)
     application_zip = stage / 'application.zip'
     app_files = []
+    application_sources = {}
+    for name in receipt['application_payload_sha256']:
+        if name == 'scripts/installer/close-workbench.ps1':
+            continue
+        relative = 'THIRD_PARTY_NOTICES.md' if name == 'scripts/installer/THIRD_PARTY_NOTICES.md' else name
+        application_sources[relative] = application / relative
+    application_sources['MiniMax-H3-Workbench.exe'] = application / 'MiniMax-H3-Workbench.exe'
     with zipfile.ZipFile(application_zip, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=1) as archive:
-        for path in sorted(application.rglob('*')):
-            if not path.is_file() or any(p in b.EXCLUDED for p in path.relative_to(application).parts):
-                continue
-            name = path.relative_to(application).as_posix()
+        for name, path in sorted(application_sources.items()):
             archive.write(path, name)
             app_files.append(dict(path=name, size=path.stat().st_size, sha256=b.digest(path), model=False, application=True))
     manifest = dict(schema=4, version=receipt['app_version'], application_version=receipt['app_version'],

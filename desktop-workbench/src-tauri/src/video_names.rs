@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 
 pub fn dlss_source_stem(stem: &str) -> Option<&str> {
     static SUFFIX: LazyLock<regex::Regex> = LazyLock::new(|| {
-        regex::Regex::new(r"(?i)-dlss-[0-9]+(?:\.[0-9]{1,2})?x$").unwrap()
+        regex::Regex::new(r"(?i)-dlss5?-[0-9]+(?:\.[0-9]{1,2})?x$").unwrap()
     });
     SUFFIX.find(stem).map(|suffix| &stem[..suffix.start()])
 }
@@ -102,6 +102,8 @@ mod tests {
         assert_eq!(canonical_number("优云H3-000027-LWai-20260923-220001-topaz-prob-4-2x.mp4"), Some(27));
         assert_eq!(canonical_number("优云H3-000028-LWai-20260923-220001-dlss-1.67x.mp4"), Some(28));
         assert!(!reusable_cloud_name("优云H3-000028-LWai-20260923-220001-dlss-1.67x.mp4"));
+        assert_eq!(canonical_number("优云H3-000028-LWai-20260923-220001-dlss5-1.67x.mp4"), Some(28));
+        assert!(!reusable_cloud_name("优云H3-000028-LWai-20260923-220001-dlss5-1.67x.mp4"));
         assert!(reusable_cloud_name("优云H3-000026-LWai-20260923-220001.mp4"));
         assert!(reusable_cloud_name("000020-LWai-20260923-220001.mp4"));
         assert!(!reusable_cloud_name("本地H3-000025-LWai-20260923-220001.mp4"));

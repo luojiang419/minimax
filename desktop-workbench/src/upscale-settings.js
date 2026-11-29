@@ -20,7 +20,7 @@ export function bindUpscaleSettings(root, invoke) {
   let ready = false;
   let detectedPath = null;
   let savedDlssScale;
-  const engineLabel = () => ({topaz:'Topaz',vosr2:'VOSR 2.0',moody_fps:'Moody 放大补帧',seedvr2:'SeedVR2',dlss:'NVIDIA DLSS'}[engine.value] || 'Real-ESRGAN');
+  const engineLabel = () => ({topaz:'Topaz',vosr2:'VOSR 2.0',moody_fps:'Moody 放大补帧',seedvr2:'SeedVR2',dlss:'NVIDIA DLSS 5'}[engine.value] || 'Real-ESRGAN');
   function showEngine() {
     parameterButton.hidden = engine.value !== 'topaz';
     const info = qs('.vosr2-install-info');

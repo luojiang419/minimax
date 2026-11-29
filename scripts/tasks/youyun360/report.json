@@ -1,0 +1,5866 @@
+{
+  "date": "2026-11-29",
+  "state": "completed",
+  "scope": "模型家族代表配置及项目图片/视频场景；不逐个重复量化和旧版本权重。",
+  "summary": {
+    "generated": 57,
+    "expected_profiles": 52,
+    "pending_profiles": [],
+    "visual_status": {
+      "passed": 34,
+      "limited": 16,
+      "invalid_test": 7,
+      "incompatible": 1,
+      "blocked": 1
+    },
+    "inventory_entries": 994,
+    "unique_existing_files": 916,
+    "broken_references": 52,
+    "families_exercised": 32,
+    "families_with_passed_case": 22
+  },
+  "criteria": [
+    "实际加载指定权重、执行正常采样参数，保存可解码输出",
+    "人工检查主体、构图、材质、明显畸形、空白或安全过滤占位图",
+    "人物样例检查手部与肢体；视频检查多个时间点的一致性和运动",
+    "结果仅对记录的参数与样例成立，不宣称任意提示词的效果保证"
+  ],
+  "families": {
+    "Qwen Image 2.1": {
+      "qwen21": "passed",
+      "qwen21-portrait": "passed",
+      "qwen21-edit": "passed"
+    },
+    "Z-Image": {
+      "zimage-turbo": "passed",
+      "zimage-turbo-portrait": "limited",
+      "zimage-turbo-portrait-framed": "passed"
+    },
+    "Krea2": {
+      "krea2-turbo": "passed",
+      "krea2-turbo-portrait": "limited",
+      "krea2-turbo-portrait-framed": "passed"
+    },
+    "MOSS": {
+      "moss-sft": "passed",
+      "moss-sft-portrait": "passed"
+    },
+    "MiniMax Image": {
+      "minimax-image": "passed",
+      "minimax-image-portrait": "limited",
+      "minimax-image-portrait-framed": "limited"
+    },
+    "H3": {
+      "h3-sage20": "passed",
+      "h3-motion": "passed",
+      "h3-ref2va": "passed",
+      "mystic-fl-flow": "passed",
+      "mystic-ref-flow": "passed",
+      "h3-lightx2v8": "passed",
+      "h3-default-public": "passed",
+      "h3-ref-turbo4-flow": "passed"
+    },
+    "FLUX.1": {
+      "flux1-schnell": "passed"
+    },
+    "FLUX.2 Klein": {
+      "flux2-klein": "passed"
+    },
+    "FLUX.3 Klein": {
+      "flux3-klein": "passed"
+    },
+    "SDXL": {
+      "sdxl": "limited",
+      "sdxl-composition": "passed"
+    },
+    "SD1.5": {
+      "sd15": "limited",
+      "sd15-composition": "limited"
+    },
+    "SD2.1": {
+      "sd21": "limited"
+    },
+    "SD3": {
+      "sd3": "passed"
+    },
+    "Ideogram4": {
+      "ideogram4-native": "blocked"
+    },
+    "Chroma": {
+      "chroma": "passed"
+    },
+    "Anima": {
+      "anima": "passed"
+    },
+    "Boogu": {
+      "boogu": "passed"
+    },
+    "LongCat Image": {
+      "longcat": "limited"
+    },
+    "PixelDiT": {
+      "pixeldit": "passed"
+    },
+    "Lens": {
+      "lens": "incompatible"
+    },
+    "Wan2.1": {
+      "wan21": "limited"
+    },
+    "Wan2.2": {
+      "wan22": "limited",
+      "wan22-14b-i2v": "passed"
+    },
+    "LTX2.5": {
+      "ltx25": "limited",
+      "ltx25-2stage": "passed"
+    },
+    "HunyuanVideo1.5": {
+      "hunyuan15": "limited"
+    },
+    "Kandinsky5": {
+      "kandinsky5-native": "passed"
+    },
+    "Mochi": {
+      "mochi-native": "passed"
+    },
+    "Stable Video Diffusion": {
+      "svd-xt": "limited"
+    },
+    "HiDream-O1": {
+      "hidream-o1": "passed"
+    },
+    "FireRed Edit": {
+      "firered-native-edit": "limited"
+    },
+    "Stable Cascade": {
+      "stable-cascade": "limited"
+    },
+    "LongCat Video": {
+      "longcat-video": "passed"
+    },
+    "RIFE4.9": {
+      "moody-fps-native": "passed"
+    }
+  },
+  "project_presets": [
+    {
+      "id": "qwen-default",
+      "family": "Qwen2.1",
+      "recipe": null,
+      "steps": 20,
+      "components": [
+        {
+          "id": "qwen",
+          "filename": "qwen_image_2.1_int8_convrot.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/Qwen-Image-2.1/diffusion_models/qwen_image_2.1_int8_convrot.safetensors"
+          ],
+          "server_override": true,
+          "kind": null,
+          "category": "图片主模型"
+        },
+        {
+          "id": "qwen-enc",
+          "filename": "qwen3vl_8b_int8_convrot.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/Qwen-Image-2.1/text_encoders/qwen3vl_8b_int8_convrot.safetensors"
+          ],
+          "server_override": true,
+          "kind": null,
+          "category": "文本编码器"
+        },
+        {
+          "id": "qwen-vae",
+          "filename": "qwen_image_2.1_vae_bf16.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/Qwen-Image-2.1/vae/qwen_image_2.1_vae_bf16.safetensors"
+          ],
+          "server_override": true,
+          "kind": null,
+          "category": "VAE"
+        }
+      ],
+      "missing_exact_resources": [],
+      "exercised_profiles": {
+        "qwen21": "passed",
+        "qwen21-edit": "passed"
+      }
+    },
+    {
+      "id": "h3-default",
+      "family": "H3",
+      "recipe": null,
+      "steps": 8,
+      "components": [
+        {
+          "id": "h3-fl",
+          "filename": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/MiniMax-H3/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "视频主模型"
+        },
+        {
+          "id": "h3-enc",
+          "filename": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/MiniMax-H3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "文本编码器"
+        },
+        {
+          "id": "h3-vae",
+          "filename": "minimax_h3_video_vae_fp16.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_video_vae_fp16.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "VAE"
+        },
+        {
+          "id": "h3-audio",
+          "filename": "minimax_h3_audio_vae_fp32.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_audio_vae_fp32.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "音频 VAE"
+        },
+        {
+          "id": "h3-turbo",
+          "filename": "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+          "paths": [
+            "/model/ModelScope/lightx2v/Minimax-h3-Turbo/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "LoRA"
+        }
+      ],
+      "missing_exact_resources": [],
+      "exercised_profiles": {
+        "h3-default-public": "passed"
+      }
+    },
+    {
+      "id": "krea-simple",
+      "family": "Krea2",
+      "recipe": "krea",
+      "steps": 8,
+      "components": [
+        {
+          "id": "krea7",
+          "filename": "Moody-Krea-Mix-v7_00002__clean_fp8.safetensors",
+          "paths": [],
+          "server_override": false,
+          "kind": null,
+          "category": "图片主模型"
+        },
+        {
+          "id": "krea-enc-fp8",
+          "filename": "qwen3vl_4b_fp8_scaled.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/Krea-2/text_encoders/qwen3vl_4b_fp8_scaled.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "文本编码器"
+        },
+        {
+          "id": "krea-vae",
+          "filename": "qwen_image_vae.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/Qwen-Image_ComfyUI/split_files/vae/qwen_image_vae.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "VAE"
+        },
+        {
+          "id": "extra-0-4x-clearrealityv1",
+          "filename": "4x-ClearRealityV1.pth",
+          "paths": [],
+          "server_override": false,
+          "kind": null,
+          "category": "后处理权重"
+        }
+      ],
+      "missing_exact_resources": [
+        "krea7",
+        "extra-0-4x-clearrealityv1"
+      ],
+      "exercised_profiles": {}
+    },
+    {
+      "id": "krea-basic",
+      "family": "Krea2",
+      "recipe": null,
+      "steps": 8,
+      "components": [
+        {
+          "id": "krea7",
+          "filename": "Moody-Krea-Mix-v7_00002__clean_fp8.safetensors",
+          "paths": [],
+          "server_override": false,
+          "kind": null,
+          "category": "图片主模型"
+        },
+        {
+          "id": "krea-enc-fp8",
+          "filename": "qwen3vl_4b_fp8_scaled.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/Krea-2/text_encoders/qwen3vl_4b_fp8_scaled.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "文本编码器"
+        },
+        {
+          "id": "krea-vae",
+          "filename": "qwen_image_vae.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/Qwen-Image_ComfyUI/split_files/vae/qwen_image_vae.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "VAE"
+        }
+      ],
+      "missing_exact_resources": [
+        "krea7"
+      ],
+      "exercised_profiles": {}
+    },
+    {
+      "id": "pro-simple",
+      "family": "ZImage",
+      "recipe": "zit",
+      "steps": 9,
+      "components": [
+        {
+          "id": "pro-int8",
+          "filename": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors",
+          "paths": [],
+          "server_override": false,
+          "kind": null,
+          "category": "图片主模型"
+        },
+        {
+          "id": "z-enc",
+          "filename": "qwen_3_4b_fp8_mixed.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/z_image/split_files/text_encoders/qwen_3_4b_fp8_mixed.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "文本编码器"
+        },
+        {
+          "id": "z-vae",
+          "filename": "z_image_vae.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/z_image/split_files/vae/ae.safetensors",
+            "/model/comfyui/models/vae/z_image_vae.safetensors"
+          ],
+          "server_override": true,
+          "kind": null,
+          "category": "VAE"
+        },
+        {
+          "id": "upscale-nomos",
+          "filename": "4xNomos8k_atd_jpg.safetensors",
+          "paths": [],
+          "server_override": false,
+          "kind": null,
+          "category": "后处理权重"
+        },
+        {
+          "id": "extra-1-1xskincontrast-high-superultracompact",
+          "filename": "1xSkinContrast-High-SuperUltraCompact.pth",
+          "paths": [],
+          "server_override": false,
+          "kind": null,
+          "category": "后处理权重"
+        }
+      ],
+      "missing_exact_resources": [
+        "pro-int8",
+        "upscale-nomos",
+        "extra-1-1xskincontrast-high-superultracompact"
+      ],
+      "exercised_profiles": {}
+    },
+    {
+      "id": "real-simple",
+      "family": "ZImage",
+      "recipe": "zit",
+      "steps": 9,
+      "components": [
+        {
+          "id": "real7",
+          "filename": "moody-real-V7Global_00004__fp8.safetensors",
+          "paths": [],
+          "server_override": false,
+          "kind": null,
+          "category": "图片主模型"
+        },
+        {
+          "id": "z-enc",
+          "filename": "qwen_3_4b_fp8_mixed.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/z_image/split_files/text_encoders/qwen_3_4b_fp8_mixed.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "文本编码器"
+        },
+        {
+          "id": "z-vae",
+          "filename": "z_image_vae.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/z_image/split_files/vae/ae.safetensors",
+            "/model/comfyui/models/vae/z_image_vae.safetensors"
+          ],
+          "server_override": true,
+          "kind": null,
+          "category": "VAE"
+        },
+        {
+          "id": "upscale-nomos",
+          "filename": "4xNomos8k_atd_jpg.safetensors",
+          "paths": [],
+          "server_override": false,
+          "kind": null,
+          "category": "后处理权重"
+        },
+        {
+          "id": "extra-1-1xskincontrast-high-superultracompact",
+          "filename": "1xSkinContrast-High-SuperUltraCompact.pth",
+          "paths": [],
+          "server_override": false,
+          "kind": null,
+          "category": "后处理权重"
+        }
+      ],
+      "missing_exact_resources": [
+        "real7",
+        "upscale-nomos",
+        "extra-1-1xskincontrast-high-superultracompact"
+      ],
+      "exercised_profiles": {}
+    },
+    {
+      "id": "mystic-fl-flow",
+      "family": "H3",
+      "recipe": null,
+      "steps": 12,
+      "components": [
+        {
+          "id": "h3-fl",
+          "filename": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/MiniMax-H3/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "视频主模型"
+        },
+        {
+          "id": "h3-enc",
+          "filename": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/MiniMax-H3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "文本编码器"
+        },
+        {
+          "id": "h3-vae",
+          "filename": "minimax_h3_video_vae_fp16.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_video_vae_fp16.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "VAE"
+        },
+        {
+          "id": "h3-audio",
+          "filename": "minimax_h3_audio_vae_fp32.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_audio_vae_fp32.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "音频 VAE"
+        },
+        {
+          "id": "mystic-fl",
+          "filename": "MysticXXX_MMH3-V5.safetensors",
+          "paths": [
+            "/root/ComfyUI/models/loras/minimax/MysticXXX_MMH3-V5.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "LoRA"
+        },
+        {
+          "id": "h3-turbo4",
+          "filename": "minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy_resized_avg_rank_21_bf16.safetensors",
+          "paths": [
+            "/model/ModelScope/Kijai/MiniMax-H3_comfy/loras/minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy_resized_avg_rank_21_bf16.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "LoRA"
+        }
+      ],
+      "missing_exact_resources": [],
+      "exercised_profiles": {
+        "mystic-fl-flow": "passed"
+      }
+    },
+    {
+      "id": "mystic-ref-flow",
+      "family": "H3",
+      "recipe": null,
+      "steps": 12,
+      "components": [
+        {
+          "id": "h3-ref",
+          "filename": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/MiniMax-H3/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "视频主模型"
+        },
+        {
+          "id": "h3-enc",
+          "filename": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/MiniMax-H3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "文本编码器"
+        },
+        {
+          "id": "h3-vae",
+          "filename": "minimax_h3_video_vae_fp16.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_video_vae_fp16.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "VAE"
+        },
+        {
+          "id": "h3-audio",
+          "filename": "minimax_h3_audio_vae_fp32.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_audio_vae_fp32.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "音频 VAE"
+        },
+        {
+          "id": "mystic-ref",
+          "filename": "MysticXXX_MMH3-V5-ref2va.safetensors",
+          "paths": [
+            "/root/ComfyUI/models/loras/minimax/MysticXXX_MMH3-V5-ref2va.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "LoRA"
+        },
+        {
+          "id": "h3-turbo4",
+          "filename": "minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy_resized_avg_rank_21_bf16.safetensors",
+          "paths": [
+            "/model/ModelScope/Kijai/MiniMax-H3_comfy/loras/minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy_resized_avg_rank_21_bf16.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "LoRA"
+        }
+      ],
+      "missing_exact_resources": [],
+      "exercised_profiles": {
+        "mystic-ref-flow": "passed"
+      }
+    },
+    {
+      "id": "moody-fps",
+      "family": "后处理",
+      "recipe": null,
+      "steps": 1,
+      "components": [
+        {
+          "id": "rife49",
+          "filename": "rife49.pth",
+          "paths": [
+            "/root/ComfyUI/custom_nodes/comfyui-frame-interpolation/ckpts/rife/rife49.pth"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "补帧模型"
+        },
+        {
+          "id": "workflow-runtime",
+          "filename": null,
+          "paths": [],
+          "server_override": false,
+          "kind": null,
+          "category": null
+        }
+      ],
+      "missing_exact_resources": [
+        "workflow-runtime"
+      ],
+      "exercised_profiles": {
+        "moody-fps-native": "passed"
+      },
+      "note": "使用镜像现有Lanczos和原生RIFE4.9节点实现同类流程，不安装额外工作台运行时封装。"
+    },
+    {
+      "id": "zit-i2i",
+      "family": "ZImage",
+      "recipe": "zit-i2i",
+      "steps": 9,
+      "components": [
+        {
+          "id": "real7",
+          "filename": "moody-real-V7Global_00004__fp8.safetensors",
+          "paths": [],
+          "server_override": false,
+          "kind": null,
+          "category": "图片主模型"
+        },
+        {
+          "id": "z-enc",
+          "filename": "qwen_3_4b_fp8_mixed.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/z_image/split_files/text_encoders/qwen_3_4b_fp8_mixed.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "文本编码器"
+        },
+        {
+          "id": "z-vae",
+          "filename": "z_image_vae.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/z_image/split_files/vae/ae.safetensors",
+            "/model/comfyui/models/vae/z_image_vae.safetensors"
+          ],
+          "server_override": true,
+          "kind": null,
+          "category": "VAE"
+        },
+        {
+          "id": "upscale-ultrasharp",
+          "filename": "4x-UltraSharp.pth",
+          "paths": [
+            "/model/comfyui/models/upscale_models/4x-UltraSharp.pth"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "后处理权重"
+        },
+        {
+          "id": "florence-promptgen",
+          "filename": "Florence-2-base-PromptGen-v2.0",
+          "paths": [],
+          "server_override": false,
+          "kind": "directory",
+          "category": "自动描述模型"
+        }
+      ],
+      "missing_exact_resources": [
+        "real7",
+        "florence-promptgen"
+      ],
+      "exercised_profiles": {}
+    },
+    {
+      "id": "zib-zit",
+      "family": "ZImage",
+      "recipe": "zib-zit",
+      "steps": 17,
+      "components": [
+        {
+          "id": "real7",
+          "filename": "moody-real-V7Global_00004__fp8.safetensors",
+          "paths": [],
+          "server_override": false,
+          "kind": null,
+          "category": "图片主模型"
+        },
+        {
+          "id": "wild",
+          "filename": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors",
+          "paths": [],
+          "server_override": false,
+          "kind": null,
+          "category": "图片主模型"
+        },
+        {
+          "id": "z-enc",
+          "filename": "qwen_3_4b_fp8_mixed.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/z_image/split_files/text_encoders/qwen_3_4b_fp8_mixed.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "文本编码器"
+        },
+        {
+          "id": "z-vae",
+          "filename": "z_image_vae.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/z_image/split_files/vae/ae.safetensors",
+            "/model/comfyui/models/vae/z_image_vae.safetensors"
+          ],
+          "server_override": true,
+          "kind": null,
+          "category": "VAE"
+        },
+        {
+          "id": "upscale-nomos",
+          "filename": "4xNomos8k_atd_jpg.safetensors",
+          "paths": [],
+          "server_override": false,
+          "kind": null,
+          "category": "后处理权重"
+        }
+      ],
+      "missing_exact_resources": [
+        "real7",
+        "wild",
+        "upscale-nomos"
+      ],
+      "exercised_profiles": {}
+    },
+    {
+      "id": "krea-v5",
+      "family": "Krea2",
+      "recipe": "krea-v5",
+      "steps": 8,
+      "components": [
+        {
+          "id": "krea9-int8",
+          "filename": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors",
+          "paths": [],
+          "server_override": false,
+          "kind": null,
+          "category": "图片主模型"
+        },
+        {
+          "id": "krea-enc-fp8",
+          "filename": "qwen3vl_4b_fp8_scaled.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/Krea-2/text_encoders/qwen3vl_4b_fp8_scaled.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "文本编码器"
+        },
+        {
+          "id": "krea-vae",
+          "filename": "qwen_image_vae.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/Qwen-Image_ComfyUI/split_files/vae/qwen_image_vae.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "VAE"
+        },
+        {
+          "id": "upscale-nomos",
+          "filename": "4xNomos8k_atd_jpg.safetensors",
+          "paths": [],
+          "server_override": false,
+          "kind": null,
+          "category": "后处理权重"
+        }
+      ],
+      "missing_exact_resources": [
+        "krea9-int8",
+        "upscale-nomos"
+      ],
+      "exercised_profiles": {}
+    },
+    {
+      "id": "moss-moody-minimal",
+      "family": "MOSS",
+      "recipe": null,
+      "steps": 25,
+      "components": [
+        {
+          "id": "moss-moody",
+          "filename": "moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors",
+          "paths": [],
+          "server_override": false,
+          "kind": null,
+          "category": "图片主模型"
+        },
+        {
+          "id": "moss-encoder",
+          "filename": "qwen3.5_9b_int8_convrot.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/MOSS-Image/text_encoders/qwen3.5_9b_int8_convrot.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "文本编码器"
+        },
+        {
+          "id": "moss-vae",
+          "filename": "flux2-vae.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/Ideogram-4/vae/flux2-vae.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "VAE"
+        },
+        {
+          "id": "moss-runtime",
+          "filename": "moss-runtime.json",
+          "paths": [],
+          "server_override": false,
+          "kind": "moss-runtime",
+          "category": "节点依赖"
+        }
+      ],
+      "missing_exact_resources": [
+        "moss-moody"
+      ],
+      "exercised_profiles": {}
+    },
+    {
+      "id": "moss-moody-hd",
+      "family": "MOSS",
+      "recipe": "moss-hd",
+      "steps": 16,
+      "components": [
+        {
+          "id": "moss-moody",
+          "filename": "moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors",
+          "paths": [],
+          "server_override": false,
+          "kind": null,
+          "category": "图片主模型"
+        },
+        {
+          "id": "moss-encoder",
+          "filename": "qwen3.5_9b_int8_convrot.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/MOSS-Image/text_encoders/qwen3.5_9b_int8_convrot.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "文本编码器"
+        },
+        {
+          "id": "moss-vae",
+          "filename": "flux2-vae.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/Ideogram-4/vae/flux2-vae.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "VAE"
+        },
+        {
+          "id": "clear-soft",
+          "filename": "4x-ClearRealityV1_Soft.pth",
+          "paths": [],
+          "server_override": false,
+          "kind": null,
+          "category": "放大模型"
+        },
+        {
+          "id": "seed7mixed",
+          "filename": "seedvr2_ema_7b_fp8_e4m3fn_mixed_block35_fp16.safetensors",
+          "paths": [
+            "/model/HuggingFace/AInVFX/SeedVR2_comfyUI/seedvr2_ema_7b_fp8_e4m3fn_mixed_block35_fp16.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "超分模型"
+        },
+        {
+          "id": "seed-vae",
+          "filename": "ema_vae_fp16.safetensors",
+          "paths": [
+            "/model/ModelScope/mirror013/SeedVR2_comfyUI/ema_vae_fp16.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "VAE"
+        },
+        {
+          "id": "moss-runtime",
+          "filename": "moss-runtime.json",
+          "paths": [],
+          "server_override": false,
+          "kind": "moss-runtime",
+          "category": "节点依赖"
+        }
+      ],
+      "missing_exact_resources": [
+        "moss-moody",
+        "clear-soft"
+      ],
+      "exercised_profiles": {}
+    },
+    {
+      "id": "slop-director",
+      "family": "H3",
+      "recipe": null,
+      "steps": 25,
+      "components": [
+        {
+          "id": "h3-fl",
+          "filename": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/MiniMax-H3/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "视频主模型"
+        },
+        {
+          "id": "h3-enc",
+          "filename": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/MiniMax-H3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "文本编码器"
+        },
+        {
+          "id": "h3-vae",
+          "filename": "minimax_h3_video_vae_fp16.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_video_vae_fp16.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "VAE"
+        },
+        {
+          "id": "h3-audio",
+          "filename": "minimax_h3_audio_vae_fp32.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_audio_vae_fp32.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "音频 VAE"
+        },
+        {
+          "id": "bounce",
+          "filename": "slop_bounce_h3.safetensors",
+          "paths": [],
+          "server_override": false,
+          "kind": null,
+          "category": "LoRA"
+        },
+        {
+          "id": "moss-runtime",
+          "filename": "moss-runtime.json",
+          "paths": [],
+          "server_override": false,
+          "kind": "moss-runtime",
+          "category": "节点依赖"
+        }
+      ],
+      "missing_exact_resources": [
+        "bounce"
+      ],
+      "exercised_profiles": {}
+    },
+    {
+      "id": "h3-ref-turbo4-flow",
+      "family": "H3",
+      "recipe": null,
+      "steps": 4,
+      "components": [
+        {
+          "id": "h3-ref",
+          "filename": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/MiniMax-H3/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "视频主模型"
+        },
+        {
+          "id": "h3-enc",
+          "filename": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/MiniMax-H3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "文本编码器"
+        },
+        {
+          "id": "h3-vae",
+          "filename": "minimax_h3_video_vae_fp16.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_video_vae_fp16.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "VAE"
+        },
+        {
+          "id": "h3-audio",
+          "filename": "minimax_h3_audio_vae_fp32.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_audio_vae_fp32.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "音频 VAE"
+        },
+        {
+          "id": "h3-ref-turbo4",
+          "filename": "minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+          "paths": [
+            "/model/ModelScope/lightx2v/Minimax-h3-Turbo/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "LoRA"
+        }
+      ],
+      "missing_exact_resources": [],
+      "exercised_profiles": {
+        "h3-ref-turbo4-flow": "passed"
+      }
+    },
+    {
+      "id": "minimax-image-default",
+      "family": "MiniMaxImage",
+      "recipe": null,
+      "steps": 6,
+      "components": [
+        {
+          "id": "minimax-image-main",
+          "filename": "minimax_h3_image_pruned_w4a8.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/MiniMax-H3-Image/diffusion_models/minimax_h3_image_pruned_w4a8.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "图片主模型"
+        },
+        {
+          "id": "minimax-image-encoder",
+          "filename": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/MiniMax-H3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "文本编码器"
+        },
+        {
+          "id": "minimax-image-vae",
+          "filename": "minimax_h3_image_vae_fp16.safetensors",
+          "paths": [
+            "/model/ModelScope/Comfy-Org/MiniMax-H3-Image/vae/minimax_h3_image_vae_fp16.safetensors"
+          ],
+          "server_override": false,
+          "kind": null,
+          "category": "VAE"
+        }
+      ],
+      "missing_exact_resources": [],
+      "exercised_profiles": {
+        "minimax-image": "passed"
+      }
+    }
+  ],
+  "results": {
+    "zimage-turbo": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "1024原图已查看；茶壶、一个苹果、亚麻布、自然光及材质符合，VAE失效引用已改用公共库有效组件。"
+      },
+      "prompt_id": "4ded8eef-6902-47e5-8aa8-653faa53ccb7",
+      "elapsed_seconds": 42.46,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "Zimage/z_image_turbo_bf16.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/Zimage/z_image_turbo_bf16.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/z_image_turbo/split_files/diffusion_models/z_image_turbo_bf16.safetensors",
+          "bytes": 12309866400
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen_3_4b.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen_3_4b.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/z_image/split_files/text_encoders/qwen_3_4b.safetensors",
+          "bytes": 8044982048
+        },
+        {
+          "category": "vae",
+          "name": "z_image_vae.safetensors",
+          "path": "/root/ComfyUI/models/vae/z_image_vae.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/z_image/split_files/vae/ae.safetensors",
+          "bytes": 335304388
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 9,
+            "cfg": 1.0,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1.0
+          }
+        },
+        {
+          "node": "11",
+          "class_type": "ModelSamplingAuraFlow",
+          "parameters": {
+            "shift": 3.0
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/zimage-turbo_00001_.png",
+          "bytes": 1036371,
+          "sha256": "7f6ce189f12e71242ce1bd479b9ef323e81802fd4017dedc7f5a49affcd814ff",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              244
+            ],
+            [
+              0,
+              250
+            ]
+          ]
+        }
+      ]
+    },
+    "krea2-turbo": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "茶壶、苹果、布料和侧光完整，主体边缘与陶瓷纹理清晰。"
+      },
+      "prompt_id": "e55ed942-6b59-4ed1-b3a5-7b4012fed533",
+      "elapsed_seconds": 39.19,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "krea2/krea2_turbo_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/krea2/krea2_turbo_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Krea-2/diffusion_models/krea2_turbo_int8_convrot.safetensors",
+          "bytes": 13492686496
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen3vl_4b_bf16.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen3vl_4b_bf16.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Krea-2/text_encoders/qwen3vl_4b_bf16.safetensors",
+          "bytes": 8875719384
+        },
+        {
+          "category": "vae",
+          "name": "qwen_image_vae.safetensors",
+          "path": "/root/ComfyUI/models/vae/qwen_image_vae.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Qwen-Image_ComfyUI/split_files/vae/qwen_image_vae.safetensors",
+          "bytes": 253806246
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 8,
+            "cfg": 1.0,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1.0
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/krea2-turbo_00001_.png",
+          "bytes": 1074881,
+          "sha256": "031bbfbb1f808c8d6f6218407394506837b78880c9a287f34545a6d6c9c70aab",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "moss-sft": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "主体正确、光影与材质自然，额外背景绿植不影响静物样例。"
+      },
+      "prompt_id": "ee238b5c-c5bf-441b-a1c9-7c33ff7e9ce9",
+      "elapsed_seconds": 36.2,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "moss/moss_image_sft_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/moss/moss_image_sft_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MOSS-Image/diffusion_models/moss_image_sft_int8_convrot.safetensors",
+          "bytes": 5413698958
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen3.5_9b_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen3.5_9b_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MOSS-Image/text_encoders/qwen3.5_9b_int8_convrot.safetensors",
+          "bytes": 9748121532
+        },
+        {
+          "category": "vae",
+          "name": "flux2-vae.safetensors",
+          "path": "/root/ComfyUI/models/vae/flux2-vae.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Ideogram-4/vae/flux2-vae.safetensors",
+          "bytes": 336211292
+        }
+      ],
+      "sampling": [
+        {
+          "node": "599",
+          "class_type": "KSamplerAdvanced",
+          "parameters": {
+            "add_noise": "enable",
+            "noise_seed": 36020261129,
+            "steps": 25,
+            "cfg": 3,
+            "sampler_name": "er_sde",
+            "scheduler": "simple",
+            "start_at_step": 0,
+            "end_at_step": 25,
+            "return_with_leftover_noise": "enable"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/moss-sft_00001_.png",
+          "bytes": 1319365,
+          "sha256": "e48d42ffa514e9c93d85e90f51e4ad32fa869b3da5f616b465c46f2c269b49d0",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              0,
+              254
+            ],
+            [
+              0,
+              253
+            ],
+            [
+              0,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "qwen21": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "一个茶壶、一个苹果与折叠布料，细节和自然光符合。"
+      },
+      "prompt_id": "d690f908-9f5e-497d-9dfa-48bfcdd7a5c8",
+      "elapsed_seconds": 36.15,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "qwen/qwen_image_2.1_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/qwen/qwen_image_2.1_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Qwen-Image-2.1/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+          "bytes": 7256783064
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen3vl_8b_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Qwen-Image-2.1/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+          "bytes": 9350798360
+        },
+        {
+          "category": "vae",
+          "name": "qwen_image_2.1_vae_bf16.safetensors",
+          "path": "/root/ComfyUI/models/vae/qwen_image_2.1_vae_bf16.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Qwen-Image-2.1/vae/qwen_image_2.1_vae_bf16.safetensors",
+          "bytes": 675509688
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 20,
+            "cfg": 1.0,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1.0
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/qwen21_00001_.png",
+          "bytes": 1517044,
+          "sha256": "1c9b06cbc2da9aa932513fafd97edcfb9fc8b62b1736231ea21489ce799b8c32",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              0,
+              254
+            ],
+            [
+              0,
+              253
+            ],
+            [
+              0,
+              255
+            ],
+            [
+              241,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "h3-sage20": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "20步960×544；已查看多个时间点，茶壶与苹果形状稳定，蒸汽移动，渐进推镜；全片解码通过，含双声道音频。"
+      },
+      "prompt_id": "d758d7c2-2840-42b0-aa1b-8eacfbffeb8a",
+      "elapsed_seconds": 120.53,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "minimax/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/minimax/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "bytes": 20970379616
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "bytes": 27141342152
+        },
+        {
+          "category": "vae",
+          "name": "minimax_h3_video_vae_fp16.safetensors",
+          "path": "/root/ComfyUI/models/vae/minimax_h3_video_vae_fp16.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_video_vae_fp16.safetensors",
+          "bytes": 5207808496
+        },
+        {
+          "category": "vae",
+          "name": "minimax_h3_audio_vae_fp32.safetensors",
+          "path": "/root/ComfyUI/models/vae/minimax_h3_audio_vae_fp32.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_audio_vae_fp32.safetensors",
+          "bytes": 605254808
+        }
+      ],
+      "sampling": [
+        {
+          "node": "15",
+          "class_type": "RandomNoise",
+          "parameters": {
+            "noise_seed": 36020261129
+          }
+        },
+        {
+          "node": "17",
+          "class_type": "KSamplerSelect",
+          "parameters": {
+            "sampler_name": "res_multistep"
+          }
+        },
+        {
+          "node": "9",
+          "class_type": "BasicScheduler",
+          "parameters": {
+            "scheduler": "simple",
+            "steps": 20,
+            "denoise": 1.0
+          }
+        },
+        {
+          "node": "16",
+          "class_type": "BasicGuider",
+          "parameters": {}
+        },
+        {
+          "node": "14",
+          "class_type": "SamplerCustomAdvanced",
+          "parameters": {}
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/h3-sage20_00001_.mp4",
+          "bytes": 393256,
+          "sha256": "99750080fe5984c11cdf89073caa3d96db321f286aa76c1159d41cc871062073",
+          "streams": [
+            {
+              "codec_name": "h264",
+              "codec_type": "video",
+              "width": 960,
+              "height": 544,
+              "duration": "3.041667",
+              "nb_frames": "73"
+            },
+            {
+              "codec_name": "aac",
+              "codec_type": "audio",
+              "duration": "3.042000",
+              "nb_frames": "97",
+              "sample_rate": "32000",
+              "channels": 2
+            }
+          ]
+        }
+      ]
+    },
+    "minimax-image": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "2048×2048正常蒸馏6步出图；蓝色陶瓷、苹果、布与木纹清楚，已查看缩略及细节。"
+      },
+      "prompt_id": "50caefe2-1dd4-4062-af78-61686873c6bf",
+      "elapsed_seconds": 69.32,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "Youyun360/minimax_h3_image_pruned_w4a8.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/Youyun360/minimax_h3_image_pruned_w4a8.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3-Image/diffusion_models/minimax_h3_image_pruned_w4a8.safetensors",
+          "bytes": 12549794530
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "bytes": 27141342152
+        },
+        {
+          "category": "vae",
+          "name": "Youyun360/minimax_h3_image_vae_fp16.safetensors",
+          "path": "/root/ComfyUI/models/vae/Youyun360/minimax_h3_image_vae_fp16.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3-Image/vae/minimax_h3_image_vae_fp16.safetensors",
+          "bytes": 1168505312
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 6,
+            "cfg": 1.0,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1.0
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/minimax-image_00001_.png",
+          "bytes": 5813363,
+          "sha256": "c5822d7beb2b6300f61961489e9690c7b0679fb99988ae16a788b893d9691293",
+          "size": [
+            2048,
+            2048
+          ],
+          "extrema": [
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "flux1-schnell": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "正常蒸馏4步出图；主体完整，苹果与陶瓷质感自然。"
+      },
+      "prompt_id": "169a14a1-5bb6-4efa-b414-a24572f353e8",
+      "elapsed_seconds": 60.17,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "flux/flux1-schnell.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/flux/flux1-schnell.safetensors",
+          "resolved": "/model/HuggingFace/f5aiteam/Diffusion_Models/flux1-schnell.safetensors",
+          "bytes": 23782506688
+        },
+        {
+          "category": "text_encoders",
+          "name": "clip_l.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/clip_l.safetensors",
+          "resolved": "/model/comfyui/models/clip/clip_l.safetensors",
+          "bytes": 246144152
+        },
+        {
+          "category": "text_encoders",
+          "name": "t5xxl_fp16.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/t5xxl_fp16.safetensors",
+          "resolved": "/model/comfyui/models/clip/t5xxl_fp16.safetensors",
+          "bytes": 9787841024
+        },
+        {
+          "category": "vae",
+          "name": "z_image_vae.safetensors",
+          "path": "/root/ComfyUI/models/vae/z_image_vae.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/z_image/split_files/vae/ae.safetensors",
+          "bytes": 335304388
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 4,
+            "cfg": 1,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/flux1-schnell_00001_.png",
+          "bytes": 1077934,
+          "sha256": "e1ddbb0666809e7cbefb970be13f97bbf06565c1e6d0a62aaa0e657a8325ccf9",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              1,
+              255
+            ],
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "flux2-klein": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "原生4步调度，物体数量与构图符合，纹理清楚。"
+      },
+      "prompt_id": "674fdbe8-7be7-43e6-9217-cd89d38c8dda",
+      "elapsed_seconds": 33.13,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "flux/flux-2-klein-4b.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/flux/flux-2-klein-4b.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/flux2-klein-4B/split_files/diffusion_models/flux-2-klein-4b.safetensors",
+          "bytes": 7751105712
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen_3_4b.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen_3_4b.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/z_image/split_files/text_encoders/qwen_3_4b.safetensors",
+          "bytes": 8044982048
+        },
+        {
+          "category": "vae",
+          "name": "flux2-vae.safetensors",
+          "path": "/root/ComfyUI/models/vae/flux2-vae.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Ideogram-4/vae/flux2-vae.safetensors",
+          "bytes": 336211292
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "SamplerCustomAdvanced",
+          "parameters": {}
+        },
+        {
+          "node": "15",
+          "class_type": "RandomNoise",
+          "parameters": {
+            "noise_seed": 36020261129
+          }
+        },
+        {
+          "node": "16",
+          "class_type": "CFGGuider",
+          "parameters": {
+            "cfg": 1
+          }
+        },
+        {
+          "node": "17",
+          "class_type": "KSamplerSelect",
+          "parameters": {
+            "sampler_name": "euler"
+          }
+        },
+        {
+          "node": "18",
+          "class_type": "Flux2Scheduler",
+          "parameters": {
+            "steps": 4,
+            "width": 1024,
+            "height": 1024
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/flux2-klein_00001_.png",
+          "bytes": 1384278,
+          "sha256": "3888fe8e5cd564195649001d4a945aec4f89b8391c63a576c06668b12dcda716",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "sdxl": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "limited",
+        "note": "画面可读，但出现多个苹果和额外杯具，不满足单物体数量要求；待精简提示词复核。"
+      },
+      "prompt_id": "15fa9ce8-a122-41b4-99f7-ed5b6c6a49ab",
+      "elapsed_seconds": 27.09,
+      "components": [
+        {
+          "category": "checkpoints",
+          "name": "SDXL/sd_xl_base_1.0.safetensors",
+          "path": "/root/ComfyUI/models/checkpoints/SDXL/sd_xl_base_1.0.safetensors",
+          "resolved": "/model/comfyui/models/checkpoints/sd_xl_base_1.0.safetensors",
+          "bytes": 6938078334
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 30,
+            "cfg": 6,
+            "sampler_name": "dpmpp_2m",
+            "scheduler": "karras",
+            "denoise": 1
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/sdxl_00001_.png",
+          "bytes": 1500093,
+          "sha256": "16dbc720b51d7fc450c4a14d2d16e27569528dfc3d4274b7dc46b56cbd0a7bbb",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              2,
+              255
+            ],
+            [
+              3,
+              255
+            ],
+            [
+              0,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "sd15": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "limited",
+        "note": "原始复杂提示词下缺少苹果并增加第二个茶壶，不作为严格构图默认配置。"
+      },
+      "prompt_id": "3c764eb1-c32a-4a1e-8f37-bd1cbf567cc9",
+      "elapsed_seconds": 12.08,
+      "components": [
+        {
+          "category": "checkpoints",
+          "name": "DreamShaper_8_pruned.safetensors",
+          "path": "/root/ComfyUI/models/checkpoints/DreamShaper_8_pruned.safetensors",
+          "resolved": "/model/ModelScope/zhl438443467/AI_model/models/checkpoints/sd15/DreamShaper_8_pruned.safetensors",
+          "bytes": 2132625894
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 30,
+            "cfg": 6,
+            "sampler_name": "dpmpp_2m",
+            "scheduler": "karras",
+            "denoise": 1
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/sd15_00001_.png",
+          "bytes": 837002,
+          "sha256": "5033185b2a766d20ffe52fc22cdd14bfb19ddc2b49f32065d91e5939fd7554de",
+          "size": [
+            768,
+            768
+          ],
+          "extrema": [
+            [
+              3,
+              255
+            ],
+            [
+              4,
+              253
+            ],
+            [
+              0,
+              252
+            ]
+          ]
+        }
+      ]
+    },
+    "ideogram4": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "invalid_test",
+        "note": "首轮图未完整复制作者的负向连接、后段CFG调度及Default调度mu；占位输出不能用于正常模型结论，已另用完整原生图复核。"
+      },
+      "prompt_id": "27d6271a-b9dc-4b24-ba76-159c3bec3d0d",
+      "elapsed_seconds": 54.5,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "ideogram/ideogram4_int8_convrot.safetensors",
+          "path": "/model/comfyui/models/diffusion_models/ideogram/ideogram4_int8_convrot.safetensors",
+          "resolved": "/model/comfyui/models/diffusion_models/ideogram/ideogram4_int8_convrot.safetensors",
+          "bytes": 9583465712
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen3vl_8b_fp8_scaled.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen3vl_8b_fp8_scaled.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Ideogram-4/text_encoders/qwen3vl_8b_fp8_scaled.safetensors",
+          "bytes": 10588637512
+        },
+        {
+          "category": "vae",
+          "name": "flux2-vae.safetensors",
+          "path": "/root/ComfyUI/models/vae/flux2-vae.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Ideogram-4/vae/flux2-vae.safetensors",
+          "bytes": 336211292
+        },
+        {
+          "category": "diffusion_models",
+          "name": "ideogram/ideogram4_unconditional_int8_convrot.safetensors",
+          "path": "/model/comfyui/models/diffusion_models/ideogram/ideogram4_unconditional_int8_convrot.safetensors",
+          "resolved": "/model/comfyui/models/diffusion_models/ideogram/ideogram4_unconditional_int8_convrot.safetensors",
+          "bytes": 9583465712
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "SamplerCustomAdvanced",
+          "parameters": {}
+        },
+        {
+          "node": "15",
+          "class_type": "RandomNoise",
+          "parameters": {
+            "noise_seed": 36020261129
+          }
+        },
+        {
+          "node": "16",
+          "class_type": "DualModelGuider",
+          "parameters": {
+            "cfg": 7
+          }
+        },
+        {
+          "node": "17",
+          "class_type": "KSamplerSelect",
+          "parameters": {
+            "sampler_name": "euler"
+          }
+        },
+        {
+          "node": "18",
+          "class_type": "Ideogram4Scheduler",
+          "parameters": {
+            "steps": 20,
+            "width": 1024,
+            "height": 1024,
+            "mu": 0.5,
+            "std": 1.75
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/ideogram4_00001_.png",
+          "bytes": 216224,
+          "sha256": "ab163de55f54711a11a5184ce3279ffb1a4a447f02940f41f93229327e11152c",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              81,
+              245
+            ],
+            [
+              82,
+              240
+            ],
+            [
+              76,
+              240
+            ]
+          ]
+        }
+      ]
+    },
+    "chroma": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "主体和光影清楚，苹果被表现为切开状态；严格要求完整苹果时需更明确提示。"
+      },
+      "prompt_id": "24cdeea2-800f-45a2-88eb-219225c9b4c5",
+      "elapsed_seconds": 45.74,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "Chroma1/Chroma1-HD-fp8mixed.safetensors",
+          "path": "/model/comfyui/models/diffusion_models/Chroma1/Chroma1-HD-fp8mixed.safetensors",
+          "resolved": "/model/comfyui/models/diffusion_models/Chroma1/Chroma1-HD-fp8mixed.safetensors",
+          "bytes": 9193379316
+        },
+        {
+          "category": "text_encoders",
+          "name": "t5xxl_fp8_e4m3fn.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/t5xxl_fp8_e4m3fn.safetensors",
+          "resolved": "/model/comfyui/models/clip/t5xxl_fp8_e4m3fn.safetensors",
+          "bytes": 4893934904
+        },
+        {
+          "category": "vae",
+          "name": "z_image_vae.safetensors",
+          "path": "/root/ComfyUI/models/vae/z_image_vae.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/z_image/split_files/vae/ae.safetensors",
+          "bytes": 335304388
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 26,
+            "cfg": 3.5,
+            "sampler_name": "euler",
+            "scheduler": "beta",
+            "denoise": 1
+          }
+        },
+        {
+          "node": "11",
+          "class_type": "ModelSamplingAuraFlow",
+          "parameters": {
+            "shift": 1
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/chroma_00001_.png",
+          "bytes": 1149163,
+          "sha256": "8dcaeaa23b78856079e460edc96c922a5067ed89af395b1aa720f9f46f10859c",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "anima": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "符合所选动漫家族的插画风格；茶壶、苹果、布料及光影清楚，不按写实模型评价。"
+      },
+      "prompt_id": "22470105-55b2-403e-937b-2e6fc6eb0682",
+      "elapsed_seconds": 21.11,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "anima/anima-base-v1.0-int8convrot.safetensors",
+          "path": "/model/comfyui/models/diffusion_models/anima/anima-base-v1.0-int8convrot.safetensors",
+          "resolved": "/model/comfyui/models/diffusion_models/anima/anima-base-v1.0-int8convrot.safetensors",
+          "bytes": 2649827358
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen_3_06b_base.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen_3_06b_base.safetensors",
+          "resolved": "/model/ModelScope/circlestone-labs/Anima/split_files/text_encoders/qwen_3_06b_base.safetensors",
+          "bytes": 1192135096
+        },
+        {
+          "category": "vae",
+          "name": "qwen_image_vae.safetensors",
+          "path": "/root/ComfyUI/models/vae/qwen_image_vae.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Qwen-Image_ComfyUI/split_files/vae/qwen_image_vae.safetensors",
+          "bytes": 253806246
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 30,
+            "cfg": 4,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/anima_00001_.png",
+          "bytes": 803679,
+          "sha256": "bda33d4e818d859a7cc25b66f960cebb7fb3c3ec8a690b7ebcc7fcf56ec6f0a7",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              16,
+              255
+            ],
+            [
+              18,
+              255
+            ],
+            [
+              18,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "boogu": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "正常Turbo4步，主体数量、布料及哑光蓝色陶瓷符合，细节清晰。"
+      },
+      "prompt_id": "ef536b10-25d8-4c4e-afe9-3469a66779ab",
+      "elapsed_seconds": 33.41,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "boogu/boogu_image_turbo_fp8_scaled.safetensors",
+          "path": "/model/comfyui/models/diffusion_models/boogu/boogu_image_turbo_fp8_scaled.safetensors",
+          "resolved": "/model/comfyui/models/diffusion_models/boogu/boogu_image_turbo_fp8_scaled.safetensors",
+          "bytes": 10313835784
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen3vl_8b_fp8_scaled.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen3vl_8b_fp8_scaled.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Ideogram-4/text_encoders/qwen3vl_8b_fp8_scaled.safetensors",
+          "bytes": 10588637512
+        },
+        {
+          "category": "vae",
+          "name": "z_image_vae.safetensors",
+          "path": "/root/ComfyUI/models/vae/z_image_vae.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/z_image/split_files/vae/ae.safetensors",
+          "bytes": 335304388
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 4,
+            "cfg": 1,
+            "sampler_name": "lcm",
+            "scheduler": "sgm_uniform",
+            "denoise": 1
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/boogu_00001_.png",
+          "bytes": 1373040,
+          "sha256": "fb698a9f04ebefdec926d2ae93dc77fa0b2b5889cd263c35ab664a4fd7207fc6",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "longcat": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "limited",
+        "note": "主体完整，但将哑光陶瓷画成高反光釉面；需精确材质控制时不作为默认。"
+      },
+      "prompt_id": "5a5323d9-235d-4839-9b25-85f8dc1f2c99",
+      "elapsed_seconds": 45.15,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "longcat/longcat_image_bf16.safetensors",
+          "path": "/model/comfyui/models/diffusion_models/longcat/longcat_image_bf16.safetensors",
+          "resolved": "/model/comfyui/models/diffusion_models/longcat/longcat_image_bf16.safetensors",
+          "bytes": 12541383144
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Qwen-Image_ComfyUI/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "bytes": 9384670680
+        },
+        {
+          "category": "vae",
+          "name": "z_image_vae.safetensors",
+          "path": "/root/ComfyUI/models/vae/z_image_vae.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/z_image/split_files/vae/ae.safetensors",
+          "bytes": 335304388
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 20,
+            "cfg": 4,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/longcat_00001_.png",
+          "bytes": 1197864,
+          "sha256": "55a997ee174ff7241a00f2210947b4f91287ca57467f84e612799a6c865964a9",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "pixeldit": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "正常30步原生像素空间出图；主体与环境清楚，陶瓷高光偏强，材质精确度弱于主力家族。"
+      },
+      "prompt_id": "89fa7490-eb5a-4e90-82d7-5fdb860e856d",
+      "elapsed_seconds": 21.11,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "PixelDiT/pixeldit_1300m_1024px_bf16.safetensors",
+          "path": "/model/comfyui/models/diffusion_models/PixelDiT/pixeldit_1300m_1024px_bf16.safetensors",
+          "resolved": "/model/comfyui/models/diffusion_models/PixelDiT/pixeldit_1300m_1024px_bf16.safetensors",
+          "bytes": 2604985230
+        },
+        {
+          "category": "text_encoders",
+          "name": "gemma_2_2b_it_elm_bf16.safetensors",
+          "path": "/model/comfyui/models/text_encoders/gemma_2_2b_it_elm_bf16.safetensors",
+          "resolved": "/model/comfyui/models/text_encoders/gemma_2_2b_it_elm_bf16.safetensors",
+          "bytes": 5232958571
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 30,
+            "cfg": 4,
+            "sampler_name": "er_sde",
+            "scheduler": "simple",
+            "denoise": 1
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/pixeldit_00001_.png",
+          "bytes": 1514532,
+          "sha256": "67f9a2e016b99cbb3ff31c05dcb77041f37a36d1cbdea06b6bb9da9dca4bf9a9",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "wan21": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "limited",
+        "note": "30步视频全片解码通过，茶壶与苹果稳定；推镜及蒸汽运动很弱，画面细节弱于H3，不作为本场景的效果保证配置。"
+      },
+      "prompt_id": "fb251aff-734f-4ecb-bf41-58e62c2439db",
+      "elapsed_seconds": 142.06,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "Wan/Wan2_1-T2V-1_3B_bf16.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/Wan/Wan2_1-T2V-1_3B_bf16.safetensors",
+          "resolved": "/model/HuggingFace/Kijai/WanVideo_comfy/Wan2_1-T2V-1_3B_bf16.safetensors",
+          "bytes": 2874796712
+        },
+        {
+          "category": "text_encoders",
+          "name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+          "resolved": "/model/HuggingFace/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+          "bytes": 6735906897
+        },
+        {
+          "category": "vae",
+          "name": "Wan2_1_VAE_bf16.safetensors",
+          "path": "/root/ComfyUI/models/vae/Wan2_1_VAE_bf16.safetensors",
+          "resolved": "/model/HuggingFace/chis767/FLUX2/Wan2_1_VAE_bf16.safetensors",
+          "bytes": 253806278
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 30,
+            "cfg": 6,
+            "sampler_name": "uni_pc",
+            "scheduler": "simple",
+            "denoise": 1
+          }
+        },
+        {
+          "node": "11",
+          "class_type": "ModelSamplingSD3",
+          "parameters": {
+            "shift": 8
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/wan21_00001_.mp4",
+          "bytes": 310026,
+          "sha256": "8e4e6abf71cd23f867a9b638537eb03249af8546019c084f8a79926ff20dacb8",
+          "streams": [
+            {
+              "codec_name": "h264",
+              "codec_type": "video",
+              "width": 832,
+              "height": 480,
+              "duration": "3.375000",
+              "nb_frames": "81"
+            }
+          ]
+        }
+      ]
+    },
+    "wan22": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "limited",
+        "note": "5B文生视频正常20步可解码；茶壶把手/形体表达弱，末段构图漂移。另以14B双阶段图生视频复核，不能将本样例算严格效果通过。"
+      },
+      "prompt_id": "b602f1cf-2ed0-4587-8afe-4325a413c4f3",
+      "elapsed_seconds": 51.37,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "Wan/Wan2_2-TI2V-5B_fp8_e4m3fn_scaled_KJ.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/Wan/Wan2_2-TI2V-5B_fp8_e4m3fn_scaled_KJ.safetensors",
+          "resolved": "/model/HuggingFace/Kijai/WanVideo_comfy_fp8_scaled/TI2V/Wan2_2-TI2V-5B_fp8_e4m3fn_scaled_KJ.safetensors",
+          "bytes": 5277255650
+        },
+        {
+          "category": "text_encoders",
+          "name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+          "resolved": "/model/HuggingFace/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+          "bytes": 6735906897
+        },
+        {
+          "category": "vae",
+          "name": "Wan2_2_VAE_bf16.safetensors",
+          "path": "/root/ComfyUI/models/vae/Wan2_2_VAE_bf16.safetensors",
+          "resolved": "/model/HuggingFace/Kijai/WanVideo_comfy/Wan2_2_VAE_bf16.safetensors",
+          "bytes": 1409401152
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 20,
+            "cfg": 5,
+            "sampler_name": "uni_pc",
+            "scheduler": "simple",
+            "denoise": 1
+          }
+        },
+        {
+          "node": "11",
+          "class_type": "ModelSamplingSD3",
+          "parameters": {
+            "shift": 8
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/wan22_00001_.mp4",
+          "bytes": 437357,
+          "sha256": "08796fb19daf3f128d553e9a1ac5397d2589272e9209e32f7006de245c3388b0",
+          "streams": [
+            {
+              "codec_name": "h264",
+              "codec_type": "video",
+              "width": 832,
+              "height": 480,
+              "duration": "3.375000",
+              "nb_frames": "81"
+            }
+          ]
+        }
+      ]
+    },
+    "ltx25": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "limited",
+        "note": "单阶段8步生成和音视频解码成功、推镜连续，但茶壶被画成双壶嘴且把手不明确；已安排原生二阶段流程与更明确结构提示词复核。"
+      },
+      "prompt_id": "27439b42-5927-48d4-852c-eefe6dca0137",
+      "elapsed_seconds": 89.13,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "Ltx/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/Ltx/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+          "resolved": "/model/ModelScope/Lightricks/LTX-2.5/diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+          "bytes": 21504034224
+        },
+        {
+          "category": "text_encoders",
+          "name": "gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+          "resolved": "/model/ModelScope/Lightricks/LTX-2.5/text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+          "bytes": 15372969374
+        },
+        {
+          "category": "vae",
+          "name": "ltx-2.5-video-vae-bf16.safetensors",
+          "path": "/root/ComfyUI/models/vae/ltx-2.5-video-vae-bf16.safetensors",
+          "resolved": "/model/ModelScope/Lightricks/LTX-2.5/vae/ltx-2.5-video-vae-bf16.safetensors",
+          "bytes": 1472223346
+        },
+        {
+          "category": "vae",
+          "name": "ltx-2.5-audio-vae-bf16.safetensors",
+          "path": "/root/ComfyUI/models/vae/ltx-2.5-audio-vae-bf16.safetensors",
+          "resolved": "/model/ModelScope/Lightricks/LTX-2.5/vae/ltx-2.5-audio-vae-bf16.safetensors",
+          "bytes": 364866540
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "SamplerCustomAdvanced",
+          "parameters": {}
+        },
+        {
+          "node": "15",
+          "class_type": "RandomNoise",
+          "parameters": {
+            "noise_seed": 36020261129
+          }
+        },
+        {
+          "node": "16",
+          "class_type": "LTXVDualCFGGuider",
+          "parameters": {
+            "video_cfg": 1,
+            "audio_cfg": 1
+          }
+        },
+        {
+          "node": "17",
+          "class_type": "KSamplerSelect",
+          "parameters": {
+            "sampler_name": "euler_ancestral"
+          }
+        },
+        {
+          "node": "18",
+          "class_type": "ManualSigmas",
+          "parameters": {
+            "sigmas": "1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/ltx25_00001_.mp4",
+          "bytes": 654993,
+          "sha256": "c0f29f93dd4e9bc98476199ac986119cc126226f1774019212de0e6d4c474a9a",
+          "streams": [
+            {
+              "codec_name": "h264",
+              "codec_type": "video",
+              "width": 768,
+              "height": 512,
+              "duration": "4.041667",
+              "nb_frames": "97"
+            },
+            {
+              "codec_name": "aac",
+              "codec_type": "audio",
+              "duration": "4.010000",
+              "nb_frames": "189",
+              "sample_rate": "48000",
+              "channels": 2
+            }
+          ]
+        }
+      ]
+    },
+    "lens": {
+      "generation_status": "failed",
+      "visual_review": {
+        "status": "incompatible",
+        "note": "现有GPT-OSS MXFP4权重的前缀/packed MoE格式不被当前原生加载链识别，误判Qwen2.5导致2880/3584维度冲突；不能换成其他架构编码器冒充通过。公共库未找到匹配原生格式。"
+      },
+      "prompt_id": null,
+      "elapsed_seconds": null,
+      "components": [],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 4,
+            "cfg": 1,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1
+          }
+        },
+        {
+          "node": "11",
+          "class_type": "ModelSamplingFlux",
+          "parameters": {
+            "max_shift": 1.15,
+            "base_shift": 0.5,
+            "width": 1440,
+            "height": 1440
+          }
+        }
+      ],
+      "outputs": []
+    },
+    "flux3-klein": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "正常16步；一个茶壶、一个苹果、布料与侧光符合，物体轮廓和纹理清晰。"
+      },
+      "prompt_id": "0709b15c-124d-4ef5-bafe-1572c1c50e1e",
+      "elapsed_seconds": 39.19,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "flux3/flux3_image_klein_sd_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/flux3/flux3_image_klein_sd_int8_convrot.safetensors",
+          "resolved": "/root/ComfyUI/models/diffusion_models/flux3/flux3_image_klein_sd_int8_convrot.safetensors",
+          "bytes": 5827874779
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen3vl_4b_bf16.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen3vl_4b_bf16.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Krea-2/text_encoders/qwen3vl_4b_bf16.safetensors",
+          "bytes": 8875719384
+        },
+        {
+          "category": "vae",
+          "name": "flux2-vae.safetensors",
+          "path": "/root/ComfyUI/models/vae/flux2-vae.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Ideogram-4/vae/flux2-vae.safetensors",
+          "bytes": 336211292
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 16,
+            "cfg": 1,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/flux3-klein_00001_.png",
+          "bytes": 1433764,
+          "sha256": "f5d7f2510e8aafc8703f053a49947acdd745ce36819a8bfb192d018308f62c80",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "hunyuan15": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "limited",
+        "note": "正常20步480p蒸汽和相机运动连贯、器物结构稳定，但生成两个苹果，不满足指定单苹果构图。"
+      },
+      "prompt_id": "40da52bf-b35b-4234-a811-5b6299bd0803",
+      "elapsed_seconds": 84.44,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "hunyuan/hunyuanvideo1.5_480p_t2v_cfg_distilled_fp8_scaled.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/hunyuan/hunyuanvideo1.5_480p_t2v_cfg_distilled_fp8_scaled.safetensors",
+          "resolved": "/model/HuggingFace/Comfy-Org/HunyuanVideo_1.5_repackaged/split_files/diffusion_models/hunyuanvideo1.5_480p_t2v_cfg_distilled_fp8_scaled.safetensors",
+          "bytes": 8330399746
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Qwen-Image_ComfyUI/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "bytes": 9384670680
+        },
+        {
+          "category": "text_encoders",
+          "name": "byt5_small_glyphxl_fp16.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/byt5_small_glyphxl_fp16.safetensors",
+          "resolved": "/model/HuggingFace/Comfy-Org/HunyuanVideo_1.5_repackaged/split_files/text_encoders/byt5_small_glyphxl_fp16.safetensors",
+          "bytes": 438643184
+        },
+        {
+          "category": "vae",
+          "name": "hunyuanvideo15_vae_fp16.safetensors",
+          "path": "/root/ComfyUI/models/vae/hunyuanvideo15_vae_fp16.safetensors",
+          "resolved": "/model/HuggingFace/Comfy-Org/HunyuanVideo_1.5_repackaged/split_files/vae/hunyuanvideo15_vae_fp16.safetensors",
+          "bytes": 2521292758
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 20,
+            "cfg": 1,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1
+          }
+        },
+        {
+          "node": "11",
+          "class_type": "ModelSamplingSD3",
+          "parameters": {
+            "shift": 7
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/hunyuan15_00001_.mp4",
+          "bytes": 252396,
+          "sha256": "f3058e2b0e10a99eb0a8e116a1f7dad908481eb0566e344acdeb5fd6ad0818ce",
+          "streams": [
+            {
+              "codec_name": "h264",
+              "codec_type": "video",
+              "width": 832,
+              "height": 480,
+              "duration": "2.041667",
+              "nb_frames": "49"
+            }
+          ]
+        }
+      ]
+    },
+    "kandinsky5": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "invalid_test",
+        "note": "首轮测试工具误用了Wan VAE，且shift未保留原生10，导致异常颜色。此轮不评价模型质量，已修正并单独安排kandinsky5-native。"
+      },
+      "prompt_id": "085e97f6-14d3-4ff2-962a-eda9faf4f2fe",
+      "elapsed_seconds": 330.9,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "kandinsky/kandinsky5lite_t2v_sft_5s.safetensors",
+          "path": "/model/comfyui/models/diffusion_models/kandinsky/kandinsky5lite_t2v_sft_5s.safetensors",
+          "resolved": "/model/comfyui/models/diffusion_models/kandinsky/kandinsky5lite_t2v_sft_5s.safetensors",
+          "bytes": 4573130528
+        },
+        {
+          "category": "text_encoders",
+          "name": "clip_l.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/clip_l.safetensors",
+          "resolved": "/model/comfyui/models/clip/clip_l.safetensors",
+          "bytes": 246144152
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Qwen-Image_ComfyUI/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "bytes": 9384670680
+        },
+        {
+          "category": "vae",
+          "name": "Wan2_1_VAE_bf16.safetensors",
+          "path": "/root/ComfyUI/models/vae/Wan2_1_VAE_bf16.safetensors",
+          "resolved": "/model/HuggingFace/chis767/FLUX2/Wan2_1_VAE_bf16.safetensors",
+          "bytes": 253806278
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 32,
+            "cfg": 5,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1
+          }
+        },
+        {
+          "node": "11",
+          "class_type": "ModelSamplingSD3",
+          "parameters": {
+            "shift": 5
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/kandinsky5_00001_.mp4",
+          "bytes": 2418483,
+          "sha256": "50000b86c7669973521c0431eb1ea70ebbdf5a27201c62ad67eccc828e61e9c8",
+          "streams": [
+            {
+              "codec_name": "h264",
+              "codec_type": "video",
+              "width": 768,
+              "height": 512,
+              "duration": "5.041667",
+              "nb_frames": "121"
+            }
+          ]
+        }
+      ]
+    },
+    "mochi": {
+      "generation_status": "failed",
+      "visual_review": {
+        "status": "invalid_test",
+        "note": "首轮工具误用SD3时间步倍率1000而非Mochi原生1，已中断该自有测试并安排mochi-native；本轮不作为模型质量结论。"
+      },
+      "prompt_id": null,
+      "elapsed_seconds": null,
+      "components": [],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 30,
+            "cfg": 4.5,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1
+          }
+        },
+        {
+          "node": "11",
+          "class_type": "ModelSamplingSD3",
+          "parameters": {
+            "shift": 6
+          }
+        }
+      ],
+      "outputs": []
+    },
+    "svd-xt": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "limited",
+        "note": "前段可保持参考茶壶和苹果，末段发生苹果复制与画面模糊/变形，完整25帧不能作为稳定效果保证配置。"
+      },
+      "prompt_id": "a6140cff-1b02-441c-b10c-8239b7c6bcd7",
+      "elapsed_seconds": 69.4,
+      "components": [
+        {
+          "category": "checkpoints",
+          "name": "SVD/svd_xt.safetensors",
+          "path": "/root/ComfyUI/models/checkpoints/SVD/svd_xt.safetensors",
+          "resolved": "/model/comfyui/models/checkpoints/SVD/svd_xt.safetensors",
+          "bytes": 9559625980
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 20,
+            "cfg": 2.5,
+            "sampler_name": "euler",
+            "scheduler": "karras",
+            "denoise": 1
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/svd-xt_00001_.mp4",
+          "bytes": 628552,
+          "sha256": "3cf336ba158e390c1e736543eabd89d0f8a946a5db1ff0f8c4684ffaf4af7b4a",
+          "streams": [
+            {
+              "codec_name": "h264",
+              "codec_type": "video",
+              "width": 1024,
+              "height": 576,
+              "duration": "4.166667",
+              "nb_frames": "25"
+            }
+          ]
+        }
+      ]
+    },
+    "qwen21-portrait": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "已检查768预览：成人半身、蓝衬衫、双手持白杯符合，面部/皮肤纹理自然，手部无明显多指或肢体异常。"
+      },
+      "prompt_id": "a234a822-ecb5-4454-b737-d31f4b9f91e6",
+      "elapsed_seconds": 33.22,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "qwen/qwen_image_2.1_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/qwen/qwen_image_2.1_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Qwen-Image-2.1/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+          "bytes": 7256783064
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen3vl_8b_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Qwen-Image-2.1/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+          "bytes": 9350798360
+        },
+        {
+          "category": "vae",
+          "name": "qwen_image_2.1_vae_bf16.safetensors",
+          "path": "/root/ComfyUI/models/vae/qwen_image_2.1_vae_bf16.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Qwen-Image-2.1/vae/qwen_image_2.1_vae_bf16.safetensors",
+          "bytes": 675509688
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 20,
+            "cfg": 1.0,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1.0
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/qwen21-portrait_00001_.png",
+          "bytes": 1737269,
+          "sha256": "78846ed201d9ed84e354df4267426bebc7001da95f3b61c249690d5ea423e2b0",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              0,
+              247
+            ],
+            [
+              0,
+              251
+            ],
+            [
+              1,
+              255
+            ],
+            [
+              241,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "zimage-turbo-portrait": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "limited",
+        "note": "手部和杯子结构正常，但头部被裁切，不符合半身人像构图；安排将完整头部要求放到提示词开头的复核。"
+      },
+      "prompt_id": "5a724fde-a880-4247-a8fe-70c567f98fec",
+      "elapsed_seconds": 39.12,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "Zimage/z_image_turbo_bf16.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/Zimage/z_image_turbo_bf16.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/z_image_turbo/split_files/diffusion_models/z_image_turbo_bf16.safetensors",
+          "bytes": 12309866400
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen_3_4b.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen_3_4b.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/z_image/split_files/text_encoders/qwen_3_4b.safetensors",
+          "bytes": 8044982048
+        },
+        {
+          "category": "vae",
+          "name": "z_image_vae.safetensors",
+          "path": "/root/ComfyUI/models/vae/z_image_vae.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/z_image/split_files/vae/ae.safetensors",
+          "bytes": 335304388
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 9,
+            "cfg": 1.0,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1.0
+          }
+        },
+        {
+          "node": "11",
+          "class_type": "ModelSamplingAuraFlow",
+          "parameters": {
+            "shift": 3.0
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/zimage-turbo-portrait_00001_.png",
+          "bytes": 1030371,
+          "sha256": "982af0d15985e9ac97f5e668c210f412de2ebf26168af0eb62eab4d8e51a1263",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              0,
+              255
+            ],
+            [
+              2,
+              255
+            ],
+            [
+              0,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "krea2-turbo-portrait": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "limited",
+        "note": "皮肤/手部细节自然，但眼睛以上被裁切，不符合完整半身人像构图；安排构图明确化复核。"
+      },
+      "prompt_id": "795e7403-9a7b-4afc-8929-b51d299ff0c1",
+      "elapsed_seconds": 42.18,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "krea2/krea2_turbo_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/krea2/krea2_turbo_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Krea-2/diffusion_models/krea2_turbo_int8_convrot.safetensors",
+          "bytes": 13492686496
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen3vl_4b_bf16.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen3vl_4b_bf16.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Krea-2/text_encoders/qwen3vl_4b_bf16.safetensors",
+          "bytes": 8875719384
+        },
+        {
+          "category": "vae",
+          "name": "qwen_image_vae.safetensors",
+          "path": "/root/ComfyUI/models/vae/qwen_image_vae.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Qwen-Image_ComfyUI/split_files/vae/qwen_image_vae.safetensors",
+          "bytes": 253806246
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 8,
+            "cfg": 1.0,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1.0
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/krea2-turbo-portrait_00001_.png",
+          "bytes": 1129769,
+          "sha256": "8dc86ffa15ed882685488b7298ea83a0c735e116aaca2d2370d3f8d89bd33b9a",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              0,
+              253
+            ],
+            [
+              0,
+              253
+            ],
+            [
+              0,
+              254
+            ]
+          ]
+        }
+      ]
+    },
+    "moss-sft-portrait": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "完整脸部、成人蓝衬衫和双手持白杯符合，眼睛和皮肤纹理自然，手指没有明显增生或错接。"
+      },
+      "prompt_id": "3afd1588-57eb-4d0b-87ad-ec26002ddecc",
+      "elapsed_seconds": 36.31,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "moss/moss_image_sft_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/moss/moss_image_sft_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MOSS-Image/diffusion_models/moss_image_sft_int8_convrot.safetensors",
+          "bytes": 5413698958
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen3.5_9b_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen3.5_9b_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MOSS-Image/text_encoders/qwen3.5_9b_int8_convrot.safetensors",
+          "bytes": 9748121532
+        },
+        {
+          "category": "vae",
+          "name": "flux2-vae.safetensors",
+          "path": "/root/ComfyUI/models/vae/flux2-vae.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Ideogram-4/vae/flux2-vae.safetensors",
+          "bytes": 336211292
+        }
+      ],
+      "sampling": [
+        {
+          "node": "599",
+          "class_type": "KSamplerAdvanced",
+          "parameters": {
+            "add_noise": "enable",
+            "noise_seed": 36020261129,
+            "steps": 25,
+            "cfg": 3,
+            "sampler_name": "er_sde",
+            "scheduler": "simple",
+            "start_at_step": 0,
+            "end_at_step": 25,
+            "return_with_leftover_noise": "enable"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/moss-sft-portrait_00001_.png",
+          "bytes": 1257454,
+          "sha256": "b118d5cf5125ef5d2787153cb1c15e7086f190a9881c43ef8120c07d0b7e71ea",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              0,
+              253
+            ],
+            [
+              0,
+              254
+            ],
+            [
+              0,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "minimax-image-portrait": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "limited",
+        "note": "人像和双手细节真实，但人物外观明显偏成熟，与30岁左右要求有差距；安排明确年龄和发色的提示词复核。"
+      },
+      "prompt_id": "b09336f5-a154-4fd8-8aeb-45ccd3e4635a",
+      "elapsed_seconds": 66.3,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "Youyun360/minimax_h3_image_pruned_w4a8.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/Youyun360/minimax_h3_image_pruned_w4a8.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3-Image/diffusion_models/minimax_h3_image_pruned_w4a8.safetensors",
+          "bytes": 12549794530
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "bytes": 27141342152
+        },
+        {
+          "category": "vae",
+          "name": "Youyun360/minimax_h3_image_vae_fp16.safetensors",
+          "path": "/root/ComfyUI/models/vae/Youyun360/minimax_h3_image_vae_fp16.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3-Image/vae/minimax_h3_image_vae_fp16.safetensors",
+          "bytes": 1168505312
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 6,
+            "cfg": 1.0,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1.0
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/minimax-image-portrait_00001_.png",
+          "bytes": 5395933,
+          "sha256": "2da3674aaf4e18c53bf126d1de52a0d5a3d189ab6017265fad7f9e5a96d71653",
+          "size": [
+            2048,
+            2048
+          ],
+          "extrema": [
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "h3-motion": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "多个时间点已查看：成人沿花园小径连续前进，脸部、蓝衬衫和米色长裤保持一致，手臂摆动和步态连贯、无明显多肢或切镜；音轨仅验证解码，未作完整主观音质评价。"
+      },
+      "prompt_id": "c47fae42-2b3b-47fc-893c-95c95a5f366a",
+      "elapsed_seconds": 84.82,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "minimax/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/minimax/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "bytes": 20970379616
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "bytes": 27141342152
+        },
+        {
+          "category": "vae",
+          "name": "minimax_h3_video_vae_fp16.safetensors",
+          "path": "/root/ComfyUI/models/vae/minimax_h3_video_vae_fp16.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_video_vae_fp16.safetensors",
+          "bytes": 5207808496
+        },
+        {
+          "category": "vae",
+          "name": "minimax_h3_audio_vae_fp32.safetensors",
+          "path": "/root/ComfyUI/models/vae/minimax_h3_audio_vae_fp32.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_audio_vae_fp32.safetensors",
+          "bytes": 605254808
+        }
+      ],
+      "sampling": [
+        {
+          "node": "15",
+          "class_type": "RandomNoise",
+          "parameters": {
+            "noise_seed": 36020261129
+          }
+        },
+        {
+          "node": "17",
+          "class_type": "KSamplerSelect",
+          "parameters": {
+            "sampler_name": "res_multistep"
+          }
+        },
+        {
+          "node": "9",
+          "class_type": "BasicScheduler",
+          "parameters": {
+            "scheduler": "simple",
+            "steps": 20,
+            "denoise": 1.0
+          }
+        },
+        {
+          "node": "16",
+          "class_type": "BasicGuider",
+          "parameters": {}
+        },
+        {
+          "node": "14",
+          "class_type": "SamplerCustomAdvanced",
+          "parameters": {}
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/h3-motion_00001_.mp4",
+          "bytes": 2007928,
+          "sha256": "53b44acbe79e908cbacc9fe8acd2936637949bb5a5f911e02d40f429e3e22af4",
+          "streams": [
+            {
+              "codec_name": "h264",
+              "codec_type": "video",
+              "width": 960,
+              "height": 544,
+              "duration": "3.041667",
+              "nb_frames": "73"
+            },
+            {
+              "codec_name": "aac",
+              "codec_type": "audio",
+              "duration": "3.042000",
+              "nb_frames": "97",
+              "sample_rate": "32000",
+              "channels": 2
+            }
+          ]
+        }
+      ]
+    },
+    "ideogram4-landscape": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "invalid_test",
+        "note": "该轮同样遗漏完整作者调度设置；保留占位图证据，不作为正常配置结论，完整原生图另列。"
+      },
+      "prompt_id": "796627ea-c3fd-407a-9135-27523b1dba89",
+      "elapsed_seconds": 63.2,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "ideogram/ideogram4_int8_convrot.safetensors",
+          "path": "/model/comfyui/models/diffusion_models/ideogram/ideogram4_int8_convrot.safetensors",
+          "resolved": "/model/comfyui/models/diffusion_models/ideogram/ideogram4_int8_convrot.safetensors",
+          "bytes": 9583465712
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen3vl_8b_fp8_scaled.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen3vl_8b_fp8_scaled.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Ideogram-4/text_encoders/qwen3vl_8b_fp8_scaled.safetensors",
+          "bytes": 10588637512
+        },
+        {
+          "category": "vae",
+          "name": "flux2-vae.safetensors",
+          "path": "/root/ComfyUI/models/vae/flux2-vae.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Ideogram-4/vae/flux2-vae.safetensors",
+          "bytes": 336211292
+        },
+        {
+          "category": "diffusion_models",
+          "name": "ideogram/ideogram4_unconditional_int8_convrot.safetensors",
+          "path": "/model/comfyui/models/diffusion_models/ideogram/ideogram4_unconditional_int8_convrot.safetensors",
+          "resolved": "/model/comfyui/models/diffusion_models/ideogram/ideogram4_unconditional_int8_convrot.safetensors",
+          "bytes": 9583465712
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "SamplerCustomAdvanced",
+          "parameters": {}
+        },
+        {
+          "node": "15",
+          "class_type": "RandomNoise",
+          "parameters": {
+            "noise_seed": 36020261129
+          }
+        },
+        {
+          "node": "16",
+          "class_type": "DualModelGuider",
+          "parameters": {
+            "cfg": 7
+          }
+        },
+        {
+          "node": "17",
+          "class_type": "KSamplerSelect",
+          "parameters": {
+            "sampler_name": "euler"
+          }
+        },
+        {
+          "node": "18",
+          "class_type": "Ideogram4Scheduler",
+          "parameters": {
+            "steps": 20,
+            "width": 1024,
+            "height": 1024,
+            "mu": 0.5,
+            "std": 1.75
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/ideogram4-landscape_00001_.png",
+          "bytes": 220610,
+          "sha256": "3f42dd60b0b0bdecad054bb1e8df0e77412627dffad21a7f9106ab62b2cc5e37",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              84,
+              247
+            ],
+            [
+              83,
+              243
+            ],
+            [
+              78,
+              241
+            ]
+          ]
+        }
+      ]
+    },
+    "sdxl-composition": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "精简提示词并明确数量后，一个蓝陶壶和一个苹果符合，物体轮廓、光影正常；布料颜色偏蓝，严格材质/色彩仍需按目标图检查。"
+      },
+      "prompt_id": "4287bde7-98c8-4280-849f-675756272367",
+      "elapsed_seconds": 27.48,
+      "components": [
+        {
+          "category": "checkpoints",
+          "name": "SDXL/sd_xl_base_1.0.safetensors",
+          "path": "/root/ComfyUI/models/checkpoints/SDXL/sd_xl_base_1.0.safetensors",
+          "resolved": "/model/comfyui/models/checkpoints/sd_xl_base_1.0.safetensors",
+          "bytes": 6938078334
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 30,
+            "cfg": 6,
+            "sampler_name": "dpmpp_2m",
+            "scheduler": "karras",
+            "denoise": 1
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/sdxl-composition_00001_.png",
+          "bytes": 1875857,
+          "sha256": "cb7c75d0ba1be5b7cafefc441cc5efc83ad36a380560c4bd2838a21e7a71edd4",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              4,
+              255
+            ],
+            [
+              7,
+              250
+            ],
+            [
+              0,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "sd15-composition": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "limited",
+        "note": "精简提示词复核后仍出现多个壶和两个苹果，物体数量遵循不达标，不进入严格构图通过清单。"
+      },
+      "prompt_id": "400921e5-8620-47ce-a5f1-46e2da0f0eff",
+      "elapsed_seconds": 12.08,
+      "components": [
+        {
+          "category": "checkpoints",
+          "name": "DreamShaper_8_pruned.safetensors",
+          "path": "/root/ComfyUI/models/checkpoints/DreamShaper_8_pruned.safetensors",
+          "resolved": "/model/ModelScope/zhl438443467/AI_model/models/checkpoints/sd15/DreamShaper_8_pruned.safetensors",
+          "bytes": 2132625894
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 30,
+            "cfg": 6,
+            "sampler_name": "dpmpp_2m",
+            "scheduler": "karras",
+            "denoise": 1
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/sd15-composition_00001_.png",
+          "bytes": 769876,
+          "sha256": "be09f71a8fb06e211b32d9f72a297b8ecd801a459b44a042cfdef217afafd89a",
+          "size": [
+            768,
+            768
+          ],
+          "extrema": [
+            [
+              11,
+              255
+            ],
+            [
+              5,
+              255
+            ],
+            [
+              1,
+              254
+            ]
+          ]
+        }
+      ]
+    },
+    "qwen21-edit": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "已对照参考图查看：红苹果改为绿苹果，茶壶、折叠布料、桌面、光线和构图保持，符合单对象颜色修改。"
+      },
+      "prompt_id": "444373b2-c32d-453d-9950-1632428553be",
+      "elapsed_seconds": 39.95,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "qwen/qwen_image_2.1_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/qwen/qwen_image_2.1_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Qwen-Image-2.1/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+          "bytes": 7256783064
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen3vl_8b_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Qwen-Image-2.1/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+          "bytes": 9350798360
+        },
+        {
+          "category": "vae",
+          "name": "qwen_image_2.1_vae_bf16.safetensors",
+          "path": "/root/ComfyUI/models/vae/qwen_image_2.1_vae_bf16.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Qwen-Image-2.1/vae/qwen_image_2.1_vae_bf16.safetensors",
+          "bytes": 675509688
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 20,
+            "cfg": 1.0,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1.0
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/qwen21-edit_00001_.png",
+          "bytes": 1465115,
+          "sha256": "a9a379b55264801755f7f299168b5aa550789981c1aa9ecb656eb4a6dfdb05b4",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              0,
+              251
+            ],
+            [
+              0,
+              252
+            ],
+            [
+              0,
+              252
+            ],
+            [
+              241,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "h3-ref2va": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "参考图的蓝壶、红苹果与布料被保留，3秒短片的推镜、蒸汽和物体形状在抽查时间点连续稳定；全片音视频解码通过。"
+      },
+      "prompt_id": "51e62289-c0e3-4626-824a-a9d803f841e1",
+      "elapsed_seconds": 129.53,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "minimax/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/minimax/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "bytes": 20970379616
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "bytes": 27141342152
+        },
+        {
+          "category": "vae",
+          "name": "minimax_h3_video_vae_fp16.safetensors",
+          "path": "/root/ComfyUI/models/vae/minimax_h3_video_vae_fp16.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_video_vae_fp16.safetensors",
+          "bytes": 5207808496
+        },
+        {
+          "category": "vae",
+          "name": "minimax_h3_audio_vae_fp32.safetensors",
+          "path": "/root/ComfyUI/models/vae/minimax_h3_audio_vae_fp32.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_audio_vae_fp32.safetensors",
+          "bytes": 605254808
+        }
+      ],
+      "sampling": [
+        {
+          "node": "15",
+          "class_type": "RandomNoise",
+          "parameters": {
+            "noise_seed": 36020261129
+          }
+        },
+        {
+          "node": "17",
+          "class_type": "KSamplerSelect",
+          "parameters": {
+            "sampler_name": "res_multistep"
+          }
+        },
+        {
+          "node": "9",
+          "class_type": "BasicScheduler",
+          "parameters": {
+            "scheduler": "simple",
+            "steps": 20,
+            "denoise": 1.0
+          }
+        },
+        {
+          "node": "16",
+          "class_type": "BasicGuider",
+          "parameters": {}
+        },
+        {
+          "node": "14",
+          "class_type": "SamplerCustomAdvanced",
+          "parameters": {}
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/h3-ref2va_00001_.mp4",
+          "bytes": 788024,
+          "sha256": "a0da4e4cefb146eb2cf46bf2c07027c1128e84fec89f7d37afe2be6d64bf3e75",
+          "streams": [
+            {
+              "codec_name": "h264",
+              "codec_type": "video",
+              "width": 960,
+              "height": 544,
+              "duration": "3.041667",
+              "nb_frames": "73"
+            },
+            {
+              "codec_name": "aac",
+              "codec_type": "audio",
+              "duration": "3.042000",
+              "nb_frames": "97",
+              "sample_rate": "32000",
+              "channels": 2
+            }
+          ]
+        }
+      ]
+    },
+    "wan22-14b-i2v": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "30步高低噪声双阶段；五时间点中参考茶壶/苹果形状、光线稳定，蒸汽和轻微推镜连续，优于5B文生样例；冷运行约526秒，当前4090上较慢。"
+      },
+      "prompt_id": "13e9bd07-a5c1-4c5e-b4d9-01ae74577cb8",
+      "elapsed_seconds": 526.11,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "Wan/wan2.2_i2v_high_noise_14B_int8_convrot.safetensors",
+          "path": "/model/comfyui/models/diffusion_models/Wan/wan2.2_i2v_high_noise_14B_int8_convrot.safetensors",
+          "resolved": "/model/comfyui/models/diffusion_models/Wan/wan2.2_i2v_high_noise_14B_int8_convrot.safetensors",
+          "bytes": 14536737888
+        },
+        {
+          "category": "text_encoders",
+          "name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+          "resolved": "/model/HuggingFace/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+          "bytes": 6735906897
+        },
+        {
+          "category": "vae",
+          "name": "Wan2_1_VAE_bf16.safetensors",
+          "path": "/root/ComfyUI/models/vae/Wan2_1_VAE_bf16.safetensors",
+          "resolved": "/model/HuggingFace/chis767/FLUX2/Wan2_1_VAE_bf16.safetensors",
+          "bytes": 253806278
+        },
+        {
+          "category": "diffusion_models",
+          "name": "Wan/wan2.2_i2v_low_noise_14B_int8_convrot.safetensors",
+          "path": "/model/comfyui/models/diffusion_models/Wan/wan2.2_i2v_low_noise_14B_int8_convrot.safetensors",
+          "resolved": "/model/comfyui/models/diffusion_models/Wan/wan2.2_i2v_low_noise_14B_int8_convrot.safetensors",
+          "bytes": 14536737888
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSamplerAdvanced",
+          "parameters": {
+            "add_noise": "enable",
+            "noise_seed": 36020261129,
+            "steps": 30,
+            "cfg": 3.5,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "start_at_step": 0,
+            "end_at_step": 15,
+            "return_with_leftover_noise": "enable"
+          }
+        },
+        {
+          "node": "11",
+          "class_type": "ModelSamplingSD3",
+          "parameters": {
+            "shift": 5
+          }
+        },
+        {
+          "node": "31",
+          "class_type": "ModelSamplingSD3",
+          "parameters": {
+            "shift": 5
+          }
+        },
+        {
+          "node": "33",
+          "class_type": "KSamplerAdvanced",
+          "parameters": {
+            "add_noise": "disable",
+            "noise_seed": 0,
+            "steps": 30,
+            "cfg": 3.5,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "start_at_step": 15,
+            "end_at_step": 30,
+            "return_with_leftover_noise": "disable"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/wan22-14b-i2v_00001_.mp4",
+          "bytes": 384996,
+          "sha256": "33237ad60938dab4c4da4ecd2accffbf25c6936fa07bdc74f29e58294a4a02fa",
+          "streams": [
+            {
+              "codec_name": "h264",
+              "codec_type": "video",
+              "width": 832,
+              "height": 480,
+              "duration": "3.375000",
+              "nb_frames": "81"
+            }
+          ]
+        }
+      ]
+    },
+    "sd21": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "limited",
+        "note": "蓝壶和布料清晰，但遗漏红苹果，复杂多物体提示词遵循未通过。"
+      },
+      "prompt_id": "8e125a1a-5ec6-4269-90df-e525eb9a7b84",
+      "elapsed_seconds": 18.16,
+      "components": [
+        {
+          "category": "checkpoints",
+          "name": "v2-1_768-ema-pruned.safetensors",
+          "path": "/model/comfyui/models/checkpoints/v2-1_768-ema-pruned.safetensors",
+          "resolved": "/model/comfyui/models/checkpoints/v2-1_768-ema-pruned.safetensors",
+          "bytes": 5214604494
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 30,
+            "cfg": 6,
+            "sampler_name": "dpmpp_2m",
+            "scheduler": "karras",
+            "denoise": 1
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/sd21_00001_.png",
+          "bytes": 853326,
+          "sha256": "d61fc882bd6af3c3ab96abe7806db10cd5780e4a0e4c683f7c74adda1169d10d",
+          "size": [
+            768,
+            768
+          ],
+          "extrema": [
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "sd3": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "正常28步；蓝壶、单苹果和亚麻布完整，数量、光影及陶瓷纹理符合。"
+      },
+      "prompt_id": "c89073c2-e70c-4ad1-968b-f06e28fe8821",
+      "elapsed_seconds": 27.84,
+      "components": [
+        {
+          "category": "checkpoints",
+          "name": "sd3_medium_incl_clips_t5xxlfp8.safetensors",
+          "path": "/model/comfyui/models/checkpoints/sd3_medium_incl_clips_t5xxlfp8.safetensors",
+          "resolved": "/model/comfyui/models/checkpoints/sd3_medium_incl_clips_t5xxlfp8.safetensors",
+          "bytes": 10867168284
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 28,
+            "cfg": 4.5,
+            "sampler_name": "euler",
+            "scheduler": "sgm_uniform",
+            "denoise": 1
+          }
+        },
+        {
+          "node": "11",
+          "class_type": "ModelSamplingSD3",
+          "parameters": {
+            "shift": 3
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/sd3_00001_.png",
+          "bytes": 1198287,
+          "sha256": "5b7d5b4e5070b299ad2da831698126d1231c865a1511456792ebed9b0ed874f3",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "hidream-o1": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "正常2048画布28步；细节清楚、单苹果和场景符合。壶带双提把的创意设计，不作为严格商品结构保真结论。"
+      },
+      "prompt_id": "63996e3d-6dd8-4073-84ab-0a0fa38b699e",
+      "elapsed_seconds": 27.2,
+      "components": [
+        {
+          "category": "checkpoints",
+          "name": "hidream_o1_image_dev_fp8_scaled.safetensors",
+          "path": "/root/ComfyUI/models/checkpoints/hidream_o1_image_dev_fp8_scaled.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/HiDream-O1-Image/checkpoints/hidream_o1_image_dev_fp8_scaled.safetensors",
+          "bytes": 8067535296
+        }
+      ],
+      "sampling": [
+        {
+          "node": "2",
+          "class_type": "ModelNoiseScale",
+          "parameters": {
+            "noise_scale": 7.6
+          }
+        },
+        {
+          "node": "3",
+          "class_type": "BasicScheduler",
+          "parameters": {
+            "scheduler": "normal",
+            "steps": 28,
+            "denoise": 1
+          }
+        },
+        {
+          "node": "6",
+          "class_type": "SamplerCustom",
+          "parameters": {
+            "add_noise": true,
+            "noise_seed": 36020261129,
+            "cfg": 1
+          }
+        },
+        {
+          "node": "11",
+          "class_type": "SamplerLCM",
+          "parameters": {
+            "s_noise": 1,
+            "s_noise_end": 1,
+            "noise_clip_std": 2.5
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/hidream-o1_00001_.png",
+          "bytes": 4914949,
+          "sha256": "f54155c0c147d7ea7247ad9398fe957e4fd82ee74781b26d209000eec09ff5d9",
+          "size": [
+            2048,
+            2048
+          ],
+          "extrema": [
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "firered-edit": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "invalid_test",
+        "note": "首轮API图遗漏作者的shift=3.1和CFGNorm=1，出现彩色噪点；不能据此归因权重精度或评价正常模型效果，已按完整原生配置重验。"
+      },
+      "prompt_id": "4d8f804f-0dee-4373-860b-4ae5009296d8",
+      "elapsed_seconds": 159.74,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "FireRed/FireRed-Image-Edit-1.1_fp8mixed_comfy.safetensors",
+          "path": "/model/comfyui/models/diffusion_models/FireRed/FireRed-Image-Edit-1.1_fp8mixed_comfy.safetensors",
+          "resolved": "/model/comfyui/models/diffusion_models/FireRed/FireRed-Image-Edit-1.1_fp8mixed_comfy.safetensors",
+          "bytes": 21439550735
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Qwen-Image_ComfyUI/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "bytes": 9384670680
+        },
+        {
+          "category": "vae",
+          "name": "qwen_image_vae.safetensors",
+          "path": "/root/ComfyUI/models/vae/qwen_image_vae.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Qwen-Image_ComfyUI/split_files/vae/qwen_image_vae.safetensors",
+          "bytes": 253806246
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 40,
+            "cfg": 4,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/firered-edit_00001_.png",
+          "bytes": 1227570,
+          "sha256": "515525bc3d134dd60be0f033975c10f645b5ada3fe4b55341ff1313c42d6ca08",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "mystic-fl-flow": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "项目指定V5与4步适配器按12步/原强度组合；静物样例形状、苹果数量和推镜连续，LoRA实际附加210处patch，音视频解码通过。仅评价本次中性静物场景。"
+      },
+      "prompt_id": "280745ae-a5c1-453f-924b-df8753f483c0",
+      "elapsed_seconds": 117.48,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "minimax/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/minimax/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "bytes": 20970379616
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "bytes": 27141342152
+        },
+        {
+          "category": "vae",
+          "name": "minimax_h3_video_vae_fp16.safetensors",
+          "path": "/root/ComfyUI/models/vae/minimax_h3_video_vae_fp16.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_video_vae_fp16.safetensors",
+          "bytes": 5207808496
+        },
+        {
+          "category": "vae",
+          "name": "minimax_h3_audio_vae_fp32.safetensors",
+          "path": "/root/ComfyUI/models/vae/minimax_h3_audio_vae_fp32.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_audio_vae_fp32.safetensors",
+          "bytes": 605254808
+        },
+        {
+          "category": "loras",
+          "name": "minimax/MysticXXX_MMH3-V5.safetensors",
+          "path": "/root/ComfyUI/models/loras/minimax/MysticXXX_MMH3-V5.safetensors",
+          "resolved": "/root/ComfyUI/models/loras/minimax/MysticXXX_MMH3-V5.safetensors",
+          "bytes": 298932824
+        },
+        {
+          "category": "loras",
+          "name": "minimax/minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy_resized_avg_rank_21_bf16.safetensors",
+          "path": "/root/ComfyUI/models/loras/minimax/minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy_resized_avg_rank_21_bf16.safetensors",
+          "resolved": "/model/ModelScope/Kijai/MiniMax-H3_comfy/loras/minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy_resized_avg_rank_21_bf16.safetensors",
+          "bytes": 314878200
+        }
+      ],
+      "sampling": [
+        {
+          "node": "15",
+          "class_type": "RandomNoise",
+          "parameters": {
+            "noise_seed": 36020261129
+          }
+        },
+        {
+          "node": "17",
+          "class_type": "KSamplerSelect",
+          "parameters": {
+            "sampler_name": "res_multistep"
+          }
+        },
+        {
+          "node": "9",
+          "class_type": "BasicScheduler",
+          "parameters": {
+            "scheduler": "simple",
+            "steps": 12,
+            "denoise": 1.0
+          }
+        },
+        {
+          "node": "16",
+          "class_type": "BasicGuider",
+          "parameters": {}
+        },
+        {
+          "node": "14",
+          "class_type": "SamplerCustomAdvanced",
+          "parameters": {}
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/mystic-fl-flow_00001_.mp4",
+          "bytes": 676709,
+          "sha256": "5a1cabbd0dda58e2f4c753a6c7e77503bb60da96f77fb2a24a639ad0296df75e",
+          "streams": [
+            {
+              "codec_name": "h264",
+              "codec_type": "video",
+              "width": 960,
+              "height": 544,
+              "duration": "3.041667",
+              "nb_frames": "73"
+            },
+            {
+              "codec_name": "aac",
+              "codec_type": "audio",
+              "duration": "3.042000",
+              "nb_frames": "97",
+              "sample_rate": "32000",
+              "channels": 2
+            }
+          ]
+        }
+      ]
+    },
+    "mystic-ref-flow": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "项目指定Ref V5与适配器按12步/原强度组合；参考蓝壶、红苹果、布料和光线保留，推镜与形状连续。仅评价本次中性静物场景。"
+      },
+      "prompt_id": "04cfbc3a-02a0-45d1-b083-78d99d0624a5",
+      "elapsed_seconds": 75.51,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "minimax/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/minimax/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "bytes": 20970379616
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "bytes": 27141342152
+        },
+        {
+          "category": "vae",
+          "name": "minimax_h3_video_vae_fp16.safetensors",
+          "path": "/root/ComfyUI/models/vae/minimax_h3_video_vae_fp16.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_video_vae_fp16.safetensors",
+          "bytes": 5207808496
+        },
+        {
+          "category": "vae",
+          "name": "minimax_h3_audio_vae_fp32.safetensors",
+          "path": "/root/ComfyUI/models/vae/minimax_h3_audio_vae_fp32.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_audio_vae_fp32.safetensors",
+          "bytes": 605254808
+        },
+        {
+          "category": "loras",
+          "name": "minimax/MysticXXX_MMH3-V5-ref2va.safetensors",
+          "path": "/root/ComfyUI/models/loras/minimax/MysticXXX_MMH3-V5-ref2va.safetensors",
+          "resolved": "/root/ComfyUI/models/loras/minimax/MysticXXX_MMH3-V5-ref2va.safetensors",
+          "bytes": 138339432
+        },
+        {
+          "category": "loras",
+          "name": "minimax/minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy_resized_avg_rank_21_bf16.safetensors",
+          "path": "/root/ComfyUI/models/loras/minimax/minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy_resized_avg_rank_21_bf16.safetensors",
+          "resolved": "/model/ModelScope/Kijai/MiniMax-H3_comfy/loras/minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy_resized_avg_rank_21_bf16.safetensors",
+          "bytes": 314878200
+        }
+      ],
+      "sampling": [
+        {
+          "node": "15",
+          "class_type": "RandomNoise",
+          "parameters": {
+            "noise_seed": 36020261129
+          }
+        },
+        {
+          "node": "17",
+          "class_type": "KSamplerSelect",
+          "parameters": {
+            "sampler_name": "res_multistep"
+          }
+        },
+        {
+          "node": "9",
+          "class_type": "BasicScheduler",
+          "parameters": {
+            "scheduler": "simple",
+            "steps": 12,
+            "denoise": 1.0
+          }
+        },
+        {
+          "node": "16",
+          "class_type": "BasicGuider",
+          "parameters": {}
+        },
+        {
+          "node": "14",
+          "class_type": "SamplerCustomAdvanced",
+          "parameters": {}
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/mystic-ref-flow_00001_.mp4",
+          "bytes": 677024,
+          "sha256": "3473e8fe8c5965963133e88b3bfa415a5a1c1d3f71f6aa5b77cff19f329f5e54",
+          "streams": [
+            {
+              "codec_name": "h264",
+              "codec_type": "video",
+              "width": 960,
+              "height": 544,
+              "duration": "3.041667",
+              "nb_frames": "73"
+            },
+            {
+              "codec_name": "aac",
+              "codec_type": "audio",
+              "duration": "3.042000",
+              "nb_frames": "97",
+              "sample_rate": "32000",
+              "channels": 2
+            }
+          ]
+        }
+      ]
+    },
+    "h3-lightx2v8": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "公共库rank24的8步加速配置；主物体数量和形状稳定、蒸汽与运镜连贯，背景增加绿植，不影响本场景。此项与项目原指定LoRA另列。"
+      },
+      "prompt_id": "346a650e-a0b0-41f4-b74d-8c2de9890f97",
+      "elapsed_seconds": 60.83,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "minimax/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/minimax/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "bytes": 20970379616
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "bytes": 27141342152
+        },
+        {
+          "category": "vae",
+          "name": "minimax_h3_video_vae_fp16.safetensors",
+          "path": "/root/ComfyUI/models/vae/minimax_h3_video_vae_fp16.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_video_vae_fp16.safetensors",
+          "bytes": 5207808496
+        },
+        {
+          "category": "vae",
+          "name": "minimax_h3_audio_vae_fp32.safetensors",
+          "path": "/root/ComfyUI/models/vae/minimax_h3_audio_vae_fp32.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_audio_vae_fp32.safetensors",
+          "bytes": 605254808
+        },
+        {
+          "category": "loras",
+          "name": "minimax/minimax_h3_fl2v_lightx2v_turbo_8step_v1.0_resized_avg_rank_24_bf16.safetensors",
+          "path": "/root/ComfyUI/models/loras/minimax/minimax_h3_fl2v_lightx2v_turbo_8step_v1.0_resized_avg_rank_24_bf16.safetensors",
+          "resolved": "/model/comfyui/models/loras/minimax/minimax_h3_fl2v_lightx2v_turbo_8step_v1.0_resized_avg_rank_24_bf16.safetensors",
+          "bytes": 364638304
+        }
+      ],
+      "sampling": [
+        {
+          "node": "15",
+          "class_type": "RandomNoise",
+          "parameters": {
+            "noise_seed": 36020261129
+          }
+        },
+        {
+          "node": "17",
+          "class_type": "KSamplerSelect",
+          "parameters": {
+            "sampler_name": "euler"
+          }
+        },
+        {
+          "node": "9",
+          "class_type": "BasicScheduler",
+          "parameters": {
+            "scheduler": "beta",
+            "steps": 8,
+            "denoise": 1.0
+          }
+        },
+        {
+          "node": "16",
+          "class_type": "BasicGuider",
+          "parameters": {}
+        },
+        {
+          "node": "14",
+          "class_type": "SamplerCustomAdvanced",
+          "parameters": {}
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/h3-lightx2v8_00001_.mp4",
+          "bytes": 461286,
+          "sha256": "1ee9b19e89a25b42c4d99cd3b409de5e627cd5f4b398cdba80b4035c23119ced",
+          "streams": [
+            {
+              "codec_name": "h264",
+              "codec_type": "video",
+              "width": 960,
+              "height": 544,
+              "duration": "3.041667",
+              "nb_frames": "73"
+            },
+            {
+              "codec_name": "aac",
+              "codec_type": "audio",
+              "duration": "3.042000",
+              "nb_frames": "97",
+              "sample_rate": "32000",
+              "channels": 2
+            }
+          ]
+        }
+      ]
+    },
+    "ltx25-2stage": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "按原生8+3步、X2潜空间上采样输出1280×768；单壶嘴/单把手结构清楚，苹果稳定、推镜连续，改善单阶段双壶嘴。壶呈无盖造型、色彩偏灰，不能外推严格商品外观保真。"
+      },
+      "prompt_id": "4056ba37-0062-436e-aee3-dabdd077785a",
+      "elapsed_seconds": 108.56,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "Ltx/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/Ltx/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+          "resolved": "/model/ModelScope/Lightricks/LTX-2.5/diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+          "bytes": 21504034224
+        },
+        {
+          "category": "text_encoders",
+          "name": "gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+          "resolved": "/model/ModelScope/Lightricks/LTX-2.5/text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+          "bytes": 15372969374
+        },
+        {
+          "category": "vae",
+          "name": "ltx-2.5-video-vae-bf16.safetensors",
+          "path": "/root/ComfyUI/models/vae/ltx-2.5-video-vae-bf16.safetensors",
+          "resolved": "/model/ModelScope/Lightricks/LTX-2.5/vae/ltx-2.5-video-vae-bf16.safetensors",
+          "bytes": 1472223346
+        },
+        {
+          "category": "vae",
+          "name": "ltx-2.5-audio-vae-bf16.safetensors",
+          "path": "/root/ComfyUI/models/vae/ltx-2.5-audio-vae-bf16.safetensors",
+          "resolved": "/model/ModelScope/Lightricks/LTX-2.5/vae/ltx-2.5-audio-vae-bf16.safetensors",
+          "bytes": 364866540
+        },
+        {
+          "category": "latent_upscale_models",
+          "name": "ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+          "path": "/root/ComfyUI/models/latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+          "resolved": "/model/ModelScope/Lightricks/LTX-2.5/latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+          "bytes": 995778752
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "SamplerCustomAdvanced",
+          "parameters": {}
+        },
+        {
+          "node": "15",
+          "class_type": "RandomNoise",
+          "parameters": {
+            "noise_seed": 36020261129
+          }
+        },
+        {
+          "node": "16",
+          "class_type": "LTXVDualCFGGuider",
+          "parameters": {
+            "video_cfg": 1,
+            "audio_cfg": 1
+          }
+        },
+        {
+          "node": "17",
+          "class_type": "KSamplerSelect",
+          "parameters": {
+            "sampler_name": "euler_ancestral"
+          }
+        },
+        {
+          "node": "18",
+          "class_type": "ManualSigmas",
+          "parameters": {
+            "sigmas": "1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0"
+          }
+        },
+        {
+          "node": "31",
+          "class_type": "RandomNoise",
+          "parameters": {
+            "noise_seed": 42
+          }
+        },
+        {
+          "node": "32",
+          "class_type": "ManualSigmas",
+          "parameters": {
+            "sigmas": "0.85, 0.7250, 0.4219, 0.0"
+          }
+        },
+        {
+          "node": "30",
+          "class_type": "SamplerCustomAdvanced",
+          "parameters": {}
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/ltx25-2stage_00001_.mp4",
+          "bytes": 1302870,
+          "sha256": "4b1aee062d0b9c2c13d6dea23aab55805592a21f906e04439f76de61049cdec8",
+          "streams": [
+            {
+              "codec_name": "h264",
+              "codec_type": "video",
+              "width": 1280,
+              "height": 768,
+              "duration": "4.041667",
+              "nb_frames": "97"
+            },
+            {
+              "codec_name": "aac",
+              "codec_type": "audio",
+              "duration": "4.010000",
+              "nb_frames": "189",
+              "sample_rate": "48000",
+              "channels": 2
+            }
+          ]
+        }
+      ]
+    },
+    "mochi-native": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "保留原生时间步倍率1与shift6，30步848×480；茶壶、单苹果、蒸汽与自然光清楚，抽查时间点形体和运动连续。镜头以轻微横移为主，精确运镜指令遵循仍有限。"
+      },
+      "prompt_id": "f33468a6-ab31-45b2-8ebc-718defd50c91",
+      "elapsed_seconds": 334.18,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "mochi/mochi_preview_bf16.safetensors",
+          "path": "/model/comfyui/models/diffusion_models/mochi/mochi_preview_bf16.safetensors",
+          "resolved": "/model/comfyui/models/diffusion_models/mochi/mochi_preview_bf16.safetensors",
+          "bytes": 20055467768
+        },
+        {
+          "category": "text_encoders",
+          "name": "t5xxl_fp16.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/t5xxl_fp16.safetensors",
+          "resolved": "/model/comfyui/models/clip/t5xxl_fp16.safetensors",
+          "bytes": 9787841024
+        },
+        {
+          "category": "vae",
+          "name": "mochi_vae.safetensors",
+          "path": "/model/comfyui/models/vae/mochi_vae.safetensors",
+          "resolved": "/model/comfyui/models/vae/mochi_vae.safetensors",
+          "bytes": 919544702
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 30,
+            "cfg": 4.5,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/mochi-native_00001_.mp4",
+          "bytes": 318743,
+          "sha256": "9065f98f391223e6a8af71ce1ce6def79aa944c9a80d80930a957ea991da1d02",
+          "streams": [
+            {
+              "codec_name": "h264",
+              "codec_type": "video",
+              "width": 848,
+              "height": 480,
+              "duration": "2.833333",
+              "nb_frames": "85"
+            }
+          ]
+        }
+      ]
+    },
+    "kandinsky5-native": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "HunyuanVideo VAE与原生shift10、32步；已恢复正常色彩和清晰形体，5秒短片中壶、苹果、光线及运动连续。壶色偏灰绿，精确颜色控制仍有限。"
+      },
+      "prompt_id": "fa4b0bab-3c47-4001-b100-245ea4980651",
+      "elapsed_seconds": 339.85,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "kandinsky/kandinsky5lite_t2v_sft_5s.safetensors",
+          "path": "/model/comfyui/models/diffusion_models/kandinsky/kandinsky5lite_t2v_sft_5s.safetensors",
+          "resolved": "/model/comfyui/models/diffusion_models/kandinsky/kandinsky5lite_t2v_sft_5s.safetensors",
+          "bytes": 4573130528
+        },
+        {
+          "category": "text_encoders",
+          "name": "clip_l.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/clip_l.safetensors",
+          "resolved": "/model/comfyui/models/clip/clip_l.safetensors",
+          "bytes": 246144152
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Qwen-Image_ComfyUI/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "bytes": 9384670680
+        },
+        {
+          "category": "vae",
+          "name": "hunyuan_video_vae_bf16.safetensors",
+          "path": "/model/comfyui/models/vae/hunyuan_video_vae_bf16.safetensors",
+          "resolved": "/model/comfyui/models/vae/hunyuan_video_vae_bf16.safetensors",
+          "bytes": 492984198
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 32,
+            "cfg": 5,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1
+          }
+        },
+        {
+          "node": "11",
+          "class_type": "ModelSamplingSD3",
+          "parameters": {
+            "shift": 10
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/kandinsky5-native_00001_.mp4",
+          "bytes": 671445,
+          "sha256": "f17ae8954471ede93fbca10a6fbfd7e5ddfe89d045eaf29b3853284ed720a608",
+          "streams": [
+            {
+              "codec_name": "h264",
+              "codec_type": "video",
+              "width": 768,
+              "height": 512,
+              "duration": "5.041667",
+              "nb_frames": "121"
+            }
+          ]
+        }
+      ]
+    },
+    "zimage-turbo-portrait-framed": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "明确全头部构图后脸部完整、蓝衬衫与白杯符合，双手结构自然，无明显额外手指。"
+      },
+      "prompt_id": "1e92ee68-b5ae-478a-9882-4ad6558917c7",
+      "elapsed_seconds": 39.22,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "Zimage/z_image_turbo_bf16.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/Zimage/z_image_turbo_bf16.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/z_image_turbo/split_files/diffusion_models/z_image_turbo_bf16.safetensors",
+          "bytes": 12309866400
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen_3_4b.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen_3_4b.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/z_image/split_files/text_encoders/qwen_3_4b.safetensors",
+          "bytes": 8044982048
+        },
+        {
+          "category": "vae",
+          "name": "z_image_vae.safetensors",
+          "path": "/root/ComfyUI/models/vae/z_image_vae.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/z_image/split_files/vae/ae.safetensors",
+          "bytes": 335304388
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 9,
+            "cfg": 1.0,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1.0
+          }
+        },
+        {
+          "node": "11",
+          "class_type": "ModelSamplingAuraFlow",
+          "parameters": {
+            "shift": 3.0
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/zimage-turbo-portrait-framed_00001_.png",
+          "bytes": 1079837,
+          "sha256": "4b832703b6e7368c2d18dee8b56d57dcea62a927376979f8b11a88092350d740",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              0,
+              251
+            ],
+            [
+              1,
+              250
+            ],
+            [
+              0,
+              252
+            ]
+          ]
+        }
+      ]
+    },
+    "krea2-turbo-portrait-framed": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "明确构图后完整脸部、杯子及双手正常，皮肤和布料自然，解决首轮头部裁切。"
+      },
+      "prompt_id": "42aa077e-30a3-43b4-97ea-291e443313f9",
+      "elapsed_seconds": 42.15,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "krea2/krea2_turbo_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/krea2/krea2_turbo_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Krea-2/diffusion_models/krea2_turbo_int8_convrot.safetensors",
+          "bytes": 13492686496
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen3vl_4b_bf16.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen3vl_4b_bf16.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Krea-2/text_encoders/qwen3vl_4b_bf16.safetensors",
+          "bytes": 8875719384
+        },
+        {
+          "category": "vae",
+          "name": "qwen_image_vae.safetensors",
+          "path": "/root/ComfyUI/models/vae/qwen_image_vae.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Qwen-Image_ComfyUI/split_files/vae/qwen_image_vae.safetensors",
+          "bytes": 253806246
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 8,
+            "cfg": 1.0,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1.0
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/krea2-turbo-portrait-framed_00001_.png",
+          "bytes": 1075935,
+          "sha256": "4df1ab13742ef518d14e1d65f24f3e957a732dcdb0584bb9af11731484d98d7c",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              0,
+              252
+            ],
+            [
+              0,
+              252
+            ],
+            [
+              0,
+              253
+            ]
+          ]
+        }
+      ]
+    },
+    "minimax-image-portrait-framed": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "limited",
+        "note": "全头部和双手构图正确、细节真实，但明确30岁和深发色后人物外观仍偏成熟，特定年龄遵循未通过。"
+      },
+      "prompt_id": "3f9aff28-74d6-48f6-b458-c57d514a3694",
+      "elapsed_seconds": 66.35,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "Youyun360/minimax_h3_image_pruned_w4a8.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/Youyun360/minimax_h3_image_pruned_w4a8.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3-Image/diffusion_models/minimax_h3_image_pruned_w4a8.safetensors",
+          "bytes": 12549794530
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "bytes": 27141342152
+        },
+        {
+          "category": "vae",
+          "name": "Youyun360/minimax_h3_image_vae_fp16.safetensors",
+          "path": "/root/ComfyUI/models/vae/Youyun360/minimax_h3_image_vae_fp16.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3-Image/vae/minimax_h3_image_vae_fp16.safetensors",
+          "bytes": 1168505312
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 6,
+            "cfg": 1.0,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1.0
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/minimax-image-portrait-framed_00001_.png",
+          "bytes": 5229447,
+          "sha256": "e15e54ece29ad9cb5090435d25645e74a277ddc488e9bd84243dfe191cc5ba13",
+          "size": [
+            2048,
+            2048
+          ],
+          "extrema": [
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "h3-default-public": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "使用项目指定的8步LoRA公共原文件；茶壶/苹果、蒸汽和运镜稳定，3秒0.5MP音视频全片解码通过。"
+      },
+      "prompt_id": "f09e7664-b1c9-4373-ac57-c6315e839f67",
+      "elapsed_seconds": 69.44,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "minimax/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/minimax/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "bytes": 20970379616
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "bytes": 27141342152
+        },
+        {
+          "category": "vae",
+          "name": "minimax_h3_video_vae_fp16.safetensors",
+          "path": "/root/ComfyUI/models/vae/minimax_h3_video_vae_fp16.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_video_vae_fp16.safetensors",
+          "bytes": 5207808496
+        },
+        {
+          "category": "vae",
+          "name": "minimax_h3_audio_vae_fp32.safetensors",
+          "path": "/root/ComfyUI/models/vae/minimax_h3_audio_vae_fp32.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_audio_vae_fp32.safetensors",
+          "bytes": 605254808
+        },
+        {
+          "category": "loras",
+          "name": "Youyun360/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+          "path": "/root/ComfyUI/models/loras/Youyun360/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+          "resolved": "/model/ModelScope/lightx2v/Minimax-h3-Turbo/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+          "bytes": 1956193000
+        }
+      ],
+      "sampling": [
+        {
+          "node": "15",
+          "class_type": "RandomNoise",
+          "parameters": {
+            "noise_seed": 36020261129
+          }
+        },
+        {
+          "node": "17",
+          "class_type": "KSamplerSelect",
+          "parameters": {
+            "sampler_name": "euler"
+          }
+        },
+        {
+          "node": "9",
+          "class_type": "BasicScheduler",
+          "parameters": {
+            "scheduler": "beta",
+            "steps": 8,
+            "denoise": 1.0
+          }
+        },
+        {
+          "node": "16",
+          "class_type": "BasicGuider",
+          "parameters": {}
+        },
+        {
+          "node": "14",
+          "class_type": "SamplerCustomAdvanced",
+          "parameters": {}
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/h3-default-public_00001_.mp4",
+          "bytes": 436442,
+          "sha256": "ce2abcf552f16c2e92283bcab277e9b133dbdaa25d1ede45dffb98d1c052d98a",
+          "streams": [
+            {
+              "codec_name": "h264",
+              "codec_type": "video",
+              "width": 960,
+              "height": 544,
+              "duration": "3.041667",
+              "nb_frames": "73"
+            },
+            {
+              "codec_name": "aac",
+              "codec_type": "audio",
+              "duration": "3.042000",
+              "nb_frames": "97",
+              "sample_rate": "32000",
+              "channels": 2
+            }
+          ]
+        }
+      ]
+    },
+    "h3-ref-turbo4-flow": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "使用项目指定Ref2V四步LoRA，参考对象与布料保留，推镜及形体连续。结论限该工作流的快速预览用途，不外推复杂长片成片细节。"
+      },
+      "prompt_id": "6cd792df-6c38-4aa9-a968-9552f7353f69",
+      "elapsed_seconds": 60.49,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "minimax/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/minimax/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "bytes": 20970379616
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "bytes": 27141342152
+        },
+        {
+          "category": "vae",
+          "name": "minimax_h3_video_vae_fp16.safetensors",
+          "path": "/root/ComfyUI/models/vae/minimax_h3_video_vae_fp16.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_video_vae_fp16.safetensors",
+          "bytes": 5207808496
+        },
+        {
+          "category": "vae",
+          "name": "minimax_h3_audio_vae_fp32.safetensors",
+          "path": "/root/ComfyUI/models/vae/minimax_h3_audio_vae_fp32.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/MiniMax-H3/vae/minimax_h3_audio_vae_fp32.safetensors",
+          "bytes": 605254808
+        },
+        {
+          "category": "loras",
+          "name": "Youyun360/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+          "path": "/root/ComfyUI/models/loras/Youyun360/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+          "resolved": "/model/ModelScope/lightx2v/Minimax-h3-Turbo/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+          "bytes": 1956193000
+        }
+      ],
+      "sampling": [
+        {
+          "node": "15",
+          "class_type": "RandomNoise",
+          "parameters": {
+            "noise_seed": 36020261129
+          }
+        },
+        {
+          "node": "17",
+          "class_type": "KSamplerSelect",
+          "parameters": {
+            "sampler_name": "euler"
+          }
+        },
+        {
+          "node": "9",
+          "class_type": "BasicScheduler",
+          "parameters": {
+            "scheduler": "simple",
+            "steps": 4,
+            "denoise": 1.0
+          }
+        },
+        {
+          "node": "16",
+          "class_type": "BasicGuider",
+          "parameters": {}
+        },
+        {
+          "node": "14",
+          "class_type": "SamplerCustomAdvanced",
+          "parameters": {}
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/h3-ref-turbo4-flow_00001_.mp4",
+          "bytes": 753127,
+          "sha256": "41803d05263f10e8fbac7523f296a7eb3093c171cade4d86d1e55f9d9920e271",
+          "streams": [
+            {
+              "codec_name": "h264",
+              "codec_type": "video",
+              "width": 960,
+              "height": 544,
+              "duration": "3.041667",
+              "nb_frames": "73"
+            },
+            {
+              "codec_name": "aac",
+              "codec_type": "audio",
+              "duration": "3.042000",
+              "nb_frames": "97",
+              "sample_rate": "32000",
+              "channels": 2
+            }
+          ]
+        }
+      ]
+    },
+    "stable-cascade": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "limited",
+        "note": "C/B两阶段20+10步可用出图；风格偏3D渲染、红果细节偏弱，与本轮严格写实摄影目标有差距。"
+      },
+      "prompt_id": "40b5d1ef-dfc6-497c-8d80-9f8bd52a6c51",
+      "elapsed_seconds": 45.18,
+      "components": [
+        {
+          "category": "checkpoints",
+          "name": "Stable-Cascade/stable_cascade_stage_c.safetensors",
+          "path": "/model/comfyui/models/checkpoints/Stable-Cascade/stable_cascade_stage_c.safetensors",
+          "resolved": "/model/comfyui/models/checkpoints/Stable-Cascade/stable_cascade_stage_c.safetensors",
+          "bytes": 9224575566
+        },
+        {
+          "category": "checkpoints",
+          "name": "Stable-Cascade/stable_cascade_stage_b.safetensors",
+          "path": "/model/comfyui/models/checkpoints/Stable-Cascade/stable_cascade_stage_b.safetensors",
+          "resolved": "/model/comfyui/models/checkpoints/Stable-Cascade/stable_cascade_stage_b.safetensors",
+          "bytes": 4552331265
+        }
+      ],
+      "sampling": [
+        {
+          "node": "3",
+          "class_type": "ModelSamplingStableCascade",
+          "parameters": {
+            "shift": 2
+          }
+        },
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 20,
+            "cfg": 4,
+            "sampler_name": "euler_ancestral",
+            "scheduler": "simple",
+            "denoise": 1
+          }
+        },
+        {
+          "node": "9",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 10,
+            "cfg": 1.1,
+            "sampler_name": "euler_ancestral",
+            "scheduler": "simple",
+            "denoise": 1
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/stable-cascade_00001_.png",
+          "bytes": 1268977,
+          "sha256": "e499aedaa7840b0c75c3509df4890e14511a68968ab3b7bb0172d68d1a9bfbb3",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "longcat-video": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "显式FP8 scaled、不合并LoRA、20块交换、rope_function=comfy后完成10步93帧；壶/苹果稳定、蒸汽和推镜连续，颜色偏青绿。修正的是API配置，没有改后端代码。"
+      },
+      "prompt_id": "4149e477-5014-43c2-a208-5999c10e7a6e",
+      "elapsed_seconds": 195.69,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "longcat/LongCat_TI2V_comfy_fp8_e4m3fn_scaled_KJ.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/longcat/LongCat_TI2V_comfy_fp8_e4m3fn_scaled_KJ.safetensors",
+          "resolved": "/model/HuggingFace/Kijai/LongCat-Video_comfy/LongCat_TI2V_comfy_fp8_e4m3fn_scaled_KJ.safetensors",
+          "bytes": 15515107698
+        },
+        {
+          "category": "vae",
+          "name": "Wan2_1_VAE_bf16.safetensors",
+          "path": "/root/ComfyUI/models/vae/Wan2_1_VAE_bf16.safetensors",
+          "resolved": "/model/HuggingFace/chis767/FLUX2/Wan2_1_VAE_bf16.safetensors",
+          "bytes": 253806278
+        },
+        {
+          "category": "text_encoders",
+          "name": "umt5-xxl-enc-bf16.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/umt5-xxl-enc-bf16.safetensors",
+          "resolved": "/model/HuggingFace/Kijai/WanVideo_comfy/umt5-xxl-enc-bf16.safetensors",
+          "bytes": 11361845464
+        },
+        {
+          "category": "loras",
+          "name": "Wan/LongCat_distill_lora_alpha64_bf16.safetensors",
+          "path": "/root/ComfyUI/models/loras/Wan/LongCat_distill_lora_alpha64_bf16.safetensors",
+          "resolved": "/model/HuggingFace/Kijai/LongCat-Video_comfy/LongCat_distill_lora_alpha64_bf16.safetensors",
+          "bytes": 1261613528
+        }
+      ],
+      "sampling": [
+        {
+          "node": "5",
+          "class_type": "WanVideoSampler",
+          "parameters": {
+            "steps": 10,
+            "cfg": 1,
+            "shift": 12,
+            "seed": 36020261129,
+            "force_offload": true,
+            "scheduler": "longcat_distill_euler",
+            "riflex_freq_index": 0,
+            "rope_function": "comfy"
+          }
+        },
+        {
+          "node": "9",
+          "class_type": "WanVideoBlockSwap",
+          "parameters": {
+            "blocks_to_swap": 20,
+            "offload_img_emb": false,
+            "offload_txt_emb": false,
+            "use_non_blocking": true,
+            "vace_blocks_to_swap": 0,
+            "prefetch_blocks": 1,
+            "block_swap_debug": false
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/longcat-video_00001_.mp4",
+          "bytes": 653232,
+          "sha256": "4a3e8b00b0d83a18f50671cbd18cf9f483bc4f36f9145f41fa9d3ef857f5c4d8",
+          "streams": [
+            {
+              "codec_name": "h264",
+              "codec_type": "video",
+              "width": 832,
+              "height": 480,
+              "duration": "6.200000",
+              "nb_frames": "93"
+            }
+          ]
+        }
+      ]
+    },
+    "moody-fps-native": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "passed",
+        "note": "现有RIFE4.9原生等价流程：Lanczos2倍尺寸、2倍帧率，输出1920×1088、48fps、145帧并保留音轨。已检查抽帧，器物形状和连续性保持，全片解码通过。"
+      },
+      "prompt_id": "5b549e35-9a41-4775-8c95-db6791c38d15",
+      "elapsed_seconds": 24.55,
+      "components": [
+        {
+          "category": "frame_interpolation",
+          "name": "rife49.pth",
+          "path": "/root/ComfyUI/custom_nodes/comfyui-frame-interpolation/ckpts/rife/rife49.pth",
+          "resolved": "/root/ComfyUI/custom_nodes/comfyui-frame-interpolation/ckpts/rife/rife49.pth",
+          "bytes": 21345274
+        }
+      ],
+      "sampling": [
+        {
+          "node": "3",
+          "class_type": "ImageScale",
+          "parameters": {
+            "upscale_method": "lanczos",
+            "width": 1920,
+            "height": 1088,
+            "crop": "disabled"
+          }
+        },
+        {
+          "node": "4",
+          "class_type": "RIFE VFI",
+          "parameters": {
+            "ckpt_name": "rife49.pth",
+            "clear_cache_after_n_frames": 10,
+            "multiplier": 2,
+            "fast_mode": true,
+            "ensemble": true,
+            "scale_factor": 1.0,
+            "dtype": "float32",
+            "torch_compile": false,
+            "batch_size": 1
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/moody-fps-native_00001_.mp4",
+          "bytes": 1603071,
+          "sha256": "e6f8b72a6bd3cdacdfd66ee70263a155b4ba5a63bc42931c54f0daca6dd137ce",
+          "streams": [
+            {
+              "codec_name": "h264",
+              "codec_type": "video",
+              "width": 1920,
+              "height": 1088,
+              "duration": "3.020833",
+              "nb_frames": "145"
+            },
+            {
+              "codec_name": "aac",
+              "codec_type": "audio",
+              "duration": "3.021000",
+              "nb_frames": "96",
+              "sample_rate": "32000",
+              "channels": 2
+            }
+          ]
+        }
+      ]
+    },
+    "firered-bf16-edit": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "invalid_test",
+        "note": "该轮也遗漏相同shift/CFGNorm配置，噪点仍在；两个变量不能用于推断精度原因，改用完整官方采样图统一复核。"
+      },
+      "prompt_id": "17648149-713c-4896-aeaf-2e616e5697be",
+      "elapsed_seconds": 192.39,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "FireRed/FireRed-Image-Edit-1.0-transformer.safetensors",
+          "path": "/model/comfyui/models/diffusion_models/FireRed/FireRed-Image-Edit-1.0-transformer.safetensors",
+          "resolved": "/model/comfyui/models/diffusion_models/FireRed/FireRed-Image-Edit-1.0-transformer.safetensors",
+          "bytes": 40861031488
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Qwen-Image_ComfyUI/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "bytes": 9384670680
+        },
+        {
+          "category": "vae",
+          "name": "qwen_image_vae.safetensors",
+          "path": "/root/ComfyUI/models/vae/qwen_image_vae.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Qwen-Image_ComfyUI/split_files/vae/qwen_image_vae.safetensors",
+          "bytes": 253806246
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 40,
+            "cfg": 4,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/firered-bf16-edit_00001_.png",
+          "bytes": 1121027,
+          "sha256": "afec7a89ff7df331d1c08660c62089a5bfc45dfcc49258fdd287c629ac239909",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "ideogram4-fp8-landscape": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "invalid_test",
+        "note": "该轮精度替换未补齐作者原生图，不能据此推断过滤与精度的因果关系；完整原生配置另列。"
+      },
+      "prompt_id": "08cc173a-0e64-4881-aaf3-6ab06a4ceb49",
+      "elapsed_seconds": 60.19,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "ideogram/ideogram4_fp8_scaled.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/ideogram/ideogram4_fp8_scaled.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Ideogram-4/diffusion_models/ideogram4_fp8_scaled.safetensors",
+          "bytes": 9280741285
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen3vl_8b_fp8_scaled.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen3vl_8b_fp8_scaled.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Ideogram-4/text_encoders/qwen3vl_8b_fp8_scaled.safetensors",
+          "bytes": 10588637512
+        },
+        {
+          "category": "vae",
+          "name": "flux2-vae.safetensors",
+          "path": "/root/ComfyUI/models/vae/flux2-vae.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Ideogram-4/vae/flux2-vae.safetensors",
+          "bytes": 336211292
+        },
+        {
+          "category": "diffusion_models",
+          "name": "ideogram/ideogram4_unconditional_fp8_scaled.safetensors",
+          "path": "/root/ComfyUI/models/diffusion_models/ideogram/ideogram4_unconditional_fp8_scaled.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Ideogram-4/diffusion_models/ideogram4_unconditional_fp8_scaled.safetensors",
+          "bytes": 9280741293
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "SamplerCustomAdvanced",
+          "parameters": {}
+        },
+        {
+          "node": "15",
+          "class_type": "RandomNoise",
+          "parameters": {
+            "noise_seed": 36020261129
+          }
+        },
+        {
+          "node": "16",
+          "class_type": "DualModelGuider",
+          "parameters": {
+            "cfg": 7
+          }
+        },
+        {
+          "node": "17",
+          "class_type": "KSamplerSelect",
+          "parameters": {
+            "sampler_name": "euler"
+          }
+        },
+        {
+          "node": "18",
+          "class_type": "Ideogram4Scheduler",
+          "parameters": {
+            "steps": 20,
+            "width": 1024,
+            "height": 1024,
+            "mu": 0.5,
+            "std": 1.75
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/ideogram4-fp8-landscape_00001_.png",
+          "bytes": 204847,
+          "sha256": "ba3931604ef79370ad77b20303f737bf990589fcb1556c0e046734a800aa100d",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              73,
+              247
+            ],
+            [
+              74,
+              244
+            ],
+            [
+              69,
+              243
+            ]
+          ]
+        }
+      ]
+    },
+    "firered-native-edit": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "limited",
+        "note": "完整复制作者shift3.1、CFGNorm1及40步CFG4后，编辑颜色正确，但墙面与壶体仍有彩色噪点；当前环境/权重组合的画质未通过，不归因单一精度。"
+      },
+      "prompt_id": "9ccf7dc7-209f-40ca-87a0-6a220491576e",
+      "elapsed_seconds": 162.34,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "FireRed/FireRed-Image-Edit-1.1_fp8mixed_comfy.safetensors",
+          "path": "/model/comfyui/models/diffusion_models/FireRed/FireRed-Image-Edit-1.1_fp8mixed_comfy.safetensors",
+          "resolved": "/model/comfyui/models/diffusion_models/FireRed/FireRed-Image-Edit-1.1_fp8mixed_comfy.safetensors",
+          "bytes": 21439550735
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Qwen-Image_ComfyUI/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "bytes": 9384670680
+        },
+        {
+          "category": "vae",
+          "name": "qwen_image_vae.safetensors",
+          "path": "/root/ComfyUI/models/vae/qwen_image_vae.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Qwen-Image_ComfyUI/split_files/vae/qwen_image_vae.safetensors",
+          "bytes": 253806246
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "KSampler",
+          "parameters": {
+            "seed": 36020261129,
+            "steps": 40,
+            "cfg": 4,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1
+          }
+        },
+        {
+          "node": "11",
+          "class_type": "ModelSamplingAuraFlow",
+          "parameters": {
+            "shift": 3.1
+          }
+        },
+        {
+          "node": "12",
+          "class_type": "CFGNorm",
+          "parameters": {
+            "strength": 1.0
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/firered-native-edit_00001_.png",
+          "bytes": 1205662,
+          "sha256": "992fb99ec21427613c689bbad11dfc6cffc97d02b8e656e7ea76486b0ca43fa2",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ],
+            [
+              0,
+              255
+            ]
+          ]
+        }
+      ]
+    },
+    "ideogram4-native": {
+      "generation_status": "generated",
+      "visual_review": {
+        "status": "blocked",
+        "note": "已按作者Default配置补齐mu0、负向零条件连接、后段CFG3/0.7–1，并使用规范JSON风景提示，仍返回安全过滤占位图；未调整过滤机制，不进入可用清单。"
+      },
+      "prompt_id": "5d804b79-b877-422a-81ae-6bf834f2124e",
+      "elapsed_seconds": 60.21,
+      "components": [
+        {
+          "category": "diffusion_models",
+          "name": "ideogram/ideogram4_int8_convrot.safetensors",
+          "path": "/model/comfyui/models/diffusion_models/ideogram/ideogram4_int8_convrot.safetensors",
+          "resolved": "/model/comfyui/models/diffusion_models/ideogram/ideogram4_int8_convrot.safetensors",
+          "bytes": 9583465712
+        },
+        {
+          "category": "text_encoders",
+          "name": "qwen3vl_8b_fp8_scaled.safetensors",
+          "path": "/root/ComfyUI/models/text_encoders/qwen3vl_8b_fp8_scaled.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Ideogram-4/text_encoders/qwen3vl_8b_fp8_scaled.safetensors",
+          "bytes": 10588637512
+        },
+        {
+          "category": "vae",
+          "name": "flux2-vae.safetensors",
+          "path": "/root/ComfyUI/models/vae/flux2-vae.safetensors",
+          "resolved": "/model/ModelScope/Comfy-Org/Ideogram-4/vae/flux2-vae.safetensors",
+          "bytes": 336211292
+        },
+        {
+          "category": "diffusion_models",
+          "name": "ideogram/ideogram4_unconditional_int8_convrot.safetensors",
+          "path": "/model/comfyui/models/diffusion_models/ideogram/ideogram4_unconditional_int8_convrot.safetensors",
+          "resolved": "/model/comfyui/models/diffusion_models/ideogram/ideogram4_unconditional_int8_convrot.safetensors",
+          "bytes": 9583465712
+        }
+      ],
+      "sampling": [
+        {
+          "node": "6",
+          "class_type": "SamplerCustomAdvanced",
+          "parameters": {}
+        },
+        {
+          "node": "15",
+          "class_type": "RandomNoise",
+          "parameters": {
+            "noise_seed": 36020261129
+          }
+        },
+        {
+          "node": "16",
+          "class_type": "DualModelGuider",
+          "parameters": {
+            "cfg": 7
+          }
+        },
+        {
+          "node": "17",
+          "class_type": "KSamplerSelect",
+          "parameters": {
+            "sampler_name": "euler"
+          }
+        },
+        {
+          "node": "18",
+          "class_type": "Ideogram4Scheduler",
+          "parameters": {
+            "steps": 20,
+            "width": 1024,
+            "height": 1024,
+            "mu": 0.0,
+            "std": 1.75
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "path": "/root/ComfyUI/output/Youyun360/ideogram4-native_00001_.png",
+          "bytes": 130021,
+          "sha256": "1f83f311195235f323274c778a06b44daad50aa4454a4632dca4387e6daadb02",
+          "size": [
+            1024,
+            1024
+          ],
+          "extrema": [
+            [
+              89,
+              229
+            ],
+            [
+              90,
+              229
+            ],
+            [
+              83,
+              225
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  "unavailable": [
+    {
+      "family": "Ernie Image",
+      "reason": "缺失配套 Ministral-3-3B 文本编码器，已检索优云公共库未找到。"
+    },
+    {
+      "family": "NewBie",
+      "reason": "缺失 jina_clip_v2 配套组件，公共库未找到。"
+    },
+    {
+      "family": "HiDream I1",
+      "reason": "主模型及专用CLIP为失效引用，公共库未找到完整组件。"
+    },
+    {
+      "family": "项目指定新版Moody预设",
+      "reason": "公共库有其他Moody版本，但项目指定的MOSS/ZImage/Krea2新版权重未找到，不以旧版冒充验收。"
+    }
+  ],
+  "source_hashes": {
+    "scripts/tasks/youyun360/additional_graphs.py": "8eb48d8adaec173b9f3fb44eb04932dbc217106053d7a567caa6f29842dab906",
+    "scripts/tasks/youyun360/build_report.py": "da0632848ffdcc01eb493308e9741a8e370748466114d6e4392e485866c3ac66",
+    "scripts/tasks/youyun360/find_public_resources.py": "dd9ea6ec2524d1075ec2e439146c3b697049a7dde441b3961d3db7943e4e2345",
+    "scripts/tasks/youyun360/inspect_inventory.py": "7e60ad47e91f1db50f5b945307513bdf4ec485e0a94ea9116f0a71f33d05f7a4",
+    "scripts/tasks/youyun360/link_public_models.py": "c4bb3593ef39af73777e8b72a6b02eb3d6806614ef4c6afebe80d5e79cf7e87e",
+    "scripts/tasks/youyun360/package_results.py": "7d45b09d4902c438c3f32d6eeabec1fe396006475e9d3c95c3f2ec97a54afb42",
+    "scripts/tasks/youyun360/project_coverage.py": "643d0b893113075e1df35637e2821a432d271606d98c131dbb0c3c55b8137fc1",
+    "scripts/tasks/youyun360/quality_suite.py": "a315b325e28effabb3b7ccc860617e8b7db2172fa692f89504c4b4ca80e40726",
+    "scripts/tasks/youyun360/submit_profile.py": "b86b4fe0c50a289b0a4b9ec43cd022845058a8075f0cadf65091226d74bce5aa"
+  },
+  "workflow_source_hashes": {
+    "app/h3_workflow.py": "a8ac47e053dcb751b2cfdcfb7942d413c9a2d699db1d89d69c37c573bea19ff7",
+    "app/qwen_workflow.py": "9523bef926ef2353bee30b5aea58651e646b23a780d83b79cb9ab2ed2d03d20d",
+    "app/qwen_node_profile.py": "6c6a4acb6ff5350674602f6f3b0ae1a3a0f81a478749e30c35af9f472b09ee3a",
+    "app/zimage_workflow.py": "eb84058f51cc0577e615628f1af928e4a9a50d352e4464556e4344b5c1c6868a",
+    "app/krea_workflow.py": "d73a48742ba2b951ecaf406863a357046738ca980293e832ec40e7c53f1c988e",
+    "app/minimax_image_workflow.py": "4ecd0b93a713194c0b7273b45f63e1e1cd24e83b7a3bed0397a115ecbb974576",
+    "app/workflow_templates/moss.json": "a3fd17343ea18522e77f2f25cf861b54939d55c4ef405131cdcfc9db003f300f",
+    "app/config.py": "d9b0a21bd0fe1e477aa4c0927d21bca6d914d4fca2dc6763e711fb84b0736b34"
+  },
+  "backend": {
+    "system": {
+      "os": "linux",
+      "ram_total": 68719476736,
+      "ram_free": 63922577408,
+      "comfyui_version": "0.46.3",
+      "required_frontend_version": "1.59.6",
+      "installed_templates_version": "0.11.118",
+      "required_templates_version": "0.11.118",
+      "comfy_package_versions": [
+        {
+          "name": "comfyui-frontend-package",
+          "installed": "1.59.6",
+          "required": "1.59.6"
+        },
+        {
+          "name": "comfyui-workflow-templates",
+          "installed": "0.11.118",
+          "required": "0.11.118"
+        },
+        {
+          "name": "comfyui-embedded-docs",
+          "installed": "0.5.17",
+          "required": "0.5.17"
+        },
+        {
+          "name": "comfy-aimdo",
+          "installed": "0.6.0",
+          "required": "0.6.0"
+        },
+        {
+          "name": "comfy-kitchen",
+          "installed": "0.2.41",
+          "required": "0.2.41"
+        }
+      ],
+      "python_version": "3.12.11 | packaged by Anaconda, Inc. | (main, Jun  5 2025, 13:09:17) [GCC 11.2.0]",
+      "pytorch_version": "2.13.0+cu132",
+      "embedded_python": false,
+      "deploy_environment": "local-git",
+      "argv": [
+        "main.py",
+        "--port",
+        "6006",
+        "--listen",
+        "0.0.0.0",
+        "--enable-cors-header",
+        "*"
+      ]
+    },
+    "devices": [
+      {
+        "name": "cuda:0 NVIDIA GeForce RTX 4090 : cudaMallocAsync",
+        "type": "cuda",
+        "index": 0,
+        "vram_total": 25280839680,
+        "vram_free": 24660212912,
+        "torch_vram_total": 134217728,
+        "torch_vram_free": 78904496
+      }
+    ]
+  },
+  "comfy_commit": "cab5f4e13b83c58482cd514afb22ca925e117638",
+  "limitations": [
+    "每个结论只覆盖记录的样例、种子、分辨率、步数和当前RTX4090环境，不能保证任意提示词。",
+    "未枚举全部量化/旧版变体，也未验收音频、3D、深度、所有LoRA与专用动作迁移工作流。",
+    "视频使用正常参数的短片验证，不代表长片、4K或多卡并发验收。"
+  ]
+}

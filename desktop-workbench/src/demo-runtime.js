@@ -28,7 +28,7 @@ import { upscaleRecords, upscaleRecord, saveUpscaleRecord, removeUpscaleRecord, 
 import { bindUpscaleSettings } from './upscale-settings.js';
 import { assetManifest, normalizeUserReferences, validateReferences } from "./references.js";
 import { isH3Prompt, assistantPromptText } from "./prompt-format.js?v=20261028-assistant242";
-import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller, ThumbnailLoader } from "./performance.js";
+import { pageCount, lastOffset, worksFailure, LatestRequest, combineAbortSignals, createPoller, ThumbnailLoader } from "./performance.js";
 import {NODE_MODE_KEY, NODE_STORAGE_KEY, normalizeNodeAddress, savedNodeAddress, probeNode} from './compute-node.js';
 import {ComputePool,bindComputePool} from './compute-pool.js';
 import {StatusRefresh, boundedStatus, fetchStatusJson} from './status-refresh.js';
@@ -3155,7 +3155,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
   try {
     const params = new URLSearchParams({ offset, limit: size, order, query, refresh: String(force), media_type:mediaType });
     for (const [name,value] of Object.entries(worksBatch.params())) params.set(name,value);
-    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15000)]);
+    const signal = combineAbortSignals([request.signal, AbortSignal.timeout(15000)]);
     const whitebox = mediaType === 'whitebox';
     const service = whitebox || isNode() ? runtime.serviceStatus : await invoke("service_status").catch(() => runtime.serviceStatus);
     const offline = !whitebox && !window.MinimaxBrowser && (isPlatform() || isNode() || service?.running === false);
@@ -3455,7 +3455,7 @@ async function refreshOverview({force = false} = {}) {
    let confirmedService = null;
    try {
     const service = node
-      ? await boundedStatus(probeNode(base, (url, options) => fetch(url, {...options, cache:'no-store', signal:AbortSignal.any([request.signal, options.signal])})), request.signal)
+      ? await boundedStatus(probeNode(base, (url, options) => fetch(url, {...options, cache:'no-store', signal:combineAbortSignals([request.signal, options.signal])})), request.signal)
           .then(() => ({running:true,web_url:base,message:`已连接算力节点 ${base}`,managed:false}))
       : await boundedStatus(invoke('service_status'), request.signal);
     if (!request.current() || !currentSource()) return;

@@ -104,7 +104,7 @@ def main():
                 missing.append(name)
                 continue
             local = matches[0]
-        payload.add(local, name, model=True, expected=spec)
+        payload.add(local.resolve(), name, model=True, expected=spec)
     if missing:
         b.write(stage / 'missing-models.json', {name: models[name] for name in missing})
         raise ValueError('缺少离线工作流模型：' + '\n'.join(missing))
@@ -127,6 +127,7 @@ def main():
 
     payload.tree(root / 'vendor/ComfyUI', 'vendor/ComfyUI',
                  omitted=('custom_nodes', 'models', 'input', 'output', 'temp', 'user', 'tests', 'tests-unit', '.ci'))
+    payload.files.pop('vendor/comfyui/extra_model_paths.yaml', None)
     dependency = b.read(source / 'scripts/h3-dependencies.json')
     image = b.read(source / 'scripts/minimax-image-dependencies.json')
     node_hashes = {name: sha for name, sha in dependency['nodes']['files'].items()

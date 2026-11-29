@@ -1,19 +1,21 @@
 {
   "schema": 1,
-  "version": "0.4.197",
-  "release_branch": "release/workbench-0.4.197-api-catalog",
-  "source_commit": "eb5cc1f89a7fd4ab429257ef32388efc854ae4d8",
-  "verified_at": "2026-11-28T13:25:07.943549+08:00",
+  "version": "0.4.199",
+  "release_branch": "release/workbench-0.4.199-upgrade-lifecycle",
+  "source_commit": "b596dbe7bb62c4c96fb6f9fb94ae3c0c07a99bb4",
+  "verified_at": "2026-11-29T20:06:07.097327+08:00",
   "platform": "windows",
   "modelscope_repo": "jiangjiang419/minimaxh3",
   "publication_status": "published",
   "asset": {
-    "name": "MiniMax-H3-Workbench-Setup-0.4.197.exe",
-    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.197/MiniMax-H3-Workbench-Setup-0.4.197.exe",
-    "size": 37475333,
-    "sha256": "d2be434bfc90aea7fa6405b267340e6b465094a5d3e778648f96ce49977c95a5"
+    "name": "MiniMax-H3-Workbench-Setup-0.4.199.exe",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.199/MiniMax-H3-Workbench-Setup-0.4.199.exe",
+    "size": 37477131,
+    "sha256": "4ef4d5466cf9e18944d7dba742e33c61015013676dd842d5890603eb71b39e13"
   },
   "feature_groups": [
+    "workflow-lora-file-import-and-strength",
+    "stable-h3-resolution-presets",
     "low-vram-standard-video-choice",
     "resident-local-assistant-and-generation-handoff",
     "atlas-in-place-gallery",
@@ -60,6 +62,7 @@
     "desktop-multi-compute-load-balancing",
     "decentralized-cluster-directory",
     "canvas-status-and-tray-lifecycle",
+    "service-clean-update-handoff",
     "image-cancel-and-delete",
     "image-editable-steps",
     "video-editable-steps",
@@ -85,15 +88,15 @@
     "assistant_cpu": "b12559-win-cpu-x64-1"
   },
   "validation": {
-    "source_regression_cases_verified": 180,
-    "packaged_backend_and_web_cases_verified": 144,
+    "source_regression_cases_verified": 86,
+    "packaged_backend_and_web_cases_verified": 234,
     "payload_sources_verified": 687,
     "web_manifest_hashes_verified": 285,
-    "feature_groups_verified": 58,
+    "feature_groups_verified": 61,
     "low_vram_standard_selection": "Web and packaged desktop assets; 8/12/16GB simulated policy",
     "standard_mode_survives_mode_switch_and_workflow_refresh": true,
     "explicit_standard_bypasses_automatic_four_step_workflow": true,
-    "webview_cache_version": "workbench-0.4.197-api-catalog-20261128",
+    "webview_cache_version": "workbench-0.4.199-upgrade-lifecycle-20261129",
     "sam_device": "cpu",
     "sam_gpu_deferred": true,
     "actual_video_rendering": false,
@@ -104,11 +107,16 @@
     "installer_range_offsets_verified": [
       0,
       1024
-    ]
+    ],
+    "native_windows_10_lifecycle_verified": true,
+    "native_updater_profile_isolated": true,
+    "automatic_update_stops_services_before_exit": true,
+    "rust_updater_and_recovery_tests": 16,
+    "release_and_upgrade_contract_tests": 61
   },
-  "task_document": "开发任务/355-工作台0.4.197生成API累计发布.md",
-  "receipt": "release/workbench-api-catalog-0.4.197/h3-build-receipt.json",
-  "evidence_directory": "release/workbench-api-catalog-0.4.197",
+  "task_document": "开发任务/361-桌面状态读取AbortSignal兼容补丁.md",
+  "receipt": "release/workbench-upgrade-lifecycle-0.4.199/h3-build-receipt.json",
+  "evidence_directory": "release/workbench-upgrade-lifecycle-0.4.199",
   "minimax_image_dependency": {
     "version": "20261114-minimax-image-1",
     "manifest_sha256": "1c7a63d310cdabc64907420634a19877c534e0a3d78586431cbcfde7c7c08c2b",
@@ -139,31 +147,75 @@
     ]
   },
   "verification": {
-    "packaged_native_file_version": "0.4.197",
+    "packaged_native_file_version": "0.4.199",
     "public_verification": {
-      "version": "0.4.197",
-      "verified_at": "2026-11-28T13:25:07.943549+08:00",
+      "version": "0.4.199",
+      "verified_at": "2026-11-29T20:06:07.097327+08:00",
       "verified": true,
       "latest_normal_and_uncached_match": true,
       "anonymous_installer_full_download": {
-        "version": "0.4.197",
-        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.197/MiniMax-H3-Workbench-Setup-0.4.197.exe",
-        "size": 37475333,
-        "sha256": "d2be434bfc90aea7fa6405b267340e6b465094a5d3e778648f96ce49977c95a5",
+        "version": "0.4.199",
+        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.199/MiniMax-H3-Workbench-Setup-0.4.199.exe",
+        "size": 37477131,
+        "sha256": "4ef4d5466cf9e18944d7dba742e33c61015013676dd842d5890603eb71b39e13",
         "verified": true
       },
       "range_offsets": [
         0,
         1024
       ],
+      "range_checks": [
+        {
+          "offset": 0,
+          "status": 206,
+          "bytes_verified": 32
+        },
+        {
+          "offset": 1024,
+          "status": 206,
+          "bytes_verified": 32
+        }
+      ],
       "asset": {
-        "name": "MiniMax-H3-Workbench-Setup-0.4.197.exe",
-        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.197/MiniMax-H3-Workbench-Setup-0.4.197.exe",
-        "size": 37475333,
-        "sha256": "d2be434bfc90aea7fa6405b267340e6b465094a5d3e778648f96ce49977c95a5"
-      }
+        "name": "MiniMax-H3-Workbench-Setup-0.4.199.exe",
+        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.199/MiniMax-H3-Workbench-Setup-0.4.199.exe",
+        "size": 37477131,
+        "sha256": "4ef4d5466cf9e18944d7dba742e33c61015013676dd842d5890603eb71b39e13"
+      },
+      "withdrawn_versions": [
+        {
+          "version": "0.4.195",
+          "status": 404
+        },
+        {
+          "version": "0.4.196",
+          "status": 404
+        },
+        {
+          "version": "0.4.197",
+          "status": 404
+        }
+      ]
     },
-    "package_verification": "release/workbench-api-catalog-0.4.197/package-verification.json"
+    "native_lifecycle": {
+      "main_window_seconds": 0.078,
+      "native_main_window": {
+        "handle": 130750186,
+        "title": "MiniMax H3 工作台 · v0.4.199",
+        "visible": true
+      },
+      "orphan_0_4_197_service_replaced": true,
+      "duplicate_exits_zero_original_window_remains": true,
+      "independent_native_updater_window": {
+        "handle": 135856214,
+        "title": "MiniMax H3 正在更新",
+        "visible": true
+      },
+      "updater_profile_isolated": "C:\\Users\\jiang\\AppData\\Local\\local.minimax.h3.workbench.acceptance361.updater\\update-webview",
+      "native_quit_stops_service_and_releases_port": true,
+      "user_files_preserved": true,
+      "passed": true
+    }
   },
   "previous_public_version": "0.4.196",
   "withdrawal_history": [
@@ -223,5 +275,11 @@
     "manifest_url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261126-creative-tools-2/manifest.json",
     "sam_version": "20261126-creative-tools-1",
     "sam_device": "cpu"
-  }
+  },
+  "withdrawn_windows_versions": [
+    "0.4.195",
+    "0.4.196",
+    "0.4.197",
+    "0.4.198"
+  ]
 }

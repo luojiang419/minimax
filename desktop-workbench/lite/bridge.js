@@ -87,10 +87,47 @@ overlay.innerHTML='<form><h1>MiniMax Lite</h1><p>连接工作室服务器，继�
 document.body.append(overlay);
 const app=document.querySelector('#minimax-plan');app.inert=true;
 function error(message){overlay.hidden=false;app.inert=true;overlay.querySelector('[role=status]').textContent=String(message);}
-async function devices(){state=await native.invoke('lan_client_state');const list=overlay.querySelector('[data-devices]');list.replaceChildren();
-  const servers=state.devices.filter(d=>d.server_enabled);
+const deviceCards=new Map();
+const addressInput=overlay.querySelector('[name=address]');
+let selectedDeviceId='';
+function selectDeviceCards(){
+  const address=addressInput.value.trim().replace(/\/+$/,'');
+  for(const [id,card] of deviceCards){
+    const selected=selectedDeviceId?id===selectedDeviceId:card.dataset.address===address;
+    card.classList.toggle('selected',selected);card.setAttribute('aria-pressed',String(selected));
+    card.querySelector('[data-device-action]').textContent=selected?'已选择':'选择服务器';
+  }
+}
+addressInput.addEventListener('input',()=>{selectedDeviceId='';selectDeviceCards();});
+async function devices(){
+  state=await native.invoke('lan_client_state');
+  const list=overlay.querySelector('[data-devices]');
+  const servers=state.devices.filter(device=>device.server_enabled);
   overlay.querySelector('[data-discovery-status]').textContent=state.discovery_error|| (servers.length?`已发现 ${servers.length} 台服务器`:'正在等待服务器广播，也可填写服务器地址连接。');
-  for(const device of servers){const button=document.createElement('button');button.type='button';button.className='lite-device';button.textContent=device.device_name+' · '+device.base_url;button.onclick=()=>{overlay.querySelector('[name=address]').value=device.base_url;overlay.querySelector('[name=code]').focus();};list.append(button);}}
+  const currentIds=new Set(servers.map(device=>device.device_id));
+  for(const [id,card] of deviceCards)if(!currentIds.has(id)){card.remove();deviceCards.delete(id);}
+  for(const device of servers){
+    let card=deviceCards.get(device.device_id);
+    if(!card){
+      card=document.createElement('button');card.type='button';card.className='lite-device';
+      card.innerHTML='<span class="lite-device-header"><span class="lite-device-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M4 9h16M4 15h16"/><path d="M8 6h.01M8 12h.01M8 18h.01" stroke-linecap="round" stroke-width="2.5"/></svg></span><span class="lite-device-heading"><strong data-device-name></strong><span class="lite-device-type">局域网服务器</span></span><span class="lite-device-online"><i></i>在线</span></span><span class="lite-device-address" data-device-address></span><span class="lite-device-footer"><span class="lite-device-load" data-device-load></span><span class="lite-device-action"><span data-device-action>选择服务器</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></span></span>';
+      card.onclick=()=>{
+        selectedDeviceId=device.device_id;addressInput.value=card.dataset.address;
+        selectDeviceCards();overlay.querySelector('[name=code]').focus();
+      };
+      deviceCards.set(device.device_id,card);list.append(card);
+    }
+    card.dataset.address=device.base_url;
+    card.querySelector('[data-device-name]').textContent=device.device_name;
+    card.querySelector('[data-device-address]').textContent=device.base_url;
+    card.querySelector('[data-device-load]').textContent=device.busy?'任务处理中':'空闲';
+    card.querySelector('[data-device-load]').classList.toggle('busy',device.busy);
+    card.setAttribute('aria-label',`${device.device_name}，${device.base_url}`);
+    if(selectedDeviceId===device.device_id)addressInput.value=device.base_url;
+  }
+  selectDeviceCards();
+}
+
 overlay.querySelector('[data-refresh]').onclick=()=>devices().catch(error);
 overlay.querySelector('form').onsubmit=async event=>{event.preventDefault();try{
   await post('/api/lan/local/connect',{base_url:overlay.querySelector('[name=address]').value.trim(),access_code:overlay.querySelector('[name=code]').value});location.reload();

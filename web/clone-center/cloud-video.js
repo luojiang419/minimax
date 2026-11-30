@@ -2,6 +2,7 @@ import {readNativeMaterial} from './native-materials.js';
 
 // 原视频和解码帧只留在用户设备，Worker避免转码阻塞创作界面。
 export async function transcodeCloudVideo(file,{start=0,end,progress=()=>{},check=()=>{},signal,maxBytes=40*1024*1024}={}){
+  if(globalThis.MinimaxLite?.processVideo)return globalThis.MinimaxLite.processVideo(file,{start,end,progress,check,signal,maxBytes});
   if(!globalThis.Worker||!globalThis.VideoEncoder||!globalThis.isSecureContext)
     throw new Error('当前浏览器不支持本机视频裁切转码，请通过 HTTPS 使用最新版 Chrome 或 Edge');
   check();

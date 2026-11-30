@@ -22,7 +22,7 @@ from urllib.parse import quote, unquote, urlsplit, urlencode
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 
-from .lan_assistant import AssistantBalancer, local_execution
+from .lan_assistant import AssistantBalancer, AssistantBusy, BUSY_MESSAGE, busy_response, local_execution, uses_local_model
 from .lan_config import LanConfig, LanDiscovery
 from .lan_storage import CollaborationStore, LanStorage, file_digest
 from .lan_tasks import ADAPTERS, FINAL, SUCCESS, LanTaskBroker
@@ -69,12 +69,15 @@ class LanRuntime:
         return {**{key: data[key] for key in ('device_id', 'device_name', 'user_name', 'compute_enabled', 'server_enabled')},
                 'address': address,
                 'port': self.port, 'busy': self.busy(), 'assistant_available': self.local_assistant_info()['enabled'],
-                'assistant_running': self.assistant_active,
+                'assistant_running': self.assistant_active, 'assistant_local': uses_local_model(self.root),
                 'compute_enabled': data['compute_enabled'] and not bool(data['server']),
                 'shared_directory': data['shared_directory']}
 
     def busy(self):
-        if self.busy_extra() or self.assistant_active:
+        return bool(self.assistant_active) or self.generation_busy()
+
+    def generation_busy(self):
+        if self.busy_extra():
             return True
         if self.jobs.list_active_jobs():
             return True
@@ -535,7 +538,10 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
     @router.post('/assistant/optimize')
     def optimize(payload: dict, request: Request):
         assistant_owner(request)
-        return runtime.assistants.optimize(payload)
+        try:
+            return runtime.assistants.optimize(payload)
+        except AssistantBusy as exc:
+            return busy_response(exc)
 
     @router.post('/assistant/chat')
     def chat(payload: dict, request: Request):
@@ -547,6 +553,9 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
         runtime.guard_worker(request)
         from .prompt_optimizer import optimize_preferred_prompt
         with runtime.execution_lock:
+            # 本地模型与生成共用本机 GPU：正在生成时拒绝（未执行），服务器改派或稍后重试。
+            if uses_local_model(runtime.root) and runtime.generation_busy():
+                return busy_response(AssistantBusy(BUSY_MESSAGE))
             runtime.assistant_active += 1
         try:
             with local_execution():
@@ -808,6 +817,8 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
             runtime.store.delete('works', identifier)
             return {'deleted': True}
 
+    from .lite_client_api import install_client_routes
+    install_client_routes(router, runtime)
     app.include_router(router)
     from .lan_transfer import install_transfer
     install_transfer(app, runtime)

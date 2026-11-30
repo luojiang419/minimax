@@ -129,6 +129,7 @@ export function shotDecoderUrl(moduleUrl=import.meta.url){
 }
 
 export async function detectVideoShots({file,url,duration},{mode='fast',signal,onProgress=()=>{},onStatus=()=>{}}={}){
+  if(globalThis.MinimaxLite?.detectShots)return globalThis.MinimaxLite.detectShots({file,url,duration},{mode,signal,onProgress,onStatus});
   const check=()=>{if(signal?.aborted)throw new DOMException('已取消镜头探测','AbortError');};
   check();if(!Number.isFinite(duration)||duration<=0||duration>7200)throw new Error('请使用最长 2 小时的有效源视频');
   if(!globalThis.VideoDecoder)throw new Error('当前环境不支持视频解码，请使用最新版 Chrome / Edge，并通过 HTTPS 或本机地址访问。');

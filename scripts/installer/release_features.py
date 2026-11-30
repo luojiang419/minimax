@@ -436,6 +436,19 @@ FEATURES.update({
         'desktop-workbench/src/works-batch.js': ('works-delete-selected', 'ctrlKey'),
         'web/studio/works-batch.js': ('works-delete-selected', 'ctrlKey'),
     },
+    'assistant-aware-generation-queue-scheduling': {
+        'app/lan_assistant.py': ('class AssistantBusy', 'def _reserved_for_queue(', "'retry_after'"),
+        'app/lan.py': ("'assistant_local': uses_local_model(self.root)", 'def generation_busy(self):'),
+        **{f'{prefix}/submission-queue.js': ('schedulePrefetch()', 'await this.gate(item.data')
+           for prefix in ('desktop-workbench/src', 'web/studio')},
+        **{f'{prefix}/compute-pool.js': ('async acquireIdle(', 'settle(requestId)')
+           for prefix in ('desktop-workbench/src', 'web/studio')},
+        **{f'{prefix}/lan-client.js': ('Number(data.retry_after) > 0',)
+           for prefix in ('desktop-workbench/src', 'web/studio')},
+        **{f'{prefix}/demo-runtime.js': ('function assistantRoute(', 'async function waitLocalGenerationIdle(',
+                                         'submissionQueue.prefetch =', '/api/workbench/command/optimize_server_prompt')
+           for prefix in ('desktop-workbench/src', 'web/studio')},
+    },
     'film-toolbox-ai-set-secondary-entry': {
         'desktop-workbench/src/index.html': ('film-toolbox-trigger', 'data-tool-target="ai-set"'),
         'web/index.html': ('film-toolbox-trigger', 'data-tool-target="ai-set"'),

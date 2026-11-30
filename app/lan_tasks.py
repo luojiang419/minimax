@@ -234,7 +234,9 @@ class LanTaskBroker:
                 row.update(safe, **metadata, execution_device=node.get('device_name', '本机'))
                 if raw['status'] in SUCCESS or row['kind'].startswith('image') and raw['status'] in FINAL and raw.get('images'):
                     if (raw.get('upscale') or {}).get('status') in {'queued', 'running'}:
-                        row.update(status='running', phase='upscale', message='等待自动超分完成后统一保存作品')
+                        # 原片已生成；执行端保留的采样计时已到期，继续下发会被显示为“合成保存”超时。
+                        row.update(status='running', phase='upscale', message='等待自动超分完成后统一保存作品',
+                                   sampling_timing=None)
                         runtime.store.save('tasks', identifier, row)
                         return
                     works = self.collect(row, worker)

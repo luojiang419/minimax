@@ -78,3 +78,30 @@ test('已清空列表不被遗留单节点配置复活，损坏缓存不阻断�
   const saved=storage();saved.setItem(POOL_KEY,'{"bad":"data"}');saved.setItem(NODE_STORAGE_KEY,'https://old.example');
   const pool=new ComputePool({storage:saved});await pool.restore([],'',true);assert.equal(pool.nodes.length,0);
 });
+test('等待空闲节点：忙碌节点不分配，空闲后按序分配，预留在提交前不过期',async()=>{
+  const {pool,config}=fixture({'https://one.example':{running:1},'https://two.example':{queued:1}});
+  await pool.add('https://one.example\nhttps://two.example');
+  let waited=0;
+  const picking=pool.acquireIdle('a',{interval:10,waiting:()=>{waited++;}});
+  await new Promise(resolve=>setTimeout(resolve,30));
+  config.set('https://two.example',{});pool.states.clear();
+  assert.equal(await picking,'https://two.example');assert.equal(waited,1);
+  // 节点助手优化可能超过 30 秒：持有预留期间同一节点不再分配给其他任务。
+  pool.assignments.a.at=Date.now()-60000;await pool.refresh(true);
+  assert.equal(pool.states.get('https://two.example').reservations,1);
+  let second=false;const other=pool.acquireIdle('b',{interval:10}).then(value=>{second=value;});
+  await new Promise(resolve=>setTimeout(resolve,40));assert.equal(second,false);
+  // 提交后改为按原规则短时预留，节点开始执行后由运行计数接管。
+  pool.settle('a');config.set('https://one.example',{});pool.states.clear();
+  await other;assert.equal(second,'https://one.example');
+  assert.equal(await pool.acquireIdle('a'),'https://two.example');
+});
+test('等待空闲节点时取消或全部离线会停止等待',async()=>{
+  const {pool,config}=fixture({'https://one.example':{running:1}});
+  await pool.add('https://one.example');
+  let canceled=false;
+  const waiting=pool.acquireIdle('c',{interval:10,check:()=>{if(canceled)throw new Error('任务已取消');}});
+  canceled=true;await assert.rejects(waiting,/任务已取消/);
+  config.set('https://one.example',{offline:true});pool.states.clear();
+  await assert.rejects(pool.acquireIdle('d',{interval:10}),/没有可用的算力节点/);
+});

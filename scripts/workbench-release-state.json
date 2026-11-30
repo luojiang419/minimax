@@ -1,17 +1,17 @@
 {
   "schema": 1,
-  "version": "0.4.199",
-  "release_branch": "release/workbench-0.4.199-upgrade-lifecycle",
-  "source_commit": "b596dbe7bb62c4c96fb6f9fb94ae3c0c07a99bb4",
-  "verified_at": "2026-11-29T20:06:07.097327+08:00",
+  "version": "0.4.200",
+  "release_branch": "release/workbench-0.4.200-lan-collaboration",
+  "source_commit": "8733c9477a80a3bcb17015685c892d533806f817",
+  "verified_at": "2026-11-30T10:04:10.221626+08:00",
   "platform": "windows",
   "modelscope_repo": "jiangjiang419/minimaxh3",
   "publication_status": "published",
   "asset": {
-    "name": "MiniMax-H3-Workbench-Setup-0.4.199.exe",
-    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.199/MiniMax-H3-Workbench-Setup-0.4.199.exe",
-    "size": 37477131,
-    "sha256": "4ef4d5466cf9e18944d7dba742e33c61015013676dd842d5890603eb71b39e13"
+    "name": "MiniMax-H3-Workbench-Setup-0.4.200.exe",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.200/MiniMax-H3-Workbench-Setup-0.4.200.exe",
+    "size": 37857987,
+    "sha256": "8556146aa6015e04cf32520cb9beb3d90509fba3042e38bc6c28af9e7a6b49e8"
   },
   "feature_groups": [
     "workflow-lora-file-import-and-strength",
@@ -74,7 +74,14 @@
     "service-runtime-separation",
     "assistant-failure-feedback",
     "gpu-upscale-residency",
-    "hardware-auto-acceleration-and-vsa-retirement"
+    "hardware-auto-acceleration-and-vsa-retirement",
+    "lan-discovery-server-and-idle-compute",
+    "lan-server-managed-balanced-assistants",
+    "verified-result-receipt-and-remote-cleanup",
+    "lan-shared-storage-reference-dedup-and-cache",
+    "python-free-native-lan-client",
+    "works-ctrl-select-and-batch-delete",
+    "film-toolbox-ai-set-secondary-entry"
   ],
   "dependency_versions": {
     "h3": "20261107-cu130-complete-1",
@@ -88,31 +95,41 @@
     "assistant_cpu": "b12559-win-cpu-x64-1"
   },
   "validation": {
-    "source_regression_cases_verified": 86,
-    "packaged_backend_and_web_cases_verified": 234,
-    "payload_sources_verified": 687,
-    "web_manifest_hashes_verified": 285,
-    "feature_groups_verified": 61,
-    "low_vram_standard_selection": "Web and packaged desktop assets; 8/12/16GB simulated policy",
-    "standard_mode_survives_mode_switch_and_workflow_refresh": true,
-    "explicit_standard_bypasses_automatic_four_step_workflow": true,
-    "webview_cache_version": "workbench-0.4.199-upgrade-lifecycle-20261129",
-    "sam_device": "cpu",
-    "sam_gpu_deferred": true,
-    "actual_video_rendering": false,
-    "generation_api_end_to_end": "packaged application and simulated providers",
+    "source_regression_cases_verified": 35,
+    "node_cases_verified": 22,
+    "native_basic_cases_verified": 2,
+    "packaged_backend_and_web_cases_verified": 26,
+    "payload_sources_verified": 702,
+    "web_manifest_hashes_verified": 293,
+    "feature_groups_verified": 68,
     "public_download_entries_verified": 421,
     "anonymous_installer_full_download_verified": true,
     "latest_normal_and_uncached_match": true,
     "installer_range_offsets_verified": [
       0,
-      1024
+      1024,
+      18928993,
+      37856963
     ],
-    "native_windows_10_lifecycle_verified": true,
-    "native_updater_profile_isolated": true,
-    "automatic_update_stops_services_before_exit": true,
-    "rust_updater_and_recovery_tests": 16,
-    "release_and_upgrade_contract_tests": 61
+    "public_payload_backend_verified": true,
+    "webview_cache_version": "workbench-0.4.200-lan-collaboration-20261130",
+    "actual_video_rendering": false,
+    "mock_generation_only": true,
+    "cross_machine_smb_verified": false,
+    "local_install_updated": true,
+    "local_native_version_verified": "0.4.200",
+    "local_settings_preserved": true,
+    "native_exe_sha256": "258908fa9f9af1c21137317ef56c79b3181af1feddf4002e4e4d2cb4a03399b5",
+    "optional_shared_model_assets_unavailable": [
+      "assistant/qwen35-9b-heretic-iq4-xs/Qwen3.5-9B Heretic v2 · IQ4_XS",
+      "assistant/qwen35-9b-heretic-q8-0/Qwen3.5-9B Heretic v2 · Q8_0",
+      "assistant/qwen35-9b-heretic-q2-k/Qwen3.5-9B Heretic v2 · Q2_K",
+      "assistant/qwen35-9b-heretic-q3-k-m/Qwen3.5-9B Heretic v2 · Q3_K_M",
+      "assistant/qwen35-9b-heretic-q5-k-m/Qwen3.5-9B Heretic v2 · Q5_K_M",
+      "assistant/qwen35-9b-heretic-q6-k/Qwen3.5-9B Heretic v2 · Q6_K",
+      "assistant/qwen35-9b-heretic-bf16/Qwen3.5-9B Heretic v2 · BF16",
+      "assistant/qwen35-heretic-filvyb-mmproj/Qwen3.5-9B Heretic v2 · filvyb 视觉组件"
+    ]
   },
   "task_document": "开发任务/361-桌面状态读取AbortSignal兼容补丁.md",
   "receipt": "release/workbench-upgrade-lifecycle-0.4.199/h3-build-receipt.json",
@@ -270,7 +287,7 @@
     "modelscope_commit": "e715f79ea809c1009d953309623c97eb07e3329c",
     "task_document": "开发任务/344-工作台0.4.194图片创作累计发布.md"
   },
-  "previous_public_source_commit": "7577d159955579ac66dde756af7c574264d799d0",
+  "previous_public_source_commit": "b596dbe7bb62c4c96fb6f9fb94ae3c0c07a99bb4",
   "creative_tools": {
     "manifest_url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261126-creative-tools-2/manifest.json",
     "sam_version": "20261126-creative-tools-1",
@@ -281,5 +298,46 @@
     "0.4.196",
     "0.4.197",
     "0.4.198"
+  ],
+  "previous_public_releases": [
+    {
+      "version": "0.4.199",
+      "release_branch": "release/workbench-0.4.199-upgrade-lifecycle",
+      "source_commit": "b596dbe7bb62c4c96fb6f9fb94ae3c0c07a99bb4",
+      "verified_at": "2026-11-29T20:06:07.097327+08:00",
+      "asset": {
+        "name": "MiniMax-H3-Workbench-Setup-0.4.199.exe",
+        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.199/MiniMax-H3-Workbench-Setup-0.4.199.exe",
+        "size": 37477131,
+        "sha256": "4ef4d5466cf9e18944d7dba742e33c61015013676dd842d5890603eb71b39e13"
+      },
+      "validation": {
+        "source_regression_cases_verified": 86,
+        "packaged_backend_and_web_cases_verified": 234,
+        "payload_sources_verified": 687,
+        "web_manifest_hashes_verified": 285,
+        "feature_groups_verified": 61,
+        "low_vram_standard_selection": "Web and packaged desktop assets; 8/12/16GB simulated policy",
+        "standard_mode_survives_mode_switch_and_workflow_refresh": true,
+        "explicit_standard_bypasses_automatic_four_step_workflow": true,
+        "webview_cache_version": "workbench-0.4.199-upgrade-lifecycle-20261129",
+        "sam_device": "cpu",
+        "sam_gpu_deferred": true,
+        "actual_video_rendering": false,
+        "generation_api_end_to_end": "packaged application and simulated providers",
+        "public_download_entries_verified": 421,
+        "anonymous_installer_full_download_verified": true,
+        "latest_normal_and_uncached_match": true,
+        "installer_range_offsets_verified": [
+          0,
+          1024
+        ],
+        "native_windows_10_lifecycle_verified": true,
+        "native_updater_profile_isolated": true,
+        "automatic_update_stops_services_before_exit": true,
+        "rust_updater_and_recovery_tests": 16,
+        "release_and_upgrade_contract_tests": 61
+      }
+    }
   ]
 }

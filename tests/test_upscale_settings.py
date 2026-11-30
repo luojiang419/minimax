@@ -56,6 +56,8 @@ def test_dlss_scale_migrates_and_validates_settings(tmp_path):
         for value in (1.25, 1.67, 4):
             save_upscale_settings({'engine': 'dlss', 'dlss_scale': value}, tmp_path)
             assert load_upscale_settings(tmp_path)['dlss_scale'] == value
+    with patch('app.dlss_upscale.inspect_dlss', return_value={'installed': False, 'can_prepare': True}):
+        assert save_upscale_settings({'engine': 'dlss', 'dlss_scale': 4}, tmp_path)['dlss_scale'] == 4
     for value in (None, True, '2', 1.24, 1.999, 4.01, float('nan')):
         with pytest.raises(ValueError, match='DLSS 放大倍数'):
             validate_upscale_settings({'engine': 'dlss', 'dlss_scale': value})

@@ -44,3 +44,26 @@ def test_old_web_and_embedded_copies_are_repaired_without_changing_source(tmp_pa
     assert all(hashlib.sha256((tmp_path/'web'/name).read_bytes()).hexdigest() == expected
                for name, expected in manifest.items())
     assert sync(tmp_path, check=True) == []
+    # 后续递增应用版本时，三个页面版本位置须随同步自动更新。
+    metadata = tmp_path/'desktop-workbench/package.json'
+    package = json.loads(metadata.read_text(encoding='utf-8'))
+    package['version'] = '0.4.999'
+    metadata.write_text(json.dumps(package), encoding='utf-8')
+    sync(tmp_path)
+    for page in ('desktop-workbench/src/index.html', 'web/index.html'):
+        document = (tmp_path/page).read_text(encoding='utf-8')
+        assert '<span class="brand-version">v0.4.999</span' in document
+        assert '当前版本 0.4.999' in document
+        assert '桌面端 0.4.999 · Windows x64' in document
+    assert sync(tmp_path, check=True) == []
+
+
+def test_served_http_queues_match_canonical_source_and_manifest():
+    """实际服务目录也必须保留 HTTP 修复，不能仅在桌面源码通过行为回归。"""
+    canonical = (ROOT/'desktop-workbench/src/submission-queue.js').read_text(encoding='utf-8')
+    manifest = json.loads((ROOT/'web/studio/manifest.json').read_text(encoding='utf-8'))
+    for relative in ('submission-queue.js', 'studio/submission-queue.js',
+                     'clone-center/submission-queue.js', 'image-studio/submission-queue.js'):
+        path = ROOT/'web'/relative
+        assert path.read_text(encoding='utf-8') == canonical, relative
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == manifest[relative], relative

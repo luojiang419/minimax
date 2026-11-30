@@ -29,14 +29,20 @@ REQUIRED.update({'scripts/shot-dependencies.json','scripts/shot_dependencies.py'
                  'web/shot-model-manifest.js','web/studio/shot-model-manifest.js','web/clone-center/vendor/ort/ort.wasm.min.mjs','web/clone-center/vendor/ort/ort-wasm-simd-threaded.mjs'})
 REQUIRED.update({'app/prompt_intent.py', 'app/prompt_rules/user-intent.json'})
 REQUIRED.add('web/studio/status-refresh.js')
+REQUIRED.add('web/studio/manifest.json')
 REQUIRED.add('app/camera_guide.py')
+REQUIRED.update({'app/favorite_director.py','app/moss_runtime.py','app/moss_workflow.py','app/moss_dependencies.py','scripts/moss-dependencies.json','app/workflow_templates/moss.json','app/workflow_templates/moss-hd.json'})
+REQUIRED.update({'app/workflow_templates/krea-v5.json','app/workflow_templates/zit.json'})
+REQUIRED.update({'app/workflow_prompt_resources.py', 'app/moody_video.py', 'app/workflow_templates/moody-fps.json',
+                 'app/workflow_resources/manifest.json', 'app/workflow_resources/moodyKrea2PromptWriting_v10.txt',
+                 'app/workflow_resources/moodyMinimaxH3Prompt_v10.txt', 'app/workflow_resources/moodyMossPromptWriting_v40.txt'})
 REQUIRED.update({'app/workflow_center.py', 'app/workflow_recipes.py', 'app/workflow_runtime.py',
+                 'app/workflow_dependencies.py', 'app/model_download_network.py', 'scripts/workflow-dependencies.json',
                  'scripts/workflow-model-catalog.json', 'app/workflow_templates/krea.json',
                  'app/workflow_templates/zit-i2i.json', 'app/workflow_templates/zib-zit.json'})
-
-
 from scripts.audit_node_parity import required_payload
 REQUIRED.update(required_payload())
+
 
 def validate_dependencies(manifest):
     if manifest.get('schema')!=1 or manifest.get('platform')!='linux_x86_64' or not manifest.get('comfy_version') or not manifest.get('packages'):
@@ -48,7 +54,25 @@ def validate_dependencies(manifest):
         spec=manifest[bundle]
         if not required.issubset(spec['files']):raise ValueError('Linux依赖必须是完整兼容快照：'+bundle)
         if not spec.get('urls') or not spec.get('sha256') or not spec.get('size'):raise ValueError('依赖下载信息不完整')
+    if 'openjutsu' in manifest.get('features',[]):
+        from app.linux_dependencies import python_overlay
+        if manifest['comfy_version']!='0.43.0' or python_overlay(Path('/node'),manifest) is None:
+            raise ValueError('新克隆Linux快照缺少匹配核心或独立Python覆盖层')
+        required={'comfy/comfy/ldm/models/autoencoder.py','comfy/comfy/ldm/qwen_image21/cache.py'}
+        if not required.issubset(manifest['backend']['files']):raise ValueError('新克隆完整核心文件缺失')
+        nodes={f'custom_nodes/{name}/__init__.py' for name in ['comfyui-h3-oneclick-swap','ComfyUI-H3-FaceRefine','ComfyUI-MiniMaxH3-Context-Loop','ComfyUI-VideoHelperSuite']}
+        if not nodes.issubset(manifest['nodes']['files']):raise ValueError('新克隆完整节点快照缺失')
     return manifest
+
+
+def refresh_web_manifest(files):
+    """入口缓存版本改写后，按实际安装载荷重算Web资源清单。"""
+    manifest=json.loads(files['web/studio/manifest.json'])
+    for name in manifest:
+        target='web/'+name
+        if target not in files:raise ValueError('Linux Web清单资源缺失：'+name)
+        manifest[name]=hashlib.sha256(files[target]).hexdigest()
+    files['web/studio/manifest.json']=(json.dumps(manifest,indent=2)+'\n').encode()
 
 
 def build(output: Path,release_version: str,notes: str,root: Path=ROOT):
@@ -65,7 +89,8 @@ def build(output: Path,release_version: str,notes: str,root: Path=ROOT):
         if not name.startswith(('app/','web/','comfy_extensions/','third_party/','tools/image_background/','scripts/')):continue
         if name.startswith('scripts/') and not (name.endswith('.json') or name in {
             'scripts/clone_model_download.py','scripts/validate_h3_dependencies.py','scripts/installer/check_h3_release.py',
-            'scripts/build_h3_dependencies.py','scripts/build_linux_dependencies.py','scripts/shot_dependencies.py','scripts/audit_node_parity.py','scripts/prepare_cluster_image.py'}):continue
+            'scripts/build_h3_dependencies.py','scripts/build_linux_dependencies.py','scripts/shot_dependencies.py',
+            'scripts/audit_node_parity.py','scripts/prepare_cluster_image.py'}):continue
         if not managed_path(name):continue
         path=root/name
         if path.is_symlink() or not path.is_file():continue
@@ -86,6 +111,7 @@ def build(output: Path,release_version: str,notes: str,root: Path=ROOT):
                               lambda match:match[1]+'?v=linux-'+release_version,document)
         if count!=1:raise ValueError('Linux页面缺少唯一可更新入口：'+asset)
     files['web/index.html']=document.encode('utf-8')
+    refresh_web_manifest(files)
     if not REQUIRED.issubset(files):raise ValueError('完整Linux升级包缺失：'+str(REQUIRED-files.keys()))
     for name,data in files.items():
         if not managed_path(name) or len(data)>32*1024**2:raise ValueError('应用包包含非应用文件：'+name)

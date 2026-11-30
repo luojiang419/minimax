@@ -29,6 +29,10 @@ RGBA_END='The image has alpha channel and the background is transparent.'
 
 
 def available():
+    from .lan_assistant import optimization_available
+    managed = optimization_available()
+    if managed is not None:
+        return managed
     try:return load_assistant_settings()['enabled'] and bool(load_assistant_providers())
     except (OSError,ValueError):return False
 
@@ -109,6 +113,11 @@ def _safe_error(error,key):
 
 
 def optimize_image_prompt(prompt,references,*,width,height,transparent=False,mask=None,model_family='qwen21',workflow_id=None,workflow_profile=None):
+    from .lan_assistant import route_image
+    routed = route_image(prompt, references, width=width, height=height, transparent=transparent, mask=mask,
+                         model_family=model_family, workflow_id=workflow_id, workflow_profile=workflow_profile)
+    if routed is not None:
+        return routed
     from .workflow_prompt_resources import for_request
     if workflow_profile:
         from .workflow_prompt_resources import profile

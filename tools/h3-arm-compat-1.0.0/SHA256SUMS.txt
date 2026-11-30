@@ -1,3 +1,0 @@
-42e71d92c9a56d592b4d9e57c3cb673fb3466dce872948527874e9de0debbfb7  MiniMax-H3-ARM-Compat-1.0.0-Setup.exe
-4b88e09a924ffcdb9df85cde0db8cb1e515b26d7839e9c130aa03669e5ba279d  MiniMax-H3-ARM-Compat-1.0.0-Source.zip
-b7315be00f5c0da77c4a39e58a350ccf2563fd71974e7aa12d1e7121b99ba329  README.md

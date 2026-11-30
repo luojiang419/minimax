@@ -22,6 +22,21 @@ export class LatestRequest {
   cancel() { this.controller?.abort(); ++this.generation; }
 }
 
+// 桌面 WebView2 的旧内核没有 AbortSignal.any，用控制器转发取消与超时原因。
+export function combineAbortSignals(signals) {
+  const controller = new AbortController();
+  const abort = signal => {
+    controller.abort(signal.reason);
+    for (const source of signals) source.removeEventListener('abort', onAbort);
+  };
+  const onAbort = event => abort(event.target);
+  for (const signal of signals) {
+    if (signal.aborted) {abort(signal);break;}
+    signal.addEventListener('abort', onAbort, {once:true});
+  }
+  return controller.signal;
+}
+
 export function createPoller(run, delay, visible = () => !document.hidden) {
   let timer;
   let running = false;

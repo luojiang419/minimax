@@ -1,5 +1,7 @@
-<!doctype html><html lang="zh-CN"><head><link rel="stylesheet" href="./cloud-errors.css"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MiniMax Studio</title><link rel="stylesheet" href="./platform-mode.css"><style>html,body{width:100%;height:100%;margin:0;min-width:320px;min-height:520px;background:#1b1b1b;overflow:hidden}#minimax-plan{width:100%;height:100%}#minimax-plan .app{height:100dvh;min-height:520px;border-radius:0}
-  
+<!doctype html><html lang="zh-CN"><head><link rel="stylesheet" href="./cloud-errors.css"><link rel="stylesheet" href="./generation-api.css"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MiniMax Studio</title><link rel="stylesheet" href="./platform-mode.css"><style>html,body{width:100%;height:100%;margin:0;min-width:320px;min-height:520px;background:#1b1b1b;overflow:hidden}#minimax-plan{width:100%;height:100%}#minimax-plan .app{height:100dvh;min-height:520px;border-radius:0}
+  </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="./external-model-settings.css?v=20261021"><link rel="stylesheet" href="./workflow-center.css?v=0.4.182"><link rel="stylesheet" href="./works-batch.css?v=20261029"><link rel="stylesheet" href="./cluster-settings.css"><link rel="stylesheet" href="./compute-pool.css"></head><body>
+<div id="minimax-plan" aria-label="MiniMax H3 一体化工作台">
+  <style>
     #minimax-plan .film-toolbox{position:relative;flex-shrink:0;white-space:nowrap}
     #minimax-plan .film-toolbox[hidden],#minimax-plan .film-toolbox-menu[hidden]{display:none}
     #minimax-plan .film-toolbox-trigger{display:flex;align-items:center;gap:7px;padding:8px 11px;font-size:12px}
@@ -11,9 +13,9 @@
     #minimax-plan .film-toolbox-items button:hover,#minimax-plan .film-toolbox-items button:focus-visible{background:color-mix(in srgb,var(--mm-green) 12%,transparent);color:var(--mm-green)}
     #minimax-plan .film-toolbox-items svg{width:18px;height:18px;flex-shrink:0}
     @media(max-width:600px){#minimax-plan .film-toolbox-menu{left:0;right:auto}}
-    </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="./external-model-settings.css?v=20261021"><link rel="stylesheet" href="./workflow-center.css?v=20261031"><link rel="stylesheet" href="./works-batch.css?v=20261029"><link rel="stylesheet" href="./cluster-settings.css"><link rel="stylesheet" href="./compute-pool.css"></head><body>
-<div id="minimax-plan" aria-label="MiniMax H3 一体化工作台">
-  <style>
+
+    #minimax-plan .lan-task-owner {display:block;text-align:right;color:var(--mm-muted);font-size:10px;margin-top:5px;}
+    #minimax-plan .work-reference {position:absolute;right:8px;bottom:8px;z-index:2;border:1px solid #79c99e55;border-radius:5px;padding:5px 8px;background:#1b2b22ed;color:var(--mm-green);font-size:10px;cursor:pointer;}
     #minimax-plan.reduce-motion *,
     #minimax-plan.reduce-motion *:before,
     #minimax-plan.reduce-motion *:after {
@@ -2950,7 +2952,7 @@
   <div class="app">
     <header class="titlebar">
       <div class="brand">
-        <span class="brand-mark">H3</span><span>MiniMax Studio</span><span class="brand-version">v0.4.175</span
+        <span class="brand-mark">H3</span><span>MiniMax Studio</span><span class="brand-version">v0.4.200</span
         ><button class="title-update-check" type="button" aria-label="检查更新" title="检查更新">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 5v4h4M4 13a8 8 0 0 0 14.9 3M20 19v-4h-4" /></svg>
         </button>
@@ -3130,7 +3132,10 @@
             </div>
           </div>
           <section class="canvas-controls" aria-label="生成参数与视频操作">
-            <div class="canvas-parameter-grid">
+            <label class="canvas-parameter generation-api-picker" hidden><span>生成来源</span><select class="video-generation-api" aria-label="视频生成来源"></select></label>
+            <div class="canvas-parameter-grid video-generation-fields" hidden></div>
+            <label class="canvas-parameter video-api-reference" hidden><span>API 参考图</span><input type="file" accept="image/png,image/jpeg,image/webp" aria-label="视频 API 参考图"></label>
+            <div class="canvas-parameter-grid video-local-fields">
               <label class="canvas-parameter aspect-parameter">
                 <span>画幅比例</span>
                 <select class="aspect-select"></select>
@@ -3249,6 +3254,8 @@
         <div class="page-head">
           <div class="filters">
             <div class="works-type-filter" role="group" aria-label="作品类型筛选">
+              <button type="button" data-works-owner="all" aria-pressed="true">全部作品</button>
+              <button type="button" data-works-owner="mine" aria-pressed="false">我的作品</button>
               <button type="button" data-works-type="all" aria-pressed="true">全部</button>
               <button type="button" data-works-type="video" aria-pressed="false">视频</button>
               <button type="button" data-works-type="image" aria-pressed="false">图片</button>
@@ -3331,6 +3338,7 @@
           <button class="active" type="button" data-setting="generation" aria-current="page">生成设置</button>
           <button type="button" data-setting="connection">连接与服务</button>
           <button type="button" data-setting="cluster">集群服务器</button>
+          <button type="button" data-setting="lan">局域网节点</button>
           <button type="button" data-setting="assistant">AI 助手</button>
           <button type="button" data-setting="api-config">API 配置</button>
           <details class="settings-nav-group">
@@ -3343,6 +3351,8 @@
           </details>
           <button type="button" data-setting="qwen-api">API Key</button>
           <button type="button" data-setting="files">文件与缓存</button>
+          <button type="button" data-setting="works-storage">作品保存位置</button>
+          <button type="button" data-setting="upload-cache">缓存管理</button>
           <button type="button" data-setting="app">应用偏好</button>
           <button type="button" data-setting="diagnostics">关于与诊断</button>
         </nav>
@@ -3356,6 +3366,9 @@
             <dialog class="cluster-dialog" data-cluster-editor aria-label="编辑集群服务器"><form><h2>编辑服务器</h2><label>编号<strong data-cluster-code></strong></label><label>名称<input name="name" required maxlength="60" aria-label="服务器名称" /></label><label>公网地址<input name="public_url" type="url" required aria-label="服务器公网地址" /></label><label class="cluster-enabled"><input name="enabled" type="checkbox" />接收任务</label><div role="status"></div><footer><button class="secondary" type="button" data-cluster-close>取消</button><button class="primary" type="submit">保存</button></footer></form></dialog>
             <dialog class="cluster-dialog" data-cluster-removal aria-label="删除集群服务器"><form><h2>删除服务器</h2><div data-cluster-delete-name></div><div role="status"></div><footer><button class="secondary" type="button" data-cluster-close>取消</button><button class="primary" type="submit">删除</button></footer></form></dialog>
           </div>
+          <div class="settings-pane" data-setting-pane="lan"></div>
+          <div class="settings-pane" data-setting-pane="works-storage"></div>
+          <div class="settings-pane" data-setting-pane="upload-cache"></div>
           <div class="settings-pane" data-setting-pane="service">
             <div class="settings-pane-head">
               <div>
@@ -3617,17 +3630,24 @@
             </div>
           </div>
           <div class="settings-pane" data-setting-pane="api-config">
-            <div class="provider-toolbar">
-              <div>
-                <h3>API 配置</h3>
-                <p class="subtitle">用于图片、H3 视频和 AI 片场的提示词优化</p>
+            <div class="generation-api-catalog-toolbar">
+              <div class="generation-api-tabs" role="tablist" aria-label="配置用途">
+                <button type="button" class="secondary" role="tab" data-api-category="image" aria-controls="workbench-image-apis" aria-selected="true">图片生成</button>
+                <button type="button" class="secondary" role="tab" data-api-category="video" aria-controls="workbench-video-apis" aria-selected="false">视频生成</button>
+                <button type="button" class="secondary" role="tab" data-api-category="assistant" aria-controls="workbench-assistant-apis" aria-selected="false">AI 助手</button>
+                <button type="button" class="secondary" role="tab" data-api-category="all" aria-selected="false">全部配置 <span class="generation-api-count"></span></button>
               </div>
-              <div class="inline"><button class="secondary test-api-chat" type="button">测试 API</button><button class="primary add-provider" type="button">
-                添加 API
-              </button></div>
+              <div class="generation-api-catalog-actions">
+                <input class="generation-api-search" type="search" placeholder="搜索配置或模型" aria-label="搜索配置或模型">
+                <button type="button" class="secondary generation-api-recommend">推荐 API</button>
+              </div>
             </div>
+            <div class="generation-api-catalog-body" id="workbench-api-catalog">
+            <section data-api-panel="assistant" id="workbench-assistant-apis" hidden>
+            <div class="provider-toolbar"><div><h3>AI 助手</h3><p class="subtitle">用于生成提示词优化与对话</p></div><button class="secondary test-api-chat" type="button">测试 API</button></div>
             <div class="provider-list">
-              <div class="provider-picker" role="list" aria-label="已保存的 API 配置"></div>
+              <div class="provider-picker" role="list" aria-label="已保存的 AI 助手 API"></div>
+              <button class="secondary generation-api-add-card add-provider" type="button" aria-label="添加 AI 助手 API"><span aria-hidden="true">＋</span>添加配置</button>
               <dialog class="provider-dialog" aria-label="API 配置"><article class="provider-card">
                 <div class="provider-card-head">
                   <div>
@@ -3729,8 +3749,53 @@
               </div>
               <span class="badge">已内置</span>
             </div>
+            </section>
+              <section class="generation-api-settings">
+                <section data-api-panel="image" id="workbench-image-apis" hidden>
+                  <h3 class="generation-api-section-title">图片生成</h3>
+                  <div class="provider-picker" data-api-profiles="image" aria-label="图片生成 API"></div>
+                  <button type="button" class="secondary generation-api-add-card" data-add-generation-api="image" aria-label="添加图片 API"><span aria-hidden="true">＋</span>添加配置</button>
+                </section>
+                <section data-api-panel="video" id="workbench-video-apis" hidden>
+                  <h3 class="generation-api-section-title">视频生成</h3>
+                  <div class="provider-picker" data-api-profiles="video" aria-label="视频生成 API"></div>
+                  <button type="button" class="secondary generation-api-add-card" data-add-generation-api="video" aria-label="添加视频 API"><span aria-hidden="true">＋</span>添加配置</button>
+                </section>
+                <section data-api-panel="voice" id="workbench-voice-apis" hidden>
+                  <h3 class="generation-api-section-title">声音服务</h3>
+                  <div class="provider-picker" data-api-profiles="voice" aria-label="声音 API"></div>
+                  <button type="button" class="secondary generation-api-add-card" data-add-generation-api="voice" aria-label="添加声音 API"><span aria-hidden="true">＋</span>添加配置</button>
+                  <audio class="generation-voice-preview" aria-label="声音 API 试听" controls hidden></audio>
+                </section>
+                <p class="subtitle" role="status"></p>
+              </section>
+              <button type="button" class="secondary generation-api-add-card generation-api-add-all" hidden><span aria-hidden="true">＋</span>添加配置</button>
+            </div>
+              <dialog class="generation-api-dialog generation-api-recommend-dialog" aria-label="推荐 API">
+                <div class="provider-toolbar"><h2>推荐 API</h2><button type="button" class="secondary generation-api-close-recommend">关闭</button></div>
+                <div class="generation-api-recommend-list"></div>
+              </dialog>
+              <dialog class="generation-api-dialog" aria-label="生成 API 配置">
+                <form>
+                  <h2>添加生成 API</h2>
+                  <div class="provider-form">
+                    <label class="provider-field"><span>供应商</span><select name="preset"></select></label>
+                    <label class="provider-field"><span>配置名称</span><input name="name" placeholder="可选"></label>
+                    <label class="provider-field full"><span>API 地址</span><input name="base_url" required placeholder="https://example.com/v1"></label>
+                    <label class="provider-field full"><span>API Key</span><input name="api_key" type="password" autocomplete="new-password"></label>
+                  </div>
+                  <section class="generation-api-models">
+                    <div class="provider-toolbar"><h3>选用模型</h3><button type="button" class="secondary generation-api-fetch-models">获取模型</button></div>
+                    <input class="generation-api-model-search" type="search" placeholder="搜索模型" aria-label="搜索模型" hidden>
+                    <div class="generation-api-model-selection"></div>
+                    <details class="generation-api-manual"><summary>手动添加模型</summary><div class="inline"><input name="manual_model" aria-label="模型 ID" placeholder="输入模型 ID"><button type="button" class="secondary generation-api-add-model">添加</button></div></details>
+                  </section>
+                  <label class="generation-api-enable"><input type="checkbox" name="enabled" checked> 启用此配置</label>
+                  <p class="subtitle" role="status"></p>
+                  <div class="inline generation-api-actions"><button type="button" class="secondary generation-api-delete" hidden>删除配置</button><button type="button" class="secondary generation-api-close">取消</button><button type="submit" class="primary">保存 API</button></div>
+                </form>
+              </dialog>
           </div>
-
 
           <div class="settings-pane" data-setting-pane="storage">
             <div class="settings-pane-head">
@@ -3909,7 +3974,7 @@
               <div class="setting"><div><strong>下载网络</strong></div><select id="updateNetworkMode"><option value="direct">直连</option><option value="manualProxy">手动代理</option></select></div>
               <div class="setting settings-proxy-setting" hidden><div><strong>手动代理地址</strong></div><input id="updateManualProxy" type="url" placeholder="http://127.0.0.1:7890"></div>
             </section>
-            <section class="settings-section"><h2>版本</h2><div class="setting"><div><strong class="update-version">当前版本 0.4.175</strong><small class="update-notes"></small></div><button class="secondary update-check" type="button">检查更新</button></div><div class="setting"><div><strong class="update-result">尚未检查</strong></div><button class="secondary update-install" type="button" hidden>立即更新</button></div></section>
+            <section class="settings-section"><h2>版本</h2><div class="setting"><div><strong class="update-version">当前版本 0.4.200</strong><small class="update-notes"></small></div><button class="secondary update-check" type="button">检查更新</button></div><div class="setting"><div><strong class="update-result">尚未检查</strong></div><button class="secondary update-install" type="button" hidden>立即更新</button></div></section>
           </div>
 
           <div class="settings-pane" data-setting-pane="about">
@@ -3923,7 +3988,7 @@
               <div class="about-logo">H3</div>
               <div>
                 <h2>MiniMax Studio</h2>
-                <p class="subtitle">桌面端 0.4.175 · Windows x64</p>
+                <p class="subtitle">桌面端 0.4.200 · Windows x64</p><p class="subtitle">视频超分支持 NVIDIA DLSS 5 Neural Rendering。</p>
               </div>
             </div>
             <section class="settings-section">

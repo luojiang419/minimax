@@ -25,6 +25,7 @@ mod service_diagnostics;
 mod service_upgrade;
 mod canvas;
 mod service_control;
+mod lan_client;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -62,7 +63,7 @@ const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
-const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.167-image-cancel-delete-20261102";
+const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.200-lan-collaboration-20261130";
 
 struct ManagedService {
     child: Option<Child>,
@@ -359,6 +360,31 @@ async fn open_work_video_path(source_filename: String) -> Result<(), String> {
         #[cfg(not(windows))] { open_target(&path.parent().unwrap().to_string_lossy())?; }
         Ok(())
     }).await.map_err(|err| format!("打开作品目录异常结束：{err}"))?
+}
+
+#[tauri::command]
+async fn open_collaboration_path(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let target = PathBuf::from(path);
+        if !target.is_absolute() { return Err("共享作品路径必须是本地绝对路径或 UNC 路径".to_string()); }
+        if target.is_dir(){
+            #[cfg(windows)] {use std::os::windows::process::CommandExt;Command::new("explorer.exe").arg(&target).creation_flags(0x08000000).spawn().map_err(|error|error.to_string())?;}
+            #[cfg(not(windows))] {open_target(&target.to_string_lossy())?;}
+            return Ok(());
+        }
+        if !target.is_file() { return Err("作品共享路径不可访问，请检查共享权限或网络驱动器".to_string()); }
+        #[cfg(windows)] { reveal_work_video(&target)?; }
+        #[cfg(not(windows))] { open_target(&target.parent().unwrap().to_string_lossy())?; }
+        Ok(())
+    }).await.map_err(|error| format!("打开共享作品目录失败：{error}"))?
+}
+
+#[tauri::command]
+fn lan_device_identity() -> Result<Option<String>, String> {
+    let path=project_root()?.join("config/lan-collaboration.json");
+    if !path.is_file(){return Ok(None);}
+    let value:Value=serde_json::from_slice(&fs::read(path).map_err(|error|error.to_string())?).map_err(|error|error.to_string())?;
+    Ok(value["device_id"].as_str().map(str::to_string))
 }
 
 #[cfg(windows)]
@@ -871,11 +897,6 @@ async fn open_canvas(settings: tauri::State<'_, SettingsState>) -> Result<(), St
             },
             Duration::from_secs(180),
         )?;
-        // 使用后端按实际主机能力计算的模式；ARM 上不能重新载入不兼容的 Sage 画布。
-        let acceleration_mode = get_json("/api/config", Duration::from_secs(4))
-            .and_then(|config| config.get("acceleration_mode").and_then(Value::as_str).map(str::to_string))
-            .filter(|mode| valid_acceleration_mode(mode))
-            .unwrap_or(acceleration_mode);
         open_target(&canvas_url(&acceleration_mode))
     }).await.map_err(|err| format!("打开画布异常结束：{err}"))?
 }
@@ -2006,6 +2027,10 @@ fn node_work_url(base_url: &str, output: &str) -> Result<(url::Url, String), Str
         image_works::image_path(Path::new(""), id)?;
         return Ok((base.join(output).map_err(|_| "节点图片地址无效")?, format!("{id}.png")));
     }
+    if let Some(id) = output.strip_prefix("/api/lan/works/").and_then(|value| value.strip_suffix("/file")) {
+        if id.is_empty() || !id.chars().all(|ch| ch.is_ascii_hexdigit() || ch=='-') { return Err("局域网作品编号无效".into()); }
+        return Ok((base.join(output).map_err(|_| "局域网作品地址无效")?, format!("{id}.mp4")));
+    }
     let filename = output.strip_prefix("/outputs/").ok_or("节点作品路径无效")?;
     if filename.is_empty() || filename.chars().any(|ch| matches!(ch, '/' | '\\' | '?' | '#')) || filename == "." || filename == ".." {
         return Err("节点作品文件名无效".into());
@@ -2234,7 +2259,7 @@ async fn upscale_video(source_filename: String) -> Result<Value, String> {
             serde_json::from_str(&fs::read_to_string(settings_path).map_err(|e| e.to_string())?)
                 .map_err(|e| format!("超分配置无效：{e}"))?
         } else { serde_json::json!({"engine":"realesrgan"}) };
-        run_upscale_command(&root, &[source_filename], !matches!(settings["engine"].as_str(), Some("topaz" | "dlss")))
+        run_upscale_command(&root, &[source_filename], !matches!(settings["engine"].as_str(), Some("topaz" | "moody_fps" | "seedvr2" | "dlss")))
     }).await.map_err(|e| e.to_string())?
 }
 
@@ -2766,13 +2791,18 @@ fn main() {
     if updater_session::run_from_args() {
         return;
     }
+    let mut context = tauri::generate_context!();
+    let main_window = context.config().app.windows[0].clone();
+    // 先取得单实例所有权，再创建 WebView；重复启动不创建一闪而过的新窗口。
+    context.config_mut().app.windows.clear();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app);
         }))
         .manage(Arc::new(Mutex::new(ManagedService::new())))
-        .manage(Mutex::new(load_settings()))
-        .setup(|app| {
+        .manage(Mutex::new(PanelSettings::default()))
+        .setup(move |app| {
+            tauri::WebviewWindowBuilder::from_config(app, &main_window)?.build()?;
             #[cfg(windows)]
             if project_root().is_err() {
                 while let Some(root) = choose_install_root() {
@@ -2787,6 +2817,7 @@ fn main() {
             if let Ok(mut settings) = app.state::<SettingsState>().lock() {
                 *settings = load_settings();
             }
+            lan_client::initialize();
             if let (Some(window), Some(icon)) =
                 (app.get_webview_window("main"), app.default_window_icon())
             {
@@ -2938,6 +2969,10 @@ fn main() {
             assistant::get_assistant_settings,
             assistant::set_assistant_enabled,
             open_work_video_path,
+            open_collaboration_path,
+            lan_device_identity,
+            lan_client::lan_client_endpoint,
+            lan_client::lan_client_state,
             list_local_works,
             persist_work_ratings,
             delete_local_image_work,
@@ -2948,8 +2983,9 @@ fn main() {
             test_assistant_connection,
             submit_external_video
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("启动 MiniMax H3 一体化工作台失败");
+    lan_client::shutdown();
 }
 
 fn refresh_webview_cache<R: tauri::Runtime>(app: &tauri::App<R>) {
@@ -3231,6 +3267,39 @@ mod tests {
         server.join().unwrap();
         assert!(result.saved);
         assert_eq!(fs::read(result.path).unwrap(), b"video");
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn image_download_saves_original_png_and_keeps_existing_files() {
+        use std::io::{Read, Write};
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = server.local_addr().unwrap();
+        let bytes = base64::Engine::decode(&base64::engine::general_purpose::STANDARD,
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=").unwrap();
+        let expected = bytes.clone();
+        let image_id = "a".repeat(32);
+        let expected_path = format!("GET /api/image-studio/images/{image_id}/file ");
+        let thread = std::thread::spawn(move || {
+            let (mut stream, _) = server.accept().unwrap();
+            let mut request = [0u8; 4096];
+            let length = stream.read(&mut request).unwrap();
+            assert!(String::from_utf8_lossy(&request[..length]).starts_with(&expected_path));
+            write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", bytes.len()).unwrap();
+            stream.write_all(&bytes).unwrap();
+        });
+        let directory = std::env::temp_dir().join(format!("minimax-image-save-{}-{}", std::process::id(), now_ms()));
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(directory.join("original.png"), b"user-file").unwrap();
+        let mut settings = PanelSettings::default();
+        settings.download_mode = DOWNLOAD_QUICK.into();
+        settings.download_directory = directory.to_string_lossy().into();
+        let result = download_node_work_blocking(format!("http://{address}"),
+            format!("/api/image-studio/images/{image_id}/file"), "original.png".into(), settings).unwrap();
+        thread.join().unwrap();
+        assert!(result.saved);
+        assert_eq!(fs::read(result.path).unwrap(), expected);
+        assert_eq!(fs::read(directory.join("original.png")).unwrap(), b"user-file");
         fs::remove_dir_all(directory).unwrap();
     }
 

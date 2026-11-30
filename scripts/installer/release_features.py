@@ -10,6 +10,20 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'workflow-lora-file-import-and-strength': {
+        'app/browser_workbench.py': ("@router.post('/api/workbench/workflow-lora')", 'def import_workflow_lora('),
+        'desktop-workbench/src/workflow-center.js': ('function saveLoras(', 'function attachLora(', 'async function addLora(', '/api/workbench/workflow-lora'),
+        'web/studio/workflow-center.js': ('function saveLoras(', 'function attachLora(', 'async function addLora(', '/api/workbench/workflow-lora'),
+    },
+    'stable-h3-resolution-presets': {
+        'app/h3_workflow.py': ('SELECTABLE_RESOLUTION_PRESETS = tuple(',),
+        'desktop-workbench/src/resolution-selectors.js': ('function isSelectableResolution(', 'return !value.endsWith(retiredResolutionNote)'),
+        'web/studio/resolution-selectors.js': ('function isSelectableResolution(', 'return !value.endsWith(retiredResolutionNote)'),
+    },
+    'low-vram-standard-video-choice': {
+        'desktop-workbench/src/workflow-center.js': ("legacy.hidden=policy.effective_mode==='vsa_4step'||!id||id==='__legacy__'||id==='h3-default'",),
+        'web/studio/workflow-center.js': ("legacy.hidden=policy.effective_mode==='vsa_4step'||!id||id==='__legacy__'||id==='h3-default'",),
+    },
     'resident-local-assistant-and-generation-handoff': {
         'app/local_assistant_runtime.py': ('def load(model_id):', "phase='resident'", 'residency.register(OUTPUT_DIR'),
         'app/local_assistant_residency.py': ('def release(directory):', 'process.wait(timeout=8)', 'release_requested'),
@@ -22,6 +36,33 @@ FEATURES = {
         'app/atlas_workbench.py': ('uuid.NAMESPACE_URL, work_key', 'atlas_revision={state["revision"]}', "old['atlas_internal'] = True"),
         'desktop-workbench/src/image-studio/app.js': ('thumbnail.src!==image.url', 'const images=[...nextJobs.flatMap(job=>job.images),'),
         'web/image-studio/app.js': ('thumbnail.src!==image.url', 'const images=[...nextJobs.flatMap(job=>job.images),'),
+    },
+    'video-task-history-and-selected-path': {
+        'app/job_store.py': ('_HISTORY_FILTER', 'is_upscaled_output(output)', 'item.get("isUpscaleVariant")'),
+        'desktop-workbench/src/demo-runtime.js': ('async function openWorkPath(', 'openWorkPath(selectedTaskWork(job))', 'const tasks=rows.filter'),
+        'web/studio/demo-runtime.js': ('async function openWorkPath(', 'openWorkPath(selectedTaskWork(job))', 'const tasks=rows.filter'),
+    },
+    'local-assistant-unified-test': {
+        'desktop-workbench/src/demo-runtime.js': ('return local ? [local] : withCompanionProviders(apiProviders());', "qs('.test-api-chat').disabled = false"),
+        'desktop-workbench/src/assistant-chat.js': ("providers[0].baseUrl === 'local://assistant'", '测试本地模型'),
+        'web/studio/demo-runtime.js': ('return local ? [local] : withCompanionProviders(apiProviders());', "qs('.test-api-chat').disabled = false"),
+    },
+    'single-featured-assistant-recommendation': {
+        'desktop-workbench/src/local-assistant-downloads.js': ('const recommendedFamily = families[0]?.base.id', "fit !== 'recommended' || showRecommendation", 'base.id === recommendedFamily'),
+        'web/studio/local-assistant-downloads.js': ('const recommendedFamily = families[0]?.base.id', "fit !== 'recommended' || showRecommendation", 'base.id === recommendedFamily'),
+    },
+    'zero-office-vram-and-unified-desktop-nodes': {
+        'app/config.py': ('DEFAULT_COMFY_VRAM_RESERVE_GB = 0.0', 'Office VRAM reservation is retired'),
+        'app/comfy_client.py': ('command.extend(["--reserve-vram", _format_cli_float(vram_reserve_gb)])',),
+        'desktop-workbench/src/cluster-settings.js': ('{pool=null}', 'await pool.save(', 'function poolData()'),
+        'desktop-workbench/src/demo-runtime.js': ("if (group === 'cluster') clusterSettingsUI.load();", 'pool:window.MinimaxBrowser ? null : computePool'),
+        'web/studio/cluster-settings.js': ('function poolData()',),
+    },
+    'image-output-reuse-and-background-preparation': {
+        'desktop-workbench/src/image-studio/index.html': ('id="reuseImages"', 'id="modelPreparation"'),
+        'desktop-workbench/src/image-studio/app.js': ("$('reuseImages').onclick", "modelPreparing===base", 'referencesLoading>0||Boolean(error)'),
+        'web/image-studio/index.html': ('id="reuseImages"', 'id="modelPreparation"'),
+        'web/image-studio/app.js': ("$('reuseImages').onclick", "modelPreparing===base", 'referencesLoading>0||Boolean(error)'),
     },
     'creative-tools-modelscope-recovery': {
         'app/creative_resources.py': ('def sam_path(', 'def install_web_recovery(', 'download_verified(', 'valid_tree('),
@@ -36,8 +77,8 @@ FEATURES = {
         'app/local_assistant_models.py': ('def _mirror_matches(', 'def _is_modelscope(', 'probe_modelscope'),
         'app/assistant_gpu_runtime.py': ('def model_vram(', 'memory.total'),
         'app/local_assistant.py': ("'vram_fit'", "'estimated_bytes'"),
-        'desktop-workbench/src/local-assistant-downloads.js': ('function versionPicker(', 'showPopover(', 'window.confirm('),
-        'web/studio/local-assistant-downloads.js': ('function versionPicker(', 'showPopover(', 'window.confirm('),
+        'desktop-workbench/src/local-assistant-downloads.js': ('function versionPicker(', "document.createElement('dialog')", 'menu.showModal(', 'menu.close(', '.lad-variant-menu[open]', 'window.confirm('),
+        'web/studio/local-assistant-downloads.js': ('function versionPicker(', "document.createElement('dialog')", 'menu.showModal(', 'menu.close(', '.lad-variant-menu[open]', 'window.confirm('),
     },
     'minimax-image-official-prompt-templates': {
         'app/minimax_image_prompt.py': ('def messages(', 'def reference_ratios(', 'task_prompt.txt', '35603d4b63949afa12cb098227fffefedf081afa'),
@@ -78,15 +119,61 @@ FEATURES = {
         'app/dlss5_vendor/session.py': ('def submit(', 'def feature_report('),
         'app/dlss5_vendor/motion.py': ('DISOpticalFlow_create',),
         'app/dlss5_vendor/LICENSE': ('MIT License', 'Blueforcer'),
-        'scripts/install_dlss5_runtime.py': ('RELEASE_SHA256', 'REQUIRED_RUNTIME_FILES'),
+        'scripts/install_dlss5_runtime.py': ('install_runtime', '--archive'),
         'desktop-workbench/src/index.html': ('class="dlss-scale"', 'NVIDIA DLSS 5 Neural Rendering'),
         'web/index.html': ('class="dlss-scale"', 'NVIDIA DLSS 5 Neural Rendering'),
         'scripts/installer/workbench-upgrade.iss': ('dlss5_vendor', 'install_dlss5_runtime.py'),
     },
-    'arm64-resource-bootstrap': {
-        'scripts/configure_hardware.ps1': ('Get-H3HostArchitecture', 'Get-H3PEArchitecture', 'windows-arm64-x64-compat'),
-        'scripts/installer/h3-bootstrap-files.iss': ('h3-arm-compat.json', 'validate_h3_minimal_generation.py'),
-        'app/arm_compat.py': ('def preserved_backend(', 'def install_compat_node('),
+    'dlss5-first-use-runtime': {
+        'app/dlss5_runtime.py': ('def install_runtime(', 'download_verified(', 'verify_hash=True', 'InterProcessLock('),
+        'app/workflow_preparation.py': ("settings.get('engine') == 'dlss'", 'prepare_runtime('),
+        'app/upscale_settings.py': ('dlss.get("can_prepare")',),
+        'scripts/dlss5-runtime.json': ('nvngx_dlssnr.dll', 'renodx-dlss5.addon64', 'sha256'),
+        'scripts/installer/workbench-upgrade.iss': ('runtime\\dlss5-v3.0', 'scripts\\dlss5-runtime.json'),
+        'desktop-workbench/src/upscale-settings.js': ('首次超分自动补齐',),
+        'web/studio/upscale-settings.js': ('首次超分自动补齐',),
+    },
+    'assistant-mode-exclusion': {
+        'app/prompt_optimizer.py': ('local_enabled = True', 'if local_enabled:'),
+        'desktop-workbench/src/assistant-providers.js': ('activeLocalAssistant', 'assistantModeProviders'),
+        'desktop-workbench/src/demo-runtime.js': ("qs('.add-provider').disabled = local", 'assistantModeProviders(savedProviders())'),
+        'desktop-workbench/src/local-assistant.js': ('data-la-toggle', 'data-la-test'),
+        'web/studio/demo-runtime.js': ("qs('.add-provider').disabled = local", 'assistantModeProviders(savedProviders())'),
+        'web/studio/local-assistant.js': ('data-la-toggle', 'data-la-test'),
+    },
+    'local-assistant-download-selection': {
+        'app/local_assistant_models.py': ('download_requested', 'start_download(key, owner=asset_id)', 'owners.remove(asset_id)'),
+        'desktop-workbench/src/local-assistant-downloads.js': ('row.download_requested', '由其他任务下载'),
+        'web/studio/local-assistant-downloads.js': ('row.download_requested', '由其他任务下载'),
+    },
+    'local-assistant-model-downloads': {
+        'app/local_assistant_runtime.py': ('def ',),
+        'app/local_assistant_models.py': ('def ',),
+        'desktop-workbench/src/local-assistant-downloads.js': ('export ',),
+        'web/studio/local-assistant-downloads.js': ('export ',),
+    },
+    'offline-work-deletion': {
+        'desktop-workbench/src/demo-runtime.js': ('delete_local_video_work', 'pendingWorkDeletes', 'requestWorkDelete'),
+        'desktop-workbench/src-tauri/src/main.rs': ('delete_local_video_work', 'video_works::delete_local'),
+        'desktop-workbench/src-tauri/src/video_works.rs': ('catalogue.with_extension("lock")', 'fs::rename(&temporary, &catalogue)'),
+        'app/server.py': ('class DesktopCors', '@app.delete("/api/works/{work_id}")'),
+        'app/image_studio.py': ('def _delete_image', 'BEGIN IMMEDIATE'),
+    },
+    'responsive-model-download-progress': {
+        'app/workflow_center.py': ('def download_status(', 'def queue_downloads(', "min(downloaded, item['bytes'])"),
+        'desktop-workbench/src/workflow-center.js': ('download_status', 'queue_downloads', '--wc-progress'),
+        'desktop-workbench/src/workflow-center.css': ('@container (max-width: 980px)', '[data-setting-pane="model-downloads"] .wc-table-wrap tbody tr', '--wc-progress'),
+        'web/studio/workflow-center.js': ('download_status', 'queue_downloads', '--wc-progress'),
+    },
+    'verified-model-reference-recovery': {
+        'app/workflow_center.py': ('def apply_recovery_sources(', 'def relink(', '恢复文件 SHA-256 与原记录不符'),
+        'desktop-workbench/src/workflow-center.js': ('定位原文件', "action:'relink'"),
+        'web/studio/workflow-center.js': ('定位原文件', "action:'relink'"),
+    },
+    'clear-qwen-image-workflow-label': {
+        'app/workflow_labels.py': ('Qwen 2.1 图片生成',),
+        'desktop-workbench/src/image-studio/workflow-selector.js': ('Qwen 2.1 图片生成',),
+        'web/image-studio/workflow-selector.js': ('Qwen 2.1 图片生成',),
     },
     'windows-arm64-x64-compatibility': {
         'app/arm_compat.py': ('def windows_arm_host(', 'def arm_compat_enabled(', 'def preserved_backend(', 'def prepare_optional_dependencies('),
@@ -102,10 +189,44 @@ FEATURES = {
         'web/studio/video-comparison.js': ("fetch(source.url,{cache:'no-store'})", '/comparison'),
         'app/browser_workbench.py': ("@router.post('/api/workbench/video/{task_id}/comparison')", 'export_comparison(source, generated, destination'),
     },
+    'video-upscale-automatic-comparison': {
+        'desktop-workbench/src/demo-runtime.js': ('function taskUpscaledWork(', 'upscaledWork:taskUpscaledWork', 'downloadWork(selectedTaskWork(job))'),
+        'desktop-workbench/src/video-comparison.js': ("const upscaleOnly = pair === 'generated-upscaled'", 'upscaleOnly ? {url:originalUrl} : sources[selected]'),
+        'desktop-workbench/src/clone-center/comparison.js': ("selected = hasUpscale ? (hasSource ? 'source-upscaled' : 'generated-upscaled')", '原片 · 未超分'),
+        'web/studio/demo-runtime.js': ('function taskUpscaledWork(', 'upscaledWork:taskUpscaledWork', 'downloadWork(selectedTaskWork(job))'),
+        'web/studio/video-comparison.js': ("const upscaleOnly = pair === 'generated-upscaled'", 'upscaleOnly ? {url:originalUrl} : sources[selected]'),
+        'web/studio/clone-center/comparison.js': ("selected = hasUpscale ? (hasSource ? 'source-upscaled' : 'generated-upscaled')", '原片 · 未超分'),
+    },
+    'video-comparison-pairs-and-zoom': {
+        'desktop-workbench/src/video-comparison-dialog.js': ('videoComparePair', 'videoCompareZoom'),
+        'desktop-workbench/src/clone-center/comparison.js': ('生成视频 / 超分视频', '[1, 2, 4, 6, 8]', 'zoom.snapshot()'),
+        'web/studio/video-comparison-dialog.js': ('videoComparePair', 'videoCompareZoom'),
+        'app/clone_compare_export.py': ('_axis_crop(', 'ComparisonView', 'DLSS 5', '原片 · 未超分'),
+        'desktop-workbench/src-tauri/src/main.rs': ('comparison_view', 'command.arg("--view")'),
+    },
+    'video-automatic-upscale-after-generation': {
+        'app/server.py': ('def _submit_upscale(', 'JobManager(queue_upscale='),
+        'app/jobs.py': ("settings.get('auto_upscale') is True",),
+        'app/upscale_settings.py': ('"auto_upscale": False',),
+        'desktop-workbench/src/upscale-settings.js': ('settings.auto_upscale === true', 'auto_upscale:'),
+        'web/studio/upscale-settings.js': ('settings.auto_upscale === true', 'auto_upscale:'),
+    },
+    'workflow-settings-wide-layout': {
+        'desktop-workbench/src/workflow-center.js': ('wc-model-components', 'wc-sampling', "toolbarGroup('fields'"),
+        'desktop-workbench/src/workflow-center.css': ('.wc-toolbar-fields', '.wc-model-components'),
+        'web/studio/workflow-center.js': ('wc-model-components', 'wc-sampling', "toolbarGroup('fields'"),
+        'web/studio/workflow-center.css': ('.wc-toolbar-fields', '.wc-model-components'),
+    },
+    'service-process-uptime': {
+        'app/server.py': ('def service_uptime(', '"uptime_seconds": service_uptime()'),
+        'app/cluster.py': ("view['uptime_seconds'] = service_uptime()",),
+        'desktop-workbench/src/demo-runtime.js': ('function renderServiceUptime(', 'apiStatus?.uptime_seconds'),
+        'web/studio/demo-runtime.js': ('function renderServiceUptime(', 'apiStatus?.uptime_seconds'),
+    },
     'selected-image-workflow-auto-preparation': {
         'app/workflow_center.py': ("kind in {'图片', '视频'}", "w['style'] = 'krea-style'"),
         'app/image_model_api.py': ("'图片', mode=mode, prepare_missing=True",),
-        'app/image_studio.py': ("external_settings.get('pending_workflow_resources')", 'prepare_workflow_resources(ROOT_DIR', 'resource_progress', "'auto_prepare': True", 'asset_prefix(WEB_DIR)}/image-studio/'),
+        'app/image_studio.py': ("external_settings.get('pending_workflow_resources')", 'prepare_workflow_resources(ROOT_DIR', 'resource_progress', "'auto_prepare': True", 'static_prefix = asset_prefix(WEB_DIR)', '{static_prefix}/image-studio/'),
         'desktop-workbench/src/image-studio/workflow-selector.js': ('首次生成自动补齐', 'option.disabled=!row.supported'),
         'web/image-studio/workflow-selector.js': ('首次生成自动补齐', 'option.disabled=!row.supported'),
     },
@@ -199,6 +320,11 @@ FEATURES = {
         'app/comfy_client.py': ('"/prompt"',),
         'comfy_extensions/minimax_external_models/__init__.py': ('OSError',),
     },
+    'service-clean-update-handoff': {
+        'desktop-workbench/src-tauri/src/updater.rs': ('crate::stop_all_services(&service, "desktop.update")?',),
+        'desktop-workbench/src-tauri/src/updater_session.rs': ('identifier.push_str(".updater")', '.data_directory(app.path().app_local_data_dir()?.join("update-webview"))'),
+        'desktop-workbench/src-tauri/src/main.rs': ('let main_window = context.config().app.windows[0].clone()', 'context.config_mut().app.windows.clear()', 'WebviewWindowBuilder::from_config(app, &main_window)', '.manage(Mutex::new(PanelSettings::default()))'),
+    },
     'image-cancel-and-delete': {
         'app/image_studio.py': ('def cancel(self, job_id):', 'def stop_prompt(', 'def delete_job(', 'self._executions', "@router.post('/api/image-studio/jobs/{job_id}/cancel')"),
         'app/process_lock.py': ('self.check()',),
@@ -280,6 +406,41 @@ FEATURES = {
         'scripts/workflow-model-catalog.json': ('h3-ref-turbo4-flow', 'https://modelscope.cn/models/lightx2v/Minimax-h3-Turbo/resolve/'),
     },
 }
+FEATURES.update({
+    'lan-discovery-server-and-idle-compute': {
+        'app/lan.py': ('def install_lan(', "@router.post('/local/connect')"),
+        'app/lan_tasks.py': ('class LanTaskBroker',),
+        'app/lan_config.py': ('class LanDiscovery', '239.255.77.63'),
+        'web/studio/lan-settings.js': ('#server-toggle', '#compute-toggle'),
+    },
+    'lan-server-managed-balanced-assistants': {
+        'app/lan_assistant.py': ('class AssistantBalancer', 'def optimize(', 'def optimize_image('),
+        'desktop-workbench/src/lan-client.js': ('server-managed', 'lanAssistantCommand'),
+        'web/studio/lan-client.js': ('server-managed', 'lanAssistantCommand'),
+    },
+    'verified-result-receipt-and-remote-cleanup': {
+        'app/lan_transfer.py': ("@router.post('/confirm')", "ack['sha256']"),
+        'desktop-workbench/src-tauri/src/remote_archive.rs': ('remoteCleanupPending', '/api/lan/transfer/confirm'),
+    },
+    'lan-shared-storage-reference-dedup-and-cache': {
+        'app/lan_storage.py': ('class LanStorage', 'def clear_cache(', 'def upload('),
+        'desktop-workbench/src/demo-runtime.js': ('attachCreationReference', 'lanMyWorks'),
+        'web/studio/demo-runtime.js': ('attachCreationReference', 'lanMyWorks'),
+    },
+    'python-free-native-lan-client': {
+        'desktop-workbench/src-tauri/src/lan_client.rs': ('struct NativeClient', 'MINIMAX_LAN_DISCOVERY_PORT', 'lan_client_endpoint'),
+        'desktop-workbench/src/lan-native.js': ('createNativeLanBridge', 'native_client'),
+        'web/studio/lan-native.js': ('createNativeLanBridge', 'native_client'),
+    },
+    'works-ctrl-select-and-batch-delete': {
+        'desktop-workbench/src/works-batch.js': ('works-delete-selected', 'ctrlKey'),
+        'web/studio/works-batch.js': ('works-delete-selected', 'ctrlKey'),
+    },
+    'film-toolbox-ai-set-secondary-entry': {
+        'desktop-workbench/src/index.html': ('film-toolbox-trigger', 'data-tool-target="ai-set"'),
+        'web/index.html': ('film-toolbox-trigger', 'data-tool-target="ai-set"'),
+    },
+})
 # 累计能力保留原检查；整体移植时可用同等能力的原版实现验收。
 FEATURE_ALTERNATIVES = {
     'local-image-edit-resize-and-focus': {

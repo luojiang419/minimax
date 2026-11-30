@@ -8,6 +8,38 @@ import pytest
 from app.linux_dependencies import dependency_plan, prepare_linux_dependencies
 
 
+def test_python_overlay_installs_in_versioned_folder_without_changing_existing_site(dependencies):
+    from app.linux_dependencies import dependency_environment
+    root,comfy,site,_,_=dependencies
+    path=root/'scripts/h3-linux-dependencies.json';manifest=json.loads(path.read_text())
+    manifest['python_overlay']='outputs/runtime/openjutsu-linux/test-1/site-packages';path.write_text(json.dumps(manifest))
+    old=site/'test_linux_deps/p.py';old.parent.mkdir();old.write_bytes(b'old-native-package')
+    assert prepare_linux_dependencies(root,comfy,site=site)
+    overlay=root/manifest['python_overlay']
+    assert (overlay/'test_linux_deps/p.py').read_bytes()==b'valid-python'
+    assert old.read_bytes()==b'old-native-package'
+    assert not dependency_plan(root,comfy,site)[1]
+    env=dependency_environment(root,{'PYTHONPATH':'existing-path','KEEP':'value'})
+    assert env['PYTHONPATH'].split(__import__('os').pathsep)[0]==str(overlay.resolve()) and env['KEEP']=='value'
+
+
+@pytest.mark.parametrize('value',['/tmp/site-packages','outputs/runtime/../../../site-packages','config/site-packages','outputs\\runtime\\site-packages'])
+def test_python_overlay_rejects_external_or_ambiguous_paths(dependencies,value):
+    root,comfy,site,_,_=dependencies
+    path=root/'scripts/h3-linux-dependencies.json';manifest=json.loads(path.read_text());manifest['python_overlay']=value;path.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError,match='路径非法'):dependency_plan(root,comfy,site)
+
+
+def test_staged_update_tracks_final_python_overlay_for_backup_and_rollback(dependencies):
+    root,comfy,site,_,_=dependencies
+    path=root/'scripts/h3-linux-dependencies.json';manifest=json.loads(path.read_text());manifest['python_overlay']='outputs/runtime/openjutsu-linux/test-1/site-packages';path.write_text(json.dumps(manifest))
+    installed=root.parent/'installed'
+    _,targets=dependency_plan(root,comfy,site,python_root=installed)
+    target=next(p for name,p in targets['backend'] if name.startswith('python/'))
+    assert target==installed/manifest['python_overlay']/'test_linux_deps/p.py'
+    assert not target.is_relative_to(root)
+
+
 @pytest.fixture
 def dependencies(tmp_path,monkeypatch):
     root=tmp_path/'node';comfy=tmp_path/'comfy';site=tmp_path/'site'

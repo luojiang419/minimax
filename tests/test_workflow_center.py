@@ -2,6 +2,7 @@
 import copy
 import hashlib
 import json
+import shutil
 import struct
 import threading
 import time
@@ -25,6 +26,8 @@ def weight(path, name, key='test.weight', payload=b'\0' * 4):
 
 @pytest.fixture
 def center(tmp_path):
+    shutil.copytree(Path(__file__).resolve().parents[1]/'app/workflow_resources',
+                    tmp_path/'app/workflow_resources', dirs_exist_ok=True)
     instance = Center(tmp_path, model_root=tmp_path / 'backend/models')
     files = [weight(tmp_path/'external-main', 'krea2_turbo_fp8_scaled.safetensors', 'txtfusion.projector.weight'),
              weight(tmp_path/'external-encoder', 'qwen3vl_4b_fp8_scaled.safetensors'),
@@ -46,6 +49,54 @@ def import_all(center):
     for path in files:
         assert instance.register(path)['ids']
     return instance
+
+
+def test_node_policy_hides_moody_defaults_without_changing_local_configuration(center):
+    instance=import_all(center)
+    workflow=instance.save_workflow({**center[2], 'name':'Moody custom'})
+    instance.command({'action':'default','kind':'图片','id':workflow['id']})
+    original=instance.file.read_bytes()
+    policy=instance.root/'config/workflow-policy.json'
+    atomic_json(policy,{'schema':1,'allowed_families':['Qwen2.1','H3'],'excluded_names':['moody'],'ready_only':True})
+    restarted=Center(instance.root,model_root=instance.model_root)
+    assert restarted.choices()['workflows']==[]
+    assert restarted.choices()['defaults']['图片']==''
+    assert restarted.resolve(None,'图片') is None
+    assert restarted.state()['allowed_families']==['Qwen2.1','H3']
+    with pytest.raises(ValueError,match='不存在'):restarted.resolve(workflow['id'],'图片')
+    with pytest.raises(ValueError,match='未开放'):restarted.save_workflow({**center[2],'name':'another'})
+    with pytest.raises(ValueError,match='未开放'):restarted.check_family('Krea2')
+    assert instance.file.read_bytes()==original
+    policy.unlink()
+    assert instance.resolve(None,'图片')['id']==workflow['id']
+
+
+def test_node_policy_applies_to_updated_catalog_and_hides_unavailable_presets(center):
+    instance=import_all(center)
+    atomic_json(instance.root/'config/workflow-policy.json',{'schema':1,'excluded_names':['moody'],'ready_only':True})
+    assert len(instance.choices()['workflows'])==1
+    catalog=read(instance.root/'scripts/workflow-model-catalog.json',{})
+    catalog['presets'].append({**center[2],'id':'new-version-moody','name':'mOoDy from update'})
+    atomic_json(instance.root/'scripts/workflow-model-catalog.json',catalog)
+    assert [w['id'] for w in instance.choices()['workflows']]==['preset']
+    center[1][0].unlink()
+    assert instance.choices()['workflows']==[]
+
+
+def test_node_policy_rejects_legacy_krea_request_before_gpu_work(center, monkeypatch):
+    from fastapi import HTTPException
+    from app import image_studio
+    instance=center[0]
+    atomic_json(instance.root/'config/workflow-policy.json',{'schema':1,'allowed_families':['Qwen2.1','H3']})
+    monkeypatch.setattr(image_studio,'ROOT_DIR',instance.root)
+    comfy=Mock();studio=image_studio.ImageStudio(comfy,directory=instance.root/'image-test')
+    try:
+        with pytest.raises(HTTPException) as error:
+            studio.create(image_studio.ImageRequest(prompt='a cup',model='krea2',workflow_id='__legacy__'))
+        assert error.value.status_code==422
+        assert '未开放' in error.value.detail
+        assert not comfy.mock_calls
+    finally:studio.executor.shutdown()
 
 
 def test_cross_directory_save_default_and_immutable_snapshot(center):

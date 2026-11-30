@@ -19,6 +19,8 @@ config/platform-cloud-session.json
 config/platform-cloud-login.json
 config/workbench-web-cache-version.txt
 config/assistant-providers.json
+config/generation-providers.json
+config/video-studio-assistant-providers.json
 config/assistant-node.key
 config/node-reporter.json
 config/node-monitor.json
@@ -47,7 +49,6 @@ runtime/clone-depth-downloads/
 runtime/clone-depth-install.lock
 /runtime/dlss/
 /runtime/dlss5-v3.0/
-/runtime/dlss5-v3.0.install.lock
 control-panel/node_modules/
 desktop-workbench/node_modules/
 scripts/browser-media/node_modules/
@@ -142,6 +143,7 @@ config/work-ratings.sqlite3*
 config/workflow-center.json
 config/workflow-center.lock
 config/workflow-extensions.json
+config/moss-runtime.json
 
 # 本机安装副本、远程连接及任务状态不属于开发源码。
 /MiniMax H3/
@@ -149,6 +151,7 @@ config/workflow-extensions.json
 /DOC/公网部署.md
 config/remote-node-sources.json
 config/cluster.json
+config/lan-collaboration.json
 config/remote-node-sources.json.bak
 config/remote-node-tasks.json
 config/remote-node-tasks.json.bak
@@ -164,11 +167,3 @@ config/moss-runtime.json
 /data/assistant-models/
 config/local-assistant.json
 config/hardware-profile.json
-
-# 源码同步排除新增备份、启动诊断与下载的安装包副本。
-/backup/
-/MiniMaxH3-启动诊断-*/
-/deploy/compute-node/reports/
-/h3-arm-compat-1.0.0/
-/tools/h3-arm-compat-1.0.0/*.exe
-/tools/h3-arm-compat-1.0.0/*.zip

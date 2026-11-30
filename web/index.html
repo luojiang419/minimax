@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-CN"><head><base href="/assets/studio/"><link rel="stylesheet" href="./cloud-errors.css"><link rel="stylesheet" href="./generation-api.css"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MiniMax Studio</title><link rel="stylesheet" href="./platform-mode.css"><style>html,body{width:100%;height:100%;margin:0;min-width:320px;min-height:520px;background:#1b1b1b;overflow:hidden}#minimax-plan{width:100%;height:100%}#minimax-plan .app{height:100dvh;min-height:520px;border-radius:0}
-  </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="./external-model-settings.css?v=20261021"><link rel="stylesheet" href="./workflow-center.css?v=0.4.182"><link rel="stylesheet" href="./works-batch.css?v=20261029"><link rel="stylesheet" href="./cluster-settings.css"><link rel="stylesheet" href="./compute-pool.css"><link rel="stylesheet" href="/assets/desktop-browser.css?v=0.4.199"></head><body data-browser-workbench="true">
+  </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="./external-model-settings.css?v=20261021"><link rel="stylesheet" href="./workflow-center.css?v=0.4.182"><link rel="stylesheet" href="./works-batch.css?v=20261029"><link rel="stylesheet" href="./cluster-settings.css"><link rel="stylesheet" href="./compute-pool.css"><link rel="stylesheet" href="/assets/desktop-browser.css?v=0.4.200"></head><body data-browser-workbench="true">
 <div id="minimax-plan" aria-label="MiniMax H3 一体化工作台">
   <style>
     #minimax-plan .film-toolbox{position:relative;flex-shrink:0;white-space:nowrap}
@@ -14,6 +14,8 @@
     #minimax-plan .film-toolbox-items svg{width:18px;height:18px;flex-shrink:0}
     @media(max-width:600px){#minimax-plan .film-toolbox-menu{left:0;right:auto}}
 
+    #minimax-plan .lan-task-owner {display:block;text-align:right;color:var(--mm-muted);font-size:10px;margin-top:5px;}
+    #minimax-plan .work-reference {position:absolute;right:8px;bottom:8px;z-index:2;border:1px solid #79c99e55;border-radius:5px;padding:5px 8px;background:#1b2b22ed;color:var(--mm-green);font-size:10px;cursor:pointer;}
     #minimax-plan.reduce-motion *,
     #minimax-plan.reduce-motion *:before,
     #minimax-plan.reduce-motion *:after {
@@ -2950,7 +2952,7 @@
   <div class="app">
     <header class="titlebar">
       <div class="brand">
-        <span class="brand-mark">H3</span><span>MiniMax Studio</span><span class="brand-version">v0.4.199</span
+        <span class="brand-mark">H3</span><span>MiniMax Studio</span><span class="brand-version">v0.4.200</span
         ><button class="title-update-check" type="button" aria-label="检查更新" title="检查更新">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 5v4h4M4 13a8 8 0 0 0 14.9 3M20 19v-4h-4" /></svg>
         </button>
@@ -3252,6 +3254,8 @@
         <div class="page-head">
           <div class="filters">
             <div class="works-type-filter" role="group" aria-label="作品类型筛选">
+              <button type="button" data-works-owner="all" aria-pressed="true">全部作品</button>
+              <button type="button" data-works-owner="mine" aria-pressed="false">我的作品</button>
               <button type="button" data-works-type="all" aria-pressed="true">全部</button>
               <button type="button" data-works-type="video" aria-pressed="false">视频</button>
               <button type="button" data-works-type="image" aria-pressed="false">图片</button>
@@ -3334,6 +3338,7 @@
           <button class="active" type="button" data-setting="generation" aria-current="page">生成设置</button>
           <button type="button" data-setting="connection">连接与服务</button>
           <button type="button" data-setting="cluster">集群服务器</button>
+          <button type="button" data-setting="lan">局域网节点</button>
           <button type="button" data-setting="assistant">AI 助手</button>
           <button type="button" data-setting="api-config">API 配置</button>
           <details class="settings-nav-group">
@@ -3346,6 +3351,8 @@
           </details>
           <button type="button" data-setting="qwen-api">API Key</button>
           <button type="button" data-setting="files">文件与缓存</button>
+          <button type="button" data-setting="works-storage">作品保存位置</button>
+          <button type="button" data-setting="upload-cache">缓存管理</button>
           <button type="button" data-setting="app">应用偏好</button>
           <button type="button" data-setting="diagnostics">关于与诊断</button>
         </nav>
@@ -3359,6 +3366,9 @@
             <dialog class="cluster-dialog" data-cluster-editor aria-label="编辑集群服务器"><form><h2>编辑服务器</h2><label>编号<strong data-cluster-code></strong></label><label>名称<input name="name" required maxlength="60" aria-label="服务器名称" /></label><label>公网地址<input name="public_url" type="url" required aria-label="服务器公网地址" /></label><label class="cluster-enabled"><input name="enabled" type="checkbox" />接收任务</label><div role="status"></div><footer><button class="secondary" type="button" data-cluster-close>取消</button><button class="primary" type="submit">保存</button></footer></form></dialog>
             <dialog class="cluster-dialog" data-cluster-removal aria-label="删除集群服务器"><form><h2>删除服务器</h2><div data-cluster-delete-name></div><div role="status"></div><footer><button class="secondary" type="button" data-cluster-close>取消</button><button class="primary" type="submit">删除</button></footer></form></dialog>
           </div>
+          <div class="settings-pane" data-setting-pane="lan"></div>
+          <div class="settings-pane" data-setting-pane="works-storage"></div>
+          <div class="settings-pane" data-setting-pane="upload-cache"></div>
           <div class="settings-pane" data-setting-pane="service">
             <div class="settings-pane-head">
               <div>
@@ -3964,7 +3974,7 @@
               <div class="setting"><div><strong>下载网络</strong></div><select id="updateNetworkMode"><option value="direct">直连</option><option value="manualProxy">手动代理</option></select></div>
               <div class="setting settings-proxy-setting" hidden><div><strong>手动代理地址</strong></div><input id="updateManualProxy" type="url" placeholder="http://127.0.0.1:7890"></div>
             </section>
-            <section class="settings-section"><h2>版本</h2><div class="setting"><div><strong class="update-version">当前版本 0.4.199</strong><small class="update-notes"></small></div><button class="secondary update-check" type="button">检查更新</button></div><div class="setting"><div><strong class="update-result">尚未检查</strong></div><button class="secondary update-install" type="button" hidden>立即更新</button></div></section>
+            <section class="settings-section"><h2>版本</h2><div class="setting"><div><strong class="update-version">当前版本 0.4.200</strong><small class="update-notes"></small></div><button class="secondary update-check" type="button">检查更新</button></div><div class="setting"><div><strong class="update-result">尚未检查</strong></div><button class="secondary update-install" type="button" hidden>立即更新</button></div></section>
           </div>
 
           <div class="settings-pane" data-setting-pane="about">
@@ -3978,7 +3988,7 @@
               <div class="about-logo">H3</div>
               <div>
                 <h2>MiniMax Studio</h2>
-                <p class="subtitle">桌面端 0.4.199 · Windows x64</p><p class="subtitle">视频超分支持 NVIDIA DLSS 5 Neural Rendering。</p>
+                <p class="subtitle">桌面端 0.4.200 · Windows x64</p><p class="subtitle">视频超分支持 NVIDIA DLSS 5 Neural Rendering。</p>
               </div>
             </div>
             <section class="settings-section">
@@ -4113,7 +4123,7 @@
     </nav>
   </div>
   <iframe class="platform-shell" data-src="./cloud-mode/index.html?embedded=1" title="MiniMax Studio 云端模式" hidden></iframe>
-  <script type="module" src="/assets/desktop-bridge.js?v=0.4.199"></script>
+  <script type="module" src="/assets/desktop-bridge.js?v=0.4.200"></script>
 
 </div>
 </body></html>

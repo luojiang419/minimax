@@ -1,3 +1,4 @@
+import {currentLanState} from './lan-client.js';
 // 三类创作页面共用真实上传字节事件；传输结束后仍等待服务端确认。
 export function formatBytes(value) {
   const bytes = Math.max(0, Number(value) || 0);
@@ -14,7 +15,33 @@ export function uploadText(stats) {
   return size + ' · ' + formatBytes(stats.speed) + '/s' + (stats.total ? ' · ' + Math.floor(stats.percent) + '%' : '');
 }
 
-export function uploadJson(url, {body, headers = {}, signal, onProgress = () => {}, timeout = 0} = {}) {
+export async function uploadJson(url, {body, headers = {}, signal, onProgress = () => {}, timeout = 0} = {}) {
+  const lan = currentLanState();
+  if(lan?.server&&body instanceof FormData&&new URL(url,location.href).pathname==='/api/clone/assets'){
+    const {uploadLanMaterial}=await import('./lan-client.js');
+    const base=new URL(url,location.href).origin,material=await uploadLanMaterial(base,body.get('file'),signal);
+    const response=await fetch(`${base}/api/lan/materials/${material.sha256}/clone`,{method:'POST',signal});
+    const data=await response.json();if(!response.ok)throw new Error(data.detail||'素材复用失败');return data;
+  }
+  if (lan?.server && body instanceof FormData && new URL(url,location.href).pathname === '/api/generate-upload') {
+    const {uploadLanMaterial} = await import('./lan-client.js');
+    const base=new URL(url,location.href).origin,payload={};
+    let loaded=0,total=[...body.values()].filter(value=>value instanceof File).reduce((sum,file)=>sum+file.size,0);
+    for(const [key,value] of body.entries()){
+      const material=value instanceof File?await uploadLanMaterial(base,value,signal):null;
+      const content=material?material.relative:value;
+      if(key.startsWith('reference_')&&key!=='reference_model')(payload[key]||=[]).push(content);
+      else payload[key]=content;
+      if(value instanceof File){loaded+=value.size;onProgress({phase:'uploading',loaded,total,percent:total?100*loaded/total:100,speed:0});}
+    }
+    for(const key of ['steps','duration'])if(payload[key])payload[key]=Number(payload[key]);
+    if(payload.prompt_plan)payload.prompt_plan=JSON.parse(payload.prompt_plan);
+    payload.assistant_prepared=String(payload.assistant_prepared)==='true';
+    const response=await fetch(base+'/api/generate',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(payload),signal});
+    const data=await response.json();
+    if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'任务提交失败');
+    onProgress({phase:'done',loaded:total,total,percent:100,speed:0});return data;
+  }
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     const started = performance.now();

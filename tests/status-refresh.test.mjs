@@ -1,6 +1,38 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {StatusRefresh, boundedStatus, fetchStatusJson} from '../desktop-workbench/src/status-refresh.js';
+import {combineAbortSignals} from '../desktop-workbench/src/performance.js';
+
+test('旧内核无 AbortSignal.any 时仍能读取、取消与超时', async () => {
+  const originalFetch = globalThis.fetch, originalAny = AbortSignal.any;
+  const controller = new AbortController();
+  try {
+    AbortSignal.any = undefined;
+    globalThis.fetch = async (_url, {signal}) => {
+      signal.throwIfAborted();
+      return {ok:true,json:async()=>({ready:true})};
+    };
+    assert.deepEqual(await fetchStatusJson('http://localhost','/api/status',controller.signal),{ready:true});
+    controller.abort();
+    await assert.rejects(fetchStatusJson('http://localhost','/api/status',controller.signal),{name:'AbortError'});
+    globalThis.fetch = (_url, {signal}) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), {once:true});
+    });
+    // AbortSignal.timeout 在 Node 中不保持事件循环，测试独立保留一次计时器。
+    const keepAlive = setTimeout(()=>{},1000);
+    try {await assert.rejects(fetchStatusJson('http://localhost','/api/status',undefined,5),/状态读取超时/);}
+    finally {clearTimeout(keepAlive);}
+  } finally {globalThis.fetch = originalFetch;AbortSignal.any = originalAny;}
+});
+
+test('合并信号保留最先取消原因，已取消信号立即生效', () => {
+  const first = new AbortController(), second = new AbortController();
+  const signal = combineAbortSignals([first.signal, second.signal]);
+  const reason = new DOMException('node timed out','TimeoutError');
+  second.abort(reason);first.abort();
+  assert.equal(signal.reason, reason);
+  assert.equal(combineAbortSignals([first.signal,second.signal]).reason, first.signal.reason);
+});
 
 test('同源自动轮询合并，手工刷新可抢占挂起的请求', async () => {
   const status = new StatusRefresh();

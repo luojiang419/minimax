@@ -1,3 +1,4 @@
+import {bindComparisonZoom, comparisonResultLabel, comparisonUpscaleScheme} from './comparison.js';
 import {SubmissionQueue} from './submission-queue.js';
 import {clipVideo} from './browser-clip.js';
 import {bindFileDrop,uploadJson,uploadText,createUploadPanel} from './media-upload.js';
@@ -189,12 +190,12 @@ function requestCloneUpscale(job) {
     window.parent.postMessage({type:'clone-upscale',nonce,taskId:job.id,cloud:Boolean(job.cloud)}, '*');
   });
 }
-function requestCloneCompareExport(job, variant = 'upscaled') {
+function requestCloneCompareExport(job, variant = 'upscaled', comparisonView) {
   if (window.parent === window) return Promise.reject(new Error('请在桌面工作台中导出对比视频'));
   return new Promise((resolve, reject) => {
     const nonce = crypto.randomUUID();
     compareExportPending.set(nonce, {resolve, reject});
-    window.parent.postMessage({type:'clone-export-compare', nonce, taskId:job.id, cloud:Boolean(job.cloud), variant}, '*');
+    window.parent.postMessage({type:'clone-export-compare', nonce, taskId:job.id, cloud:Boolean(job.cloud), variant, comparisonView}, '*');
   });
 }
 function applyApiEndpoint(endpoint) {
@@ -1745,7 +1746,7 @@ function setCompareVariant(variant) {
     button.classList.toggle('active', compareVariant === value);
     button.setAttribute('aria-pressed', String(compareVariant === value));
   }
-  $("videoCompareResultLabel").textContent = compareVariant === 'upscaled' ? '生成视频 · 超分' : '生成视频 · 未超分';
+  $('videoCompareResultLabel').textContent = comparisonResultLabel(compareVariant === 'upscaled', comparisonUpscaleScheme(result.upscaled_video));
   const src = resultUrl(compareJob, compareVariant === 'upscaled' ? result.upscaled_video : result.original_video || result.video);
   if (compareResult.getAttribute('src') === src) return;
   const position = compareResult.currentTime || 0;
@@ -1764,20 +1765,9 @@ function setCompareVariant(variant) {
   };
   compareResult.src = src;
 }
-const compareView = {scale:1, x:0, y:0};
+const zoom = bindComparisonZoom(compareStage, $('videoCompareZoom'), compareSource, compareResult);
+const compareView = zoom.view;
 let compareDrag = null;
-function applyCompareView() {
-  for (const video of [compareSource, compareResult]) {
-    const bounds = video.parentElement.getBoundingClientRect();
-    video.style.transform = `translate(${compareView.x * bounds.width}px, ${compareView.y * bounds.height}px) scale(${compareView.scale})`;
-  }
-  compareStage.classList.toggle('is-zoomed', compareView.scale > 1);
-}
-function resetCompareView() {
-  Object.assign(compareView, {scale:1, x:0, y:0});
-  compareStage.classList.remove('is-panning');
-  applyCompareView();
-}
 function compareTime(seconds) {
   const value = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
   return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, "0")}`;
@@ -1799,7 +1789,7 @@ function setCompareMode(mode) {
     button.classList.toggle("active", button.dataset.compareMode === mode);
     button.setAttribute("aria-pressed", String(button.dataset.compareMode === mode));
   });
-  applyCompareView();
+
 }
 function applyCompareWipe() {
   const split = Number($("videoCompareWipe").value);
@@ -1807,7 +1797,7 @@ function applyCompareWipe() {
 }
 function closeVideoCompare() {
   compareDrag = null;
-  resetCompareView();
+  zoom.reset();
   compareResult.pause();
   compareSource.pause();
   compareResult.onloadedmetadata = null;
@@ -1853,7 +1843,7 @@ async function openVideoCompare(job) {
   $("videoComparePlay").setAttribute("aria-label", "播放");
   syncCompareFrame();
   compareDialog.showModal();
-  resetCompareView();
+  zoom.reset();
   $("videoComparePlay").focus();
 }
 function toggleVideoCompare() {
@@ -1870,25 +1860,12 @@ compareDialog.querySelectorAll("[data-compare-mode]").forEach(button => button.a
 $("videoCompareOriginal").addEventListener("click", () => setCompareVariant('original'));
 $("videoCompareUpscaled").addEventListener("click", () => setCompareVariant('upscaled'));
 $("videoCompareWipe").addEventListener("input", applyCompareWipe);
-compareStage.addEventListener('wheel', event => {
-  if (event.target.closest('button')) return;
-  event.preventDefault();
-  const pane = event.target.closest('.video-compare-pane') || compareStage.querySelector('.video-compare-pane.source');
-  const bounds = pane.getBoundingClientRect();
-  const px = (event.clientX - bounds.left - bounds.width / 2) / bounds.width;
-  const py = (event.clientY - bounds.top - bounds.height / 2) / bounds.height;
-  const nextScale = Math.max(1, Math.min(5, compareView.scale * (event.deltaY < 0 ? 1.15 : 1 / 1.15)));
-  compareView.x = px - (px - compareView.x) * nextScale / compareView.scale;
-  compareView.y = py - (py - compareView.y) * nextScale / compareView.scale;
-  compareView.scale = nextScale;
-  if (nextScale === 1) compareView.x = compareView.y = 0;
-  applyCompareView();
-}, {passive:false});
 compareStage.addEventListener('pointerdown', event => {
   if (event.button !== 0 || event.target.closest('button')) return;
   const bounds = compareStage.getBoundingClientRect();
   const splitX = bounds.left + bounds.width * Number($("videoCompareWipe").value) / 100;
   const wipe = compareStage.classList.contains('wipe') && Math.abs(event.clientX - splitX) < 24;
+  if (!wipe && compareView.scale === 1) return;
   event.preventDefault();
   compareDrag = {kind:wipe ? 'wipe' : 'pan', startX:event.clientX, startY:event.clientY, x:compareView.x, y:compareView.y, width:bounds.width, height:bounds.height};
   compareStage.setPointerCapture(event.pointerId);
@@ -1904,7 +1881,7 @@ compareStage.addEventListener('pointermove', event => {
     const paneWidth = compareStage.classList.contains('wipe') ? compareDrag.width : compareDrag.width / 2;
     compareView.x = compareDrag.x + (event.clientX - compareDrag.startX) / paneWidth;
     compareView.y = compareDrag.y + (event.clientY - compareDrag.startY) / compareDrag.height;
-    applyCompareView();
+    zoom.apply();
   }
 });
 function stopCompareDrag() { compareDrag = null; compareStage.classList.remove('is-panning'); }
@@ -1917,7 +1894,7 @@ $("exportVideoCompare").addEventListener("click", async () => {
   button.disabled = true;
   button.textContent = "正在导出…";
   try {
-    const result = await requestCloneCompareExport(compareJob, compareVariant);
+    const result = await requestCloneCompareExport(compareJob, compareVariant, zoom.snapshot());
     if (result?.saved) toast("对比视频已保存：" + result.path);
   } catch (error) { toast(error.message); }
   finally { button.disabled = false; button.textContent = "导出对比视频"; }
@@ -2951,8 +2928,8 @@ async function restoreClassicDraft(){
     for(const [id,value] of Object.entries(saved.fields||{}))if($(id))$(id).value=value;
     $('supplement').dispatchEvent(new Event('input',{bubbles:true}));$('upscale').checked=!!saved.upscale;
     const url=saved.sourceFile?URL.createObjectURL(saved.sourceFile):/^https?:/.test(saved.url||'')?saved.url:null;
-    state.materials=(saved.materials||[]).map(item=>({...item,url:item.file?URL.createObjectURL(item.file):item.url,uploading:false}));
     if(url){loadVideo(url,saved.name,false,{start:saved.start,end:saved.end});state.sourceFile=saved.sourceFile;state.sourceId=saved.sourceId;}
+    state.materials=(saved.materials||[]).map(item=>({...item,url:item.file?URL.createObjectURL(item.file):item.url,uploading:false}));
     state.desiredResolution=saved.fields?.resolution;generationSettingsEdited=true;renderMaterials();update();
   }catch(error){toast('经典克隆草稿恢复失败：'+error.message);}
 }

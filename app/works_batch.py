@@ -5,7 +5,7 @@ from threading import Lock
 from uuid import uuid4
 from zipfile import ZIP_STORED, ZipFile
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
@@ -18,6 +18,18 @@ def install_routes(app, jobs, output_dir: Path, start_upscale, upscale_status, *
     batches = {}
     downloads = {}
     lock = Lock()
+
+    def lan_work(name):
+        lan = getattr(app.state, 'lan', None)
+        return next((work for work in lan.store.rows('works') if work['filename'] == name), None) if lan else None
+
+    def work_path(name):
+        work = lan_work(name)
+        path = Path(work['local_path']) if work else output_dir / name
+        folder = Path(work['local_path']).parent if work else output_dir
+        if not path.is_file() or path.resolve().parent != folder.resolve():
+            raise HTTPException(404, f"视频不存在：{name}")
+        return path
 
     def snapshot(payload):
         from .work_ratings import validate_rating_filter
@@ -40,6 +52,20 @@ def install_routes(app, jobs, output_dir: Path, start_upscale, upscale_status, *
             items.extend(page["items"])
             offset += len(page["items"])
             if offset >= page["total"] or not page["items"]:
+                lan = getattr(app.state, 'lan', None)
+                if lan:
+                    managed = lan.store.rows('works')
+                    names = {value for item in managed for value in (item['filename'], item.get('source_filename'))}
+                    items = [item for item in items if item['filename'] not in names]
+                    for item in managed:
+                        score = (ratings or {}).get(item['filename'], 0)
+                        if item['media_type'] != 'video' or kind == 'upscaled' and not item.get('isUpscaleVariant'):
+                            continue
+                        if query.strip().casefold() not in (item['filename'] + ' ' + item.get('prompt', '')).casefold():
+                            continue
+                        if rating is not None and (score == 0 if rating == -1 else score != rating):
+                            continue
+                        items.append(item)
                 return items
 
     def files(payload):
@@ -54,16 +80,14 @@ def install_routes(app, jobs, output_dir: Path, start_upscale, upscale_status, *
         for name in dict.fromkeys(names):
             if not name or any(c in name for c in "/\\") or Path(name).suffix.lower() not in VIDEO_SUFFIXES:
                 raise HTTPException(400, "视频文件名无效")
-            path = output_dir / name
-            if not path.is_file() or path.resolve().parent != output_dir.resolve():
-                raise HTTPException(404, f"视频不存在：{name}")
+            work_path(name)
             result.append({"filename": name})
         if not result:
             raise HTTPException(400, "请选择视频")
         return result
 
     @router.post("/api/upscale-batches")
-    def start(payload: dict):
+    def start(payload: dict, request: Request):
         mode = payload.get("mode", "skip")
         if mode not in {"skip", "all"}:
             raise HTTPException(400, "请选择跳过已超分或全部超分")
@@ -89,7 +113,13 @@ def install_routes(app, jobs, output_dir: Path, start_upscale, upscale_status, *
                 records.append({"filename": name, "status": "skipped"})
                 continue
             try:
-                task = start_upscale({"filename": name, "force": mode == "all"})
+                lan = getattr(app.state, 'lan', None)
+                if lan and (lan.config.data['server_enabled'] or lan.config.data['compute_enabled'] or lan_work(name)):
+                    owner = lan.session(request) or lan.owner()
+                    row = lan.broker.create('upscale', {'filename': name, 'force': mode == 'all'}, owner)
+                    task = {'task_id': row['id'], 'status': 'running'}
+                else:
+                    task = start_upscale({"filename": name, "force": mode == "all"})
                 records.append({"filename": name, "target": f"{source.stem}{suffix}.mp4", **task})
             except Exception as exc:
                 records.append({"filename": name, "status": "failed", "error": str(exc)})
@@ -108,7 +138,14 @@ def install_routes(app, jobs, output_dir: Path, start_upscale, upscale_status, *
         for record in records:
             if record.get("task_id"):
                 try:
-                    record.update(upscale_status(record["task_id"]))
+                    lan = getattr(app.state, 'lan', None)
+                    row = lan.store.get('tasks', record['task_id']) if lan else None
+                    if row:
+                        item = lan.broker.present(row)
+                        record.update(item)
+                        record['status'] = 'running' if item['status'] == 'queued' else 'failed' if item['status'] in {'error', 'canceled'} else item['status']
+                    else:
+                        record.update(upscale_status(record["task_id"]))
                 except HTTPException as exc:
                     record.update(status="failed", error=str(exc.detail))
         counts = {state: sum(item["status"] == state for item in records)
@@ -150,9 +187,7 @@ def install_routes(app, jobs, output_dir: Path, start_upscale, upscale_status, *
         try:
             with ZipFile(archive, "w", compression=ZIP_STORED, allowZip64=True) as zipped:
                 for item in items:
-                    path = output_dir / item["filename"]
-                    if path.resolve().parent != output_dir.resolve() or not path.is_file():
-                        raise HTTPException(404, "部分视频已不存在，请刷新后重试")
+                    path = work_path(item['filename'])
                     zipped.write(path, arcname=path.name)
             return FileResponse(archive, media_type="application/zip", filename="upscaled-videos.zip",
                                 background=BackgroundTask(archive.unlink, missing_ok=True))

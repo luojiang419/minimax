@@ -1,0 +1,28 @@
+/* 操作说明放在对应按钮的原生悬浮提示中，画布保持清爽。 */
+#canvasArea .view-hint { display: none; }
+/* 临时抓手覆盖选区、缩放与画笔光标，拖拽期间显示握住状态。 */
+#canvasArea.pan-mode #artboard,
+#canvasArea.pan-mode .hotspot,
+#canvasArea.pan-mode .resize-handle,
+#canvasArea.pan-mode canvas { cursor: grab !important; }
+#canvasArea.panning #artboard,
+#canvasArea.panning .hotspot,
+#canvasArea.panning .resize-handle,
+#canvasArea.panning canvas { cursor: grabbing !important; }
+/* 窄屏把原版右侧面板作为抽屉显示，避免挤没画布；操作模块保持原样。 */
+@media (max-width: 690px) {
+  html, body { height: 100%; overflow: hidden; }
+  .app { height: 100dvh; min-height: 0; overflow: hidden; }
+  .flowbar { height: auto; min-height: 48px; flex: 0 0 auto; padding: 7px; }
+  .flowbar .brand { display: none; }
+  .flowbar .actions { flex-wrap: wrap; gap: 4px; }
+  #workspace.atlas-shared-sidebar, #workspace.atlas-shared-sidebar.bottom-mode {
+    position: relative; min-height: 0; height: auto; padding: 6px;
+    grid-template-columns: minmax(0, 1fr) 48px;
+  }
+  #workspace.atlas-shared-sidebar > .canvas-panel { min-width: 0; }
+  #workspace.atlas-shared-sidebar #atlasSharedSidebar {
+    position: absolute; z-index: 20; right: 6px; top: 6px; bottom: 6px;
+    width: var(--atlas-sidebar-width); height: auto;
+  }
+}

@@ -2,13 +2,23 @@
     [string]$RepoId = 'jiangjiang419/minimaxh3',
     [string]$BundlePath = '',
     [string]$VerificationPath = '',
-    [ValidateSet('h3', 'qwen', 'qwen-background','launcher','linux','shot','creative-tools')][string]$Feature = 'h3'
+    [ValidateSet('h3', 'qwen', 'qwen-background','launcher','linux','shot','workflow','moss','minimax-image','creative-tools')][string]$Feature = 'h3'
 )
 
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $Python = Join-Path $Root '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $Python)) { $Python = 'python' }
+if ($Feature -eq 'moss') {
+    $MossManifest=Get-Content (Join-Path $Root 'scripts/moss-dependencies.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    if (-not $BundlePath) { $BundlePath=Join-Path $Root "outputs/runtime/moss-downloads/$($MossManifest.version)" }
+    if (-not $VerificationPath) { $VerificationPath=Join-Path $Root '.tmp/moss-dependencies-verified.json' }
+    Push-Location $Root
+    try { & $Python -m app.moss_dependencies --root $Root --publish --bundle-dir $BundlePath --repo $RepoId --output $VerificationPath }
+    finally { Pop-Location }
+    if ($LASTEXITCODE -ne 0) { throw 'MOSS 独立依赖发布或公开完整下载校验失败，禁止发布工作台更新' }
+    return
+}
 if ($Feature -eq 'creative-tools') {
     if ($RepoId -ne 'jiangjiang419/minimaxh3') { throw '创作资源通道固定为 jiangjiang419/minimaxh3' }
     if (-not $VerificationPath) { $VerificationPath=Join-Path $Root '.tmp/creative-tools-resources-verified.json' }
@@ -36,7 +46,7 @@ if ($Feature -eq 'linux') {
     if ($LASTEXITCODE -ne 0) { throw 'Linux依赖发布或匿名校验失败' }
     return
 }
-$ManifestFile = if ($Feature -eq 'launcher') { 'scripts/launcher-dependencies.json' } elseif ($Feature -eq 'qwen-background') { 'scripts/qwen21-background-dependencies.json' } elseif ($Feature -eq 'qwen') { 'scripts/qwen21-dependencies.json' } else { 'scripts/h3-dependencies.json' }
+$ManifestFile = if ($Feature -eq 'minimax-image') { 'scripts/minimax-image-dependencies.json' } elseif ($Feature -eq 'workflow') { 'scripts/workflow-dependencies.json' } elseif ($Feature -eq 'launcher') { 'scripts/launcher-dependencies.json' } elseif ($Feature -eq 'qwen-background') { 'scripts/qwen21-background-dependencies.json' } elseif ($Feature -eq 'qwen') { 'scripts/qwen21-dependencies.json' } else { 'scripts/h3-dependencies.json' }
 $FeatureArgs = if ($Feature -ne 'h3') { @('--feature', $Feature) } else { @() }
 $Manifest = Get-Content (Join-Path $Root $ManifestFile) -Raw -Encoding UTF8 | ConvertFrom-Json
 if (-not $BundlePath) { $BundlePath = Join-Path $Root "release/h3-deps/$($Manifest.version)" }

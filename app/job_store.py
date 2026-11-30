@@ -92,6 +92,10 @@ class JobStore:
             ).fetchone()
         return _row_to_job(row) if row else None
 
+    def forget_transferred(self, job_id: str) -> None:
+        with self._connection() as connection:
+            connection.execute("DELETE FROM jobs WHERE id=? AND status='done'", (job_id,))
+
     def update_upscale(self, job_id: str, upscale: dict, updated_at: float) -> None:
         with self._connection() as connection:
             connection.execute(

@@ -43,6 +43,8 @@ Name: "{app}\logs"; Permissions: users-modify
 ; 本地依赖管理器需要更新项目自带的后端；云端轻量客户端不创建此目录。
 Name: "{app}\vendor\ComfyUI"; Permissions: users-modify; Check: HasLocalComfy
 
+Name: "{app}\runtime\dlss5-v3.0"; Permissions: users-modify; Check: HasLocalComfy
+
 [INI]
 Filename: "{app}\config\installer-source.ini"; Section: "AuxRuntime"; Key: "SourceDir"; String: "{src}"
 
@@ -57,8 +59,9 @@ Source: "{#ProjectRoot}\app\*.py"; DestDir: "{app}\app"; Excludes: "h3_models.py
 Source: "{#ProjectRoot}\app\atlas_upstream\*"; DestDir: "{app}\app\atlas_upstream"; Excludes: "__pycache__\*,*.pyc,*.pyo"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
 Source: "{#ProjectRoot}\app\dlss5_vendor\*"; DestDir: "{app}\app\dlss5_vendor"; Excludes: "*.pyc"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\install_dlss5_runtime.py"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\dlss5-runtime.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\desktop-workbench\src-tauri\prompts\*.txt"; DestDir: "{app}\desktop-workbench\src-tauri\prompts"; Flags: ignoreversion uninsneveruninstall
-Source: "{#ProjectRoot}\comfy_extensions\*"; DestDir: "{app}\comfy_extensions"; Excludes: "__pycache__\*,*.pyc"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
+Source: "{#ProjectRoot}\comfy_extensions\*"; DestDir: "{app}\comfy_extensions"; Excludes: "minimax_image_compat\*,__pycache__\*,*.pyc"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
 Source: "{#ProjectRoot}\web\*"; DestDir: "{app}\web"; Excludes: "__pycache__\*,*.pyc,reference-assets-demo.html"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
 Source: "{#ProjectRoot}\tools\clone_depth\*"; DestDir: "{app}\tools\clone_depth"; Excludes: "__pycache__\*,*.pyc"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
 Source: "{#ProjectRoot}\third_party\video-depth-anything\*"; DestDir: "{app}\third_party\video-depth-anything"; Excludes: "__pycache__\*,*.pyc"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall

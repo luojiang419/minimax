@@ -8,7 +8,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use tauri::{AppHandle, Emitter, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use windows_sys::Win32::{
     Foundation::CloseHandle,
     System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE},
@@ -162,10 +162,13 @@ pub fn run_from_args() -> bool {
     };
     let mut context = tauri::generate_context!();
     context.config_mut().app.windows.clear();
+    // 更新窗口与主工作台同时存在，必须使用不同的 WebView2 用户数据目录。
+    context.config_mut().identifier.push_str(".updater");
     let result = tauri::Builder::default()
         .manage(SessionState(Mutex::new(Some(session))))
         .setup(|app| {
             WebviewWindowBuilder::new(app, "update", WebviewUrl::App("updater.html".into()))
+                .data_directory(app.path().app_local_data_dir()?.join("update-webview"))
                 .title("MiniMax H3 正在更新")
                 .inner_size(620.0, 430.0)
                 .min_inner_size(520.0, 390.0)

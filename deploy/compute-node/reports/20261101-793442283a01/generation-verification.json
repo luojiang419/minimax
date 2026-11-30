@@ -1,0 +1,102 @@
+[
+  {
+    "case": "qwen-image",
+    "id": "0f330945a6284a04974a4e016cb45035",
+    "status": "completed",
+    "width": 512,
+    "height": 512,
+    "sha256": "d2a013176af11dde12d8a6153022a04f5abeb3dfd86186acad57d1b7488a7c13",
+    "url": "https://uu1190121-793442283a01.westd.seetacloud.com:8443/api/image-studio/images/1816d960111b4bebb3b6abdce77f37e7/file"
+  },
+  {
+    "case": "h3-text-video",
+    "id": "33c6c65c-1037-4e60-a6f3-452fc5e7cf0e",
+    "status": "done",
+    "seconds": 62.7308406829834,
+    "media": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "codec_type": "video",
+          "width": 608,
+          "height": 352,
+          "r_frame_rate": "24/1",
+          "nb_frames": "56"
+        },
+        {
+          "codec_type": "audio",
+          "r_frame_rate": "0/0",
+          "nb_frames": "74"
+        }
+      ],
+      "format": {
+        "duration": "2.333333"
+      }
+    },
+    "fully_decoded": true,
+    "sha256": "78bd61cac7c2a93b22895dc51b2c348fa29eaf61b0fd663fb6cd5f08b5b0d3f7",
+    "url": "https://uu1190121-793442283a01.westd.seetacloud.com:8443/outputs/本地H3-014-LWai-20261101-111118.mp4"
+  },
+  {
+    "case": "h3-first-frame",
+    "id": "5fbd7224-e8b2-45b3-9631-a7230032c26b",
+    "status": "done",
+    "seconds": 10.446085453033447,
+    "media": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "codec_type": "video",
+          "width": 608,
+          "height": 352,
+          "r_frame_rate": "24/1",
+          "nb_frames": "56"
+        },
+        {
+          "codec_type": "audio",
+          "r_frame_rate": "0/0",
+          "nb_frames": "74"
+        }
+      ],
+      "format": {
+        "duration": "2.333333"
+      }
+    },
+    "fully_decoded": true,
+    "sha256": "7aef490e15008048188acc8341b1e4e6e95e9fe12f27f26eb488860e7bdc11c4",
+    "url": "https://uu1190121-793442283a01.westd.seetacloud.com:8443/outputs/本地H3-015-LWai-20261101-111131.mp4"
+  },
+  {
+    "case": "h3-after-cache-fix",
+    "runtime": "0.1.11",
+    "id": "5bdcae22-5f6a-400e-9443-386a3424183a",
+    "status": "done",
+    "seconds": 10.644632577896118,
+    "media": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "codec_type": "video",
+          "width": 608,
+          "height": 352,
+          "r_frame_rate": "24/1",
+          "nb_frames": "56"
+        },
+        {
+          "codec_type": "audio",
+          "r_frame_rate": "0/0",
+          "nb_frames": "74"
+        }
+      ],
+      "format": {
+        "duration": "2.333333"
+      }
+    },
+    "fully_decoded": true,
+    "sha256": "f7d7317efaf3290a444170f960e7a7b43f048f727040404ec509a71e4471005b",
+    "url": "https://uu1190121-793442283a01.westd.seetacloud.com:8443/outputs/本地H3-016-LWai-20261101-111739.mp4"
+  }
+]

@@ -158,6 +158,7 @@ app.mount("/outputs", StaticFiles(directory=str(WEB_OUTPUT_DIR)), name="outputs"
 @app.get('/batch-assistant.js')
 @app.get('/batch-documents.js')
 @app.get('/assistant-providers.js')
+@app.get('/lan-client.js')
 @app.get('/local-assistant.js')
 @app.get('/local-assistant-downloads.js')
 def batch_support_script(request:Request):
@@ -295,6 +296,10 @@ def runtime_health() -> dict:
 
 @app.get("/api/prompt-optimizer/status")
 def prompt_optimizer_status() -> dict:
+    from .lan_assistant import optimization_available
+    managed = optimization_available()
+    if managed is not None:
+        return {'enabled': managed}
     try:
         return {"enabled": load_assistant_settings()["enabled"] and bool(load_assistant_providers())}
     except ValueError as exc:
@@ -1477,6 +1482,12 @@ from .cluster import install_cluster
 cluster = install_cluster(app, jobs, root=ROOT_DIR, archive=_archive_api_reference_payload,
                           prepare=prepare_submission_prompt, image_studio=image_studio, work_ratings=work_ratings,
                           service_uptime=service_uptime)
+from .lan import install_lan
+def _lan_extra_busy():
+    with _upscale_lock:
+        return any(not future.done() for _, future in _upscale_tasks.values())
+lan = install_lan(app, jobs, root=ROOT_DIR, input_dir=COMFY_INPUT_DIR, output_dir=WEB_OUTPUT_DIR,
+                  image_studio=image_studio, clone_manager=clone_manager, busy_extra=_lan_extra_busy)
 app.add_middleware(
     DesktopCors,
     allow_origins=["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"],

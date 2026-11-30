@@ -215,13 +215,22 @@ def test_startup_embedded_recovery_stops_legacy_once_and_keeps_current_service(d
     rustc = Path.home() / '.cargo/bin/rustc.exe'
     if not rustc.is_file():
         pytest.skip('Rust编译器不可用')
-    module = ROOT / 'desktop-workbench/src-tauri/src/service_upgrade.rs'
+    native = ROOT / 'desktop-workbench/src-tauri/src'
+    modules = ('service_control', 'service_upgrade')
     harness = tmp_path / 'recovery.rs'
-    harness.write_text(f'#[path = {json.dumps(module.as_posix())}] mod service_upgrade;\n'
+    declarations = ''.join(f'#[path = {json.dumps((native / (name + ".rs")).as_posix(), ensure_ascii=False)}] mod {name};\n'
+                           for name in modules)
+    harness.write_text(declarations +
                        'fn main() { let args:Vec<String>=std::env::args().collect(); '
-                       'println!("{}",service_upgrade::recover(std::path::Path::new(&args[1]), &args[2]).unwrap()); }')
+                       'println!("{}",service_upgrade::recover(std::path::Path::new(&args[1]), &args[2]).unwrap()); }',
+                       encoding='utf-8')
     binary = tmp_path / 'recovery.exe'
     subprocess.run([str(rustc), '--edition=2021', str(harness), '-o', str(binary)], capture_output=True, check=True)
+    runtime = deployment / 'runtime/python'
+    runtime.parent.mkdir()
+    subprocess.run(['cmd.exe', '/c', 'mklink', '/J', str(runtime), str(Path(sys.base_prefix))],
+                   check=True, capture_output=True)
+    assert (runtime / 'python.exe').is_file()
     old = start(['-m', 'app.server'], deployment)
     current = None
     try:

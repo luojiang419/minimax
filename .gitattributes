@@ -41,12 +41,21 @@ desktop-workbench/src/image-studio/submission-queue.js text eol=lf
 desktop-workbench/src/image-studio/cloud-error-zh.js text eol=lf
 desktop-workbench/src/image-studio/task-time.js text eol=lf
 scripts/h3-linux-dependencies.json text eol=lf
+
+# 配套技巧、词库和作者原图以原始字节校验；跨平台检出不得转换行尾。
+app/workflow_resources/** -text -whitespace
+tests/fixtures/camera-presenter/*.txt text eol=lf
+desktop-workbench/src/submission-queue.js text eol=lf
 deploy/compute-node/runtime/linux_updater.py text eol=lf
 deploy/compute-node/runtime/install_linux_updater.py text eol=lf
+
+web/submission-queue.js text eol=lf
+web/clone-center/app.js text eol=lf
+
+desktop-workbench/src/submission-queue.js text eol=lf
 # 教程图片必须保留原始二进制字节，覆盖 studio 目录的文本换行规则。
 **/workflow-guide-assets/*.webp binary
-**/companions/*.png binary
-**/companions/*.jpg binary
+scripts/dlss5-runtime.json text eol=lf
 
 # AI片场上游源码与构建产物使用固定换行，WASM 保持原始字节。
 desktop-workbench/ai-set/third_party/** text eol=lf -whitespace
@@ -57,3 +66,6 @@ web/ai-set/** text eol=lf
 # 原版局部编辑前端与 Web 清单使用固定 LF。
 **/image-studio/atlas/** text eol=lf
 **/image-studio/index.html text eol=lf
+
+# 配套软件图标和二维码按原始字节分发。
+web/studio/companions/** binary

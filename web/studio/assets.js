@@ -4,9 +4,10 @@ import {prepareLocalVideoImage} from './reference-image.js';
 
 export async function appendAssetFiles(body, mode, references, frames) {
   const assets = mode === 'references'
-    ? references.map(({file,video,audio}) => ({file, field:audio ? 'reference_audios' : video ? 'reference_videos' : 'reference_images', image:!video && !audio}))
-    : ['first_frame','last_frame'].filter(role => frames[role]).map(role => ({file:frames[role].file, field:role, image:true}));
+    ? references.map(({file,video,audio,lanMaterial}) => ({file,lanMaterial,field:audio ? 'reference_audios' : video ? 'reference_videos' : 'reference_images', image:!video && !audio}))
+    : ['first_frame','last_frame'].filter(role => frames[role]).map(role => ({file:frames[role].file,lanMaterial:frames[role].lanMaterial,field:role,image:true}));
   for (const asset of assets) {
+    if(asset.lanMaterial){body.append(asset.field,asset.lanMaterial.relative);continue;}
     const file = asset.image ? await prepareLocalVideoImage(asset.file) : asset.file;
     body.append(asset.field, file, file.name.replace(/\.jfif$/i, '.jpg'));
   }
@@ -75,6 +76,13 @@ export class AssetPicker {
       this.render();
       this.pump();
       if (rejected) this.root.querySelector('.asset-summary').textContent += ` · ${rejected} 个文件类型不支持或超出数量限制`;
+  }
+  addServerMaterial(material,base) {
+    const video=material.media_type==='video';
+    if(this.references.filter(item=>item.video===video&&!item.audio).length>=(video?3:9))throw new Error('参考素材数量已达上限');
+    const file=new File([],material.filename,{type:material.mime||(video?'video/mp4':'image/png')});
+    const item={id:crypto.randomUUID(),file,video,audio:false,url:base+(material.thumbnail_url||material.url),removed:false,lanMaterial:material};
+    this.references.push(item);this.render();
   }
   setMode(mode) {
     if (!["references", "keyframes"].includes(mode)) return;

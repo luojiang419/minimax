@@ -51,6 +51,7 @@ def test_emulated_process_uses_native_registry_signal(monkeypatch):
     (True,(12,1),'sage_attention','standard'),(True,(12,1),'turbo_8step_sage','turbo_8step'),
     (True,None,'sage_attention','standard'),(True,(8,9),'sage_attention','sage_attention'),
     (False,(12,1),'sage_attention','sage_attention'),(True,(12,1),'turbo_8step','turbo_8step'),
+    (True,(12,1),'vsa_4step','standard'),(False,(12,1),'vsa_4step','vsa_4step'),
 ])
 def test_effective_mode_preserves_turbo_and_x64_behaviour(monkeypatch,compatible,capability,requested,expected):
     monkeypatch.setattr(arm,'arm_compat_enabled',lambda:compatible)
@@ -117,6 +118,19 @@ def test_explicit_sage_graph_is_also_adapted_on_arm(monkeypatch):
     request=sanitize_request({'prompt':'a red apple','resolution':'0.2MP 16:9 - 608x352','duration':1,'steps':4})
     graph=build_prompt(request,acceleration_mode='sage_attention')
     assert not any('SageAttention' in node['class_type'] for node in graph.values())
+
+
+def test_legacy_arm_video_avoids_aimdo_and_leaves_existing_workflow_overlay_alone(tmp_path, monkeypatch):
+    comfy = legacy(tmp_path, monkeypatch)
+    request = sanitize_request({'prompt': 'a test', 'steps': 4, 'memory_chunk_rows': 1024})
+    graph = build_prompt(request, acceleration_mode='standard')
+    nodes = {node['class_type'] for node in graph.values()}
+    assert 'H3MemoryOptimization' not in nodes and 'H3AIMDOResidencyLimiter' not in nodes
+    download = Mock()
+    monkeypatch.setattr(h3_dependencies, 'download_verified', download)
+    with pytest.raises(RuntimeError, match='需要新版 ComfyUI'):
+        h3_dependencies.prepare_h3_dependencies(tmp_path, comfy, manifest_name='scripts/qwen21-dependencies.json')
+    download.assert_not_called()
 
 
 def test_compat_node_install_is_idempotent_and_required_only_on_arm(tmp_path,monkeypatch):

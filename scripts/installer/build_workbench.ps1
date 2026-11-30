@@ -23,6 +23,11 @@ if ($LASTEXITCODE -ne 0) { throw '跨版本自动补齐约束检查失败，已�
 & $Python (Join-Path $Root 'scripts/verify_workflow_resources.py') --root $Root
 if ($LASTEXITCODE -ne 0) { throw '内置工作流资源缺少魔塔来源或引用不可用资源，已停止构建' }
 $SetupVersion = (Get-Content (Join-Path $Root "desktop-workbench\src-tauri\tauri.conf.json") -Raw | ConvertFrom-Json).version
+$PackageVersion = (Get-Content (Join-Path $Root "desktop-workbench\package.json") -Raw | ConvertFrom-Json).version
+$WorkbenchTitle = (Get-Content (Join-Path $Root "desktop-workbench\src-tauri\tauri.conf.json") -Raw | ConvertFrom-Json).app.windows[0].title
+if ($SetupVersion -ne $PackageVersion -or -not $WorkbenchTitle.EndsWith("v$PackageVersion")) {
+    throw '窗口标题、应用版本与页面版本不一致，已停止构建'
+}
 if (-not $ReleaseNotes) { $ReleaseNotes = "MiniMax H3 Workbench $SetupVersion 更新" }
 $env:CARGO_TARGET_DIR = Join-Path $Root ".tmp\workbench-release-target"
 if (-not $OutputPath) { $OutputPath = Join-Path $Root "release\workbench-upgrade" }

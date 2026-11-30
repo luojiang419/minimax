@@ -1,5 +1,6 @@
 // 需求归属与图片用途由助手判断；代码只验证引用、来源和结构，不猜测文件名编号。
 import {assistantModeProviders,normalizedAssistantUrl} from './assistant-providers.js';
+import {lanAssistantProviders} from './lan-client.js';
 import {localAssistantCommand} from './local-assistant.js';
 import {assetManifest,validateReferences} from './references.js';
 
@@ -89,7 +90,7 @@ export class BatchAssistant {
   async providers(){
     const settings=await this.invoke('get_assistant_settings');
     if(settings.enabled===false)throw new Error('请先在设置中启用 AI 助手；批量匹配不会退回硬编码规则。');
-    let saved;try{saved=JSON.parse(localStorage.getItem('minimax-assistant-providers')||'[]');}catch{saved=[];}
+    let saved=lanAssistantProviders(location.origin);if(!saved){try{saved=JSON.parse(localStorage.getItem('minimax-assistant-providers')||'[]');}catch{saved=[];}}
     const providers=Array.isArray(saved)?assistantModeProviders(saved).filter(p=>p&&p.enabled!==false&&p.defaultModel&&p.baseUrl):[];
     if(!providers.length)throw new Error('请先在设置中添加并启用 AI 助手接口，再进行智能匹配。');
     return providers;

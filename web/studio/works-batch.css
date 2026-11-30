@@ -3,6 +3,9 @@
 #minimax-plan .works-batch-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 #minimax-plan .works-selection-actions { display: inline-flex; align-items: center; gap: 8px; }
 #minimax-plan .works-selection-actions[hidden] { display: none; }
+#minimax-plan .works-toolbar .works-delete-selected:not(:disabled) { color:var(--mm-red); border-color:var(--mm-red); }
+/* 多选由卡片接收鼠标，缩略图不启动自己的鼠标交互。 */
+#minimax-plan .works-grid.is-multiselect .work-image :is(img,video) { pointer-events:none; }
 #minimax-plan .works-toolbar .page-head { margin-bottom: 12px; }
 #minimax-plan .works-toolbar .filters:has(.works-browse-controls) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 14px; width: 100%; }
 #minimax-plan .works-browse-controls { display: flex; align-items: center; gap: 14px; min-width: 0; }

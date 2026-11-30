@@ -71,11 +71,12 @@ export class RemoteTaskArchive {
     const remoteTime=raw.updated_at == null ? null : typeof raw.updated_at==='number' ? raw.updated_at : Date.parse(raw.updated_at)/1000;
     if(Number.isFinite(remoteTime)&&Number.isFinite(previous.remote_updated_at)&&remoteTime<previous.remote_updated_at)return previous;
     let output=raw.output||raw.result?.original_video||raw.result?.video||previous.output||'';
-    if(kind==='image')output=`/api/image-studio/images/${raw.id}/file`;
+    if(kind==='image')output=raw.lan?(raw.output||raw.url):`/api/image-studio/images/${raw.id}/file`;
     if(output.startsWith(base+'/'))output=output.slice(base.length);
-    if(output && !/^\/outputs\/[^/]+$|^\/api\/image-studio\/images\/[a-f0-9]{32}\/file$/.test(output))output='';
+    if(output && !/^\/outputs\/[^/]+$|^\/api\/image-studio\/images\/[a-f0-9]{32}\/file$|^\/api\/lan\/works\/[a-f0-9-]+\/file$/.test(output))output='';
     const row={...previous,id:raw.id,archiveKey,sourceBase:base,remoteNode:true,kind,
       status:kind==='image'?'done':status,media_type:kind==='image'?'image':'video',
+      lan:raw.lan??previous.lan,device_name:raw.device_name||previous.device_name,user_name:raw.user_name||previous.user_name,
       mode:raw.mode||previous.mode|| (kind==='clone'?'克隆创作':'references'),
       cluster:raw.cluster??previous.cluster,origin_node:raw.origin_node||previous.origin_node,
       source_name:raw.source_name||previous.source_name,source_code:raw.source_code||previous.source_code,
@@ -95,7 +96,7 @@ export class RemoteTaskArchive {
       jobs_ahead:raw.jobs_ahead??previous.jobs_ahead,
       remote_updated_at:Number.isFinite(remoteTime)?remoteTime:previous.remote_updated_at,
       created_at:seconds(raw.created_at||previous.created_at),output,
-      upscale:Object.hasOwn(raw,'upscale')?raw.upscale:previous.upscale,
+      upscale:Object.hasOwn(raw,'upscale')?(raw.upscale?{...previous.upscale,...raw.upscale}:raw.upscale):raw.result?.upscaled_video?{...previous.upscale,status:'done',output:raw.result.upscaled_video}:previous.upscale,
       externalUrl:output?base+output:'', output_available:!!previous.localPath||!!output&&raw.output_available!==false,
       error_raw:raw.error||previous.error_raw, error:raw.error?cloudErrorText(raw.error):previous.error,
       updated_at:Date.now()/1000};
@@ -107,27 +108,39 @@ export class RemoteTaskArchive {
     this.schedule(row);return row;
   }
   schedule(row){
-    if(row.historyHidden||row.status!=='done'||!row.output||row.localPath&&row.downloadPath||row.archivedDeleted)return;
+    if(row.sourceBase===this.getLocalBase?.())return;
+    if(row.historyHidden||row.status!=='done'||!row.output||row.localPath&&row.downloadPath&&!row.remoteCleanupPending||row.archivedDeleted)return;
     this.queue.add(row.archiveKey,async()=>{
       try {
+        const self=this.getSelfDeviceId?.();
+        if(self){try{const info=await this.fetchJson(row.sourceBase,'/api/lan/info');if(info.device_id===self)return;}catch{/* 旧计算API继续沿用原下载协议。 */}}
         const result=await this.invoke('archive_node_work',{task:this.tasks.get(row.archiveKey)||row});
         const current=this.tasks.get(row.archiveKey);
         const saved={...current,localPath:result.localPath||current?.localPath,filename:result.filename||current?.filename,
           downloadPath:result.downloadPath||result.localPath||current?.downloadPath||current?.localPath,
           offline:result.offline??current?.offline,archiveError:'',output_available:!!(result.localPath||current?.localPath||current?.output),
+          remoteCleaned:result.remoteCleaned,remoteCleanupPending:result.remoteCleanupPending,remoteCleanupError:result.remoteCleanupError,
+          upscale:result.upscale||current?.upscale,
           historyHidden:Boolean(current?.historyHidden||result.historyHidden)};
         this.tasks.set(row.archiveKey,saved);this.cache();this.changed();
+        if(saved.remoteCleanupPending)throw Object.assign(new Error(saved.remoteCleanupError||'等待云端清理确认'),{cleanupPending:true});
       }catch(error){
-        const next={...this.tasks.get(row.archiveKey),archiveError:cloudErrorText(error)};
-        this.tasks.set(row.archiveKey,next);this.cache();this.changed();throw error;
+        if(!error.cleanupPending){const next={...this.tasks.get(row.archiveKey),archiveError:cloudErrorText(error)};
+          this.tasks.set(row.archiveKey,next);this.cache();this.changed();}
+        throw error;
       }
     });
   }
-  async sync(){
+  async sync({selfDeviceId='',localBase=''}={}){
     if(this.busy)return;this.busy=true;
     try {
       await Promise.all([...this.sources.values()].map(async source=>{
         const base=source.id;
+        if(base===localBase)return;
+        if(selfDeviceId){
+          try{const identity=await this.fetchJson(base,'/api/lan/info');if(identity.device_id===selfDeviceId)return;}
+          catch{/* 旧计算API尚未提供LAN身份时，继续按既有来源同步。 */}
+        }
         const endpoints=[['video','/api/job-history?limit=100&order=desc','items'],['video','/api/jobs','items'],['clone','/api/clone/tasks','items'],['image','/api/image-studio/images','images'],['image-job','/api/image-studio/jobs','jobs']];
         await Promise.all(endpoints.map(async([kind,path,key])=>{
           try {
@@ -148,6 +161,6 @@ export class RemoteTaskArchive {
         }
       }));
       this.rows().forEach(row=>this.schedule(row));this.changed();
-    }finally{this.busy=false;}
+    }finally{this.busy=false;for(const row of this.rows())if(row.remoteCleanupPending)this.schedule(row);}
   }
 }

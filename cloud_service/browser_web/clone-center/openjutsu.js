@@ -2,7 +2,7 @@ import {fetchApiResource,requestGenerationService,requestApiEndpoint} from '../g
 import {normalizeApiBase} from '../service-endpoint.js';
 import {taskTimeLabel} from '../task-time.js';
 import {uploadJson,uploadText} from '../media-upload.js';
-import {bindCloneComparison} from './comparison.js';
+import {bindCloneComparison, renderComparisonPairs} from './comparison.js';
 import {bindClipTimeline} from './clip-timeline.js';
 import {bindRegionEditor} from './region-editor.js';
 import {mountCloneMode,openCloneMode} from './clone-mode.js';
@@ -198,11 +198,33 @@ function createTaskCard(task){
 function updateTaskTimes(){for(const entry of taskCards.values()){const text=taskTimeLabel(entry.task);entry.elapsed.hidden=!text;if(entry.elapsed.textContent!==text)entry.elapsed.textContent=text;}}
 async function refresh(){if(polling)return;polling=true;const revision=endpointRevision;try{const data=await api('/openjutsu/tasks');if(revision!==endpointRevision)return;tasks=data.items||[];const next=JSON.stringify(tasks)+selected;if(next!==signature){signature=next;if(!editing&&!selected&&tasks[0])selected=tasks[0].id;const task=tasks.find(t=>t.id===selected);if(task)display(task);renderTasks();}}catch(e){error(e.message);}finally{polling=false;}}
 async function startUpscale(task){try{error('');await api('/openjutsu/tasks/'+task.id+'/upscale',{method:'POST'});await refresh();}catch(e){error(e.message);}}
-const comparison=bindCloneComparison({getApiBase:()=>API,onError:error,exportComparison:async(task,variant)=>{
-  const response=await fetchApiResource(API,`/api/clone/openjutsu/tasks/${task.id}/comparison?variant=${variant}`,{},bridge,applyEndpoint);
+const comparisonPlayer=bindCloneComparison({getApiBase:()=>API,onError:error,exportComparison:async(task,variant,comparisonView)=>{
+  const query = new URLSearchParams({variant, view:JSON.stringify(comparisonView)});
+  if (task.upscaleOnly) query.set('upscale_only', 'true');
+  const response=await fetchApiResource(API,`/api/clone/openjutsu/tasks/${task.id}/comparison?${query}`,{},bridge,applyEndpoint);
   if(!response.ok)throw new Error((await response.json()).detail||'对比视频导出失败');
   const blob=URL.createObjectURL(await response.blob()),a=document.createElement('a');a.href=blob;a.download=`clone-comparison-${task.id}.mp4`;a.click();setTimeout(()=>URL.revokeObjectURL(blob),1000);
 }});
+let comparisonTask = null;
+const comparison = {
+  open(task) { comparisonTask = task; showComparisonPair(''); },
+  update(task) {
+    if (comparisonTask?.id !== task.id || !$('videoCompareDialog').open) return;
+    comparisonTask = task;
+    showComparisonPair($('videoComparePair').value);
+  },
+  close() { comparisonTask = null; comparisonPlayer.close(); },
+};
+function showComparisonPair(selectedPair) {
+  const task = comparisonTask;
+  const pair = renderComparisonPairs($('videoComparePair'), true, Boolean(task.result?.upscaled_video), selectedPair);
+  const upscaleOnly = pair === 'generated-upscaled';
+  const job = {...task, upscaleOnly, variant:pair.endsWith('-upscaled') ? 'upscaled' : 'original',
+    source_url:upscaleOnly ? absolute(task.result.original_video || task.result.video) : task.source_url};
+  if ($('videoCompareDialog').open) comparisonPlayer.update(job);
+  else comparisonPlayer.open(job);
+}
+$('videoComparePair').onchange=()=>showComparisonPair($('videoComparePair').value);
 const regionEditor=bindRegionEditor({getContext:()=>({url:source?absolute(source.url):null,start:Number($('start').value),length:Number($('length').value)||Number(source?.duration)-Number($('start').value),resolution:$('resolution').value,width:Number($('width').value),height:Number($('height').value),editMode:$('editMode').value}),onChange:saveDraft,onError:error});
 const clipEditor=bindClipTimeline({video:$('sourceVideo'),onError:error,onSourceEdit:()=>setPreview('source'),onChange:range=>{$('start').value=range.start;$('length').value=range.length;regionEditor.reset();saveDraft();}});
 function updateObjectTools(){const edit=$('editMode').value;$('editRegion').hidden=!['change','add'].includes(edit);$('editRegion').textContent=edit==='add'?'框选物体放置区域':'画笔 / 蒙版编辑';$('objectActionLabel').hidden=edit!=='add';$('keepOutline').closest('label').hidden=edit!=='change';$('biggestOnly').closest('label').hidden=edit==='add';$('targetLabel').textContent=edit==='add'?'放置位置':edit==='background'?'保留的主体':'跟踪对象';$('pictureSection').hidden=mode==='color'||mode==='object'&&edit==='remove';}

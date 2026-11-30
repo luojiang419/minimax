@@ -25,6 +25,10 @@ DESKTOP_FILES = ('desktop-workbench/src-tauri/src/main.rs', 'desktop-workbench/s
 UPGRADE_FILES = ('scripts/installer/close-workbench.ps1', 'app/service_process.py')
 PROMPT_INTENT_FILES = ('app/prompt_intent.py', 'app/prompt_rules/user-intent.json')
 NODE_CLIENT_FILES = ('desktop-workbench/src/demo-runtime.js', 'desktop-workbench/src/remote-tasks.js',
+                     'desktop-workbench/src/image-download.js', 'web/studio/image-download.js',
+                     'desktop-workbench/src/workflow-center.js', 'desktop-workbench/src/image-studio/app.js',
+                     'desktop-workbench/src/image-studio/index.html', 'web/image-studio/app.js', 'web/image-studio/index.html',
+                     'web/studio/workflow-center.js',
                      'desktop-workbench/src/status-refresh.js', 'desktop-workbench/src-tauri/src/remote_archive.rs',
                      'web/studio/demo-runtime.js', 'web/studio/remote-tasks.js', 'web/studio/status-refresh.js')
 VOSR_FILES = ('app/vosr_runtime.py', 'app/vosr_upscale.py', 'app/vosr_worker.py', 'scripts/vosr2-models.json')
@@ -32,9 +36,14 @@ H3_MODEL_FILES = ('app/h3_models.py', 'scripts/h3-models.json', 'app/jobs.py', '
 SHOT_FILES=('scripts/shot-dependencies.json','scripts/shot_dependencies.py')
 SHOT_CLIENT_FILES=('desktop-workbench/src/shot-model.js','desktop-workbench/src/shot-model-manifest.js','desktop-workbench/src/shot-model-worker.js')
 EXTERNAL_MODEL_FILES = ('app/assistant_settings.py', 'app/external_models.py', 'app/krea_workflow.py',
+                        'app/workflow_dependencies.py', 'app/model_download_network.py', 'scripts/workflow-dependencies.json',
                         'app/workflow_center.py', 'app/zimage_workflow.py', 'app/job_store.py', 'scripts/workflow-model-catalog.json',
                         'app/workflow_recipes.py', 'app/workflow_runtime.py', 'app/workflow_templates/krea.json',
                         'app/workflow_templates/zit-i2i.json', 'app/workflow_templates/zib-zit.json',
+                        'app/workflow_templates/krea-v5.json', 'app/workflow_templates/zit.json', 'app/workflow_templates/moody-fps.json',
+                        'app/workflow_prompt_resources.py', 'app/moody_video.py', 'app/workflow_resources/manifest.json',
+                        'app/seedvr_video.py', 'app/favorite_director.py', 'app/workflow_wildcards.py', 'app/moss_workflow.py', 'app/moss_runtime.py', 'app/moss_dependencies.py',
+                        'app/workflow_templates/moss.json', 'app/workflow_templates/moss-hd.json', 'scripts/moss-dependencies.json',
                         'comfy_extensions/minimax_external_models/__init__.py')
 VOSR_SOURCE_FILES = (
     'third_party/vosr2/__init__.py', 'third_party/vosr2/loader.py', 'third_party/vosr2/inference.py',
@@ -217,7 +226,11 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
         if not (root/name).is_file():
             raise ValueError('缺少跨版本自动补齐文件：' + name)
     from scripts.installer.release_features import validate_features, payload_snapshot
+    from app.dlss5_runtime import load_manifest as load_dlss5_manifest
+
     features = validate_features(root)
+    load_dlss5_manifest(root)
+
     from app.creative_resources import load_manifest as load_creative, valid_tree as creative_valid
     creative = load_creative(root)
     if not creative_valid(root / 'web', creative['resources']['web']):
@@ -321,6 +334,22 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
         normalized = source.replace("\\", "/").lower()
         if any(part in normalized for part in ("/vendor/comfyui", "/.venv/", "/runtime/python")) or normalized.endswith((".zip", ".whl", ".safetensors", ".bin")):
             raise ValueError(f"轻量升级包不得包含大型依赖或模型：{source}")
+    from app.workflow_prompt_resources import catalog, resource_content
+    resource_root = root / 'app/workflow_resources'
+    if not resource_root.is_dir():
+        raise ValueError('升级包遗漏工作流配套技巧与原图资源')
+    for ident in catalog(root):
+        resource_content(ident, root)
+    sources.update({str(path.relative_to(root)).replace('\\', '/'): sha256(path)
+                    for path in resource_root.rglob('*') if path.is_file()})
+    from app.minimax_image_dependencies import load as load_minimax_image
+    load_minimax_image(root)
+    payload = payload_snapshot(root)
+    if any(name.startswith("comfy_extensions/minimax_image_compat/") for name in payload):
+        raise ValueError("升级包不得夹带MiniMax图片后端依赖，必须从魔搭按需补齐")
+    if ('scripts/dlss5-runtime.json' not in payload
+            or any(name.startswith('runtime/dlss') for name in payload)):
+        raise ValueError('升级包必须包含 DLSS 5 校验清单，运行时由独立来源按需补齐')
     return {"schema": 1, "app_version": json.loads((root / "desktop-workbench/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))["version"],
             "dependency_version": manifest["version"], "manifest_sha256": sha256(manifest_path(root)),
             'installer_sources_sha256': {name: sha256(root / 'scripts/installer' / name)
@@ -329,7 +358,8 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
             'desktop_sources_sha256': {name: sha256(root / name) for name in DESKTOP_FILES},
             'node_client_sources_sha256': {name: sha256(root / name) for name in NODE_CLIENT_FILES},
             'shot_dependency_version':shot['version'],'shot_client_sources_sha256':{name:sha256(root/name) for name in SHOT_CLIENT_FILES},
-            "bootstrap_sha256": sources, "complete_snapshot": True}
+            "bootstrap_sha256": sources, "complete_snapshot": True,
+            "release_features": features, "application_payload_sha256": payload}
 
 
 def check_receipt(root: Path, receipt: Path, installer: Path) -> dict:
@@ -346,7 +376,7 @@ def check_receipt(root: Path, receipt: Path, installer: Path) -> dict:
 
 
 def public_manifest_url(manifest: dict) -> str:
-    asset = manifest['archive'] if manifest.get('feature') in {'qwen-background', 'launcher'} else manifest['nodes']
+    asset = manifest['archive'] if manifest.get('feature') in {'qwen-background', 'launcher', 'workflow', 'minimax-image'} else manifest['nodes']
     return asset['urls'][0].rsplit('/', 1)[0] + '/manifest.json'
 
 
@@ -361,7 +391,7 @@ def background_manifests(root: Path) -> tuple[dict, dict]:
 
 
 def archive_items(manifest: dict):
-    keys = ('archive',) if manifest.get('feature') in {'qwen-background', 'launcher'} else ('nodes', 'backend')
+    keys = ('archive',) if manifest.get('feature') in {'qwen-background', 'launcher', 'workflow', 'minimax-image'} else ('nodes', 'backend')
     return [(key, manifest[key]) for key in keys]
 
 
@@ -427,7 +457,7 @@ def verify_remote(manifest: dict) -> dict:
     for key, spec in archive_items(manifest):
         print(f"正在公开下载并校验 {key} 依赖包", flush=True)
         verify_remote_asset(spec)
-    if manifest.get('feature') in {'qwen-background', 'launcher'}:
+    if manifest.get('feature') in {'qwen-background', 'launcher', 'workflow', 'minimax-image'}:
         return {'dependency_version': manifest['version'], 'public_manifest_matches': True, 'archive_verified': True}
     return {"dependency_version": manifest["version"], "public_manifest_matches": True,
             "nodes_verified": True, "backend_verified": True}
@@ -436,7 +466,13 @@ def verify_remote(manifest: dict) -> dict:
 def publish_dependencies(root: Path, directory: Path, repo: str, manifest_file: Path | None = None) -> dict:
     manifest_file = manifest_file or manifest_path(root)
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
-    if manifest.get('feature') == 'launcher':
+    if manifest.get('feature') == 'minimax-image':
+        from app.minimax_image_dependencies import load
+        load(root)
+    elif manifest.get('feature') == 'workflow':
+        from app.workflow_dependencies import validate_manifest as validate_workflow
+        validate_workflow(manifest)
+    elif manifest.get('feature') == 'launcher':
         validate_launcher_manifest(manifest)
     elif manifest.get('feature') == 'qwen-background':
         background_manifests(root)
@@ -504,13 +540,13 @@ def main() -> None:
     parser.add_argument("--publish-dependencies", action="store_true")
     parser.add_argument("--bundle-dir", type=Path)
     parser.add_argument("--repo", default="jiangjiang419/minimaxh3")
-    parser.add_argument("--feature", choices=["qwen", "qwen-background", "launcher"], help="单独发布/核验完整兼容快照")
+    parser.add_argument("--feature", choices=["qwen", "qwen-background", "launcher", "workflow", "minimax-image"], help="单独发布/核验完整兼容快照")
     args = parser.parse_args()
     root = args.root.resolve()
     result = check_receipt(root, args.receipt, args.installer) if args.receipt else validate_source(root, args.stage)
     if args.installer and not args.receipt:
         result["installer"] = {"name": args.installer.name, "size": args.installer.stat().st_size, "sha256": sha256(args.installer)}
-    selected_manifest = (root / ('scripts/launcher-dependencies.json' if args.feature == 'launcher' else 'scripts/qwen21-background-dependencies.json' if args.feature == 'qwen-background'
+    selected_manifest = (root / ('scripts/minimax-image-dependencies.json' if args.feature == 'minimax-image' else 'scripts/workflow-dependencies.json' if args.feature == 'workflow' else 'scripts/launcher-dependencies.json' if args.feature == 'launcher' else 'scripts/qwen21-background-dependencies.json' if args.feature == 'qwen-background'
                                 else 'scripts/qwen21-dependencies.json')) if args.feature else manifest_path(root)
     manifest = json.loads(selected_manifest.read_text(encoding="utf-8"))
     if args.publish_dependencies:
@@ -524,6 +560,8 @@ def main() -> None:
             result["image_remote"] = verify_remote(json.loads((root / "scripts/qwen21-dependencies.json").read_text(encoding="utf-8")))
             result['background_remote'] = verify_background(root)
             result['vosr2_remote'] = verify_vosr(root)
+            from app.moss_dependencies import verify_remote as verify_moss_remote
+            result['moss_remote'] = verify_moss_remote(root)
             subprocess.run([sys.executable, str(root / "scripts/publish_qwen21_models.py"),
                             "--output", str(root / ".tmp/qwen21-models-verified.json")], check=True)
     if args.output:

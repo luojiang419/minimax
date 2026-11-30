@@ -16,7 +16,7 @@ pub(super) fn media_response(mut url:url::Url)->Result<ureq::Response,String>{
         let next=url.join(response.header("Location").ok_or("节点媒体跳转缺少地址")?).map_err(|_|"节点媒体跳转地址无效")?;
         if !matches!(next.scheme(),"http"|"https")||next.host_str().is_none()||!next.username().is_empty()||next.password().is_some()
             ||next.query().is_some()||next.fragment().is_some()||(url.scheme()=="https"&&next.scheme()!="https")
-            || !(next.path().starts_with("/outputs/")||next.path().starts_with("/api/image-studio/images/")||next.path().starts_with("/api/cluster/image/")){
+            || !(next.path().starts_with("/outputs/")||next.path().starts_with("/api/image-studio/images/")||next.path().starts_with("/api/cluster/image/")||next.path().starts_with("/api/lan/works/")){
             return Err("节点媒体跳转地址不受支持".into());
         }
         url=next;
@@ -81,25 +81,86 @@ fn export_download(path: &Path, directory: &str) -> Result<String,String> {
     let temporary=destination.with_extension(format!("{}.auto-download",super::now_ms()));
     let result=(|| -> Result<(),String> {
         fs::copy(path,&temporary).map_err(|e|format!("自动保存到下载目录失败：{e}"))?;
+        fs::OpenOptions::new().write(true).open(&temporary).and_then(|file|file.sync_all()).map_err(|e|format!("同步作品保存目录失败：{e}"))?;
         fs::rename(&temporary,&destination).map_err(|e|format!("完成自动下载失败：{e}"))?;Ok(())
     })();
     if result.is_err(){let _=fs::remove_file(&temporary);}result?;
     Ok(destination.to_string_lossy().into())
 }
 
+fn verify_transfer_copy(path: &Path, receipt: &Value) -> Result<(),String> {
+    let mut file=fs::File::open(path).map_err(|error|format!("读取已保存作品失败：{error}"))?;
+    let mut hash=Sha256::new();let mut bytes=0u64;let mut buffer=[0u8;1024*1024];
+    loop {let count=file.read(&mut buffer).map_err(|error|error.to_string())?;if count==0{break;}bytes+=count as u64;hash.update(&buffer[..count]);}
+    if receipt["size"].as_u64()!=Some(bytes)||receipt["sha256"].as_str()!=Some(format!("{:x}",hash.finalize()).as_str()) {
+        return Err("本地作品未完整保存或与云端 SHA-256 不一致，云端文件保留".into());
+    }
+    Ok(())
+}
+
+fn finish_remote_transfer(base: &str, task: &mut Value, path: &Path, download: &Path, upscaled: bool) -> Result<(),String> {
+    let agent=ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(10)).timeout_read(Duration::from_secs(180)).build();
+    let receipt_field=if upscaled{"upscaleTransferReceipt"}else{"remoteTransferReceipt"};
+    let output=if upscaled{task["upscale"]["output"].clone()}else{task["output"].clone()};
+    let kind=if upscaled{json!("video-variant")}else{task["kind"].clone()};
+    let receipt=if task[receipt_field].is_object(){task[receipt_field].clone()}else{
+        agent.post(&format!("{base}/api/lan/transfer/manifest"))
+            .send_json(json!({"id":task["id"],"kind":kind,"output":output}))
+            .map_err(|_|"云端下载确认接口暂不可用，作品已保存本机，云端暂未清理".to_string())?
+            .into_json::<Value>().map_err(|error|error.to_string())?
+    };
+    verify_transfer_copy(path,&receipt)?;
+    verify_transfer_copy(download,&receipt)?;
+    task[receipt_field]=receipt.clone();
+    // 收据与已保存路径先落盘；确认回包丢失时用原收据重试，不重复下载或误删新文件。
+    super::state_store::upsert_workbench_task("remote-tasks".into(),task.clone())?;
+    let confirmed:Value=agent.post(&format!("{base}/api/lan/transfer/confirm")).send_json(receipt)
+        .map_err(|_|"作品已完整保存，等待云端确认清理".to_string())?
+        .into_json().map_err(|error|error.to_string())?;
+    if confirmed["deleted"]!=true{return Err("云端尚未确认清理，作品已保存本机".into());}
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn archive_node_work(mut task: Value, settings: tauri::State<'_,super::SettingsState>) -> Result<Value,String> {
-    let directory=settings.lock().map_err(|_|"无法读取工作台下载目录")?.download_directory.clone();
+    let mut directory=settings.lock().map_err(|_|"无法读取工作台下载目录")?.download_directory.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let base=task["sourceBase"].as_str().ok_or("缺少作品来源节点")?;
+        let config=super::project_root()?.join("config/lan-collaboration.json");
+        if config.is_file(){
+            let value:Value=serde_json::from_slice(&fs::read(config).map_err(|error|error.to_string())?).map_err(|error|error.to_string())?;
+            if let Some(path)=value["works_directory"].as_str().filter(|path|!path.is_empty()){directory=path.to_string();}
+        }
+        let base=task["sourceBase"].as_str().ok_or("缺少作品来源节点")?.to_string();
         let output=task["output"].as_str().ok_or("缺少作品路径")?;
         let key=task["archiveKey"].as_str().filter(|s|!s.is_empty() && s.len()<2048).ok_or("作品编号无效")?;
-        let path=archive(&super::project_root()?,base,output,key,task["media_type"]=="image")?;
+        let path=archive(&super::project_root()?,&base,output,key,task["media_type"]=="image")?;
         let download=export_download(Path::new(&path),&directory)?;
         task["filename"]=json!(Path::new(&path).file_name().unwrap().to_string_lossy());
         task["localPath"]=json!(path); task["output_available"]=json!(true);
         task["downloadPath"]=json!(download);
         task["archiveError"]=json!(""); task["offline"]=json!(true);
+        task["remoteCleanupPending"]=json!(true);
+        super::state_store::upsert_workbench_task("remote-tasks".into(),task.clone())?;
+        if matches!(task["upscale"]["status"].as_str(),Some("queued"|"running")) {
+            task["remoteCleanupError"]=json!("原片已保存，等待自动超分完成后统一清理云端作品");
+            return super::state_store::upsert_workbench_task("remote-tasks".into(),task);
+        }
+        if task["upscale"]["status"]=="done" {
+            if let Some(output)=task["upscale"]["output"].as_str() {
+                let variant=archive(&super::project_root()?,&base,output,&format!("{}|upscale",task["archiveKey"].as_str().unwrap()),false)?;
+                let exported=export_download(Path::new(&variant),&directory)?;
+                task["upscale"]["localPath"]=json!(variant);task["upscale"]["downloadPath"]=json!(exported);
+                if task["upscale"]["filename"].is_null(){task["upscale"]["filename"]=json!(super::node_work_url(&base,task["upscale"]["output"].as_str().unwrap())?.1);}
+                if let Err(error)=finish_remote_transfer(&base,&mut task,Path::new(&variant),Path::new(&exported),true) {
+                    task["remoteCleanupError"]=json!(error);
+                    return super::state_store::upsert_workbench_task("remote-tasks".into(),task);
+                }
+            }
+        }
+        match finish_remote_transfer(&base,&mut task,Path::new(&path),Path::new(&download),false) {
+            Ok(())=>{task["remoteCleaned"]=json!(true);task["remoteCleanupPending"]=json!(false);task["remoteCleanupError"]=json!("");}
+            Err(error)=>{task["remoteCleanupError"]=json!(error);}
+        }
         super::state_store::upsert_workbench_task("remote-tasks".into(),task)
     }).await.map_err(|e|format!("本机归档任务异常：{e}"))?
 }
@@ -107,6 +168,22 @@ pub async fn archive_node_work(mut task: Value, settings: tauri::State<'_,super:
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn transfer_confirmation_requires_full_local_and_exported_copies() {
+        let root=std::env::temp_dir().join(format!("minimax-transfer-{}",super::super::now_ms()));
+        fs::create_dir_all(&root).unwrap();
+        let path=root.join("local.mp4");let exported=root.join("exported.mp4");
+        let content=b"\0\0\0\x18ftypisom-transfer";
+        let receipt=json!({"size":content.len(),"sha256":format!("{:x}",Sha256::digest(content))});
+        fs::write(&path,content).unwrap();fs::write(&exported,content).unwrap();
+        assert!(verify_transfer_copy(&path,&receipt).is_ok());
+        assert!(verify_transfer_copy(&exported,&receipt).is_ok());
+        fs::write(&exported,&content[..8]).unwrap();
+        assert!(verify_transfer_copy(&exported,&receipt).is_err());
+        fs::write(&exported,b"wrong bytes same size!!!").unwrap();
+        assert!(verify_transfer_copy(&exported,&receipt).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
     #[test]
     fn follows_cluster_media_redirect_and_preserves_encoded_filename() {
         use std::net::TcpListener;

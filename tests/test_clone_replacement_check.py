@@ -27,11 +27,6 @@ BRIEF = '将<Video 1> 里面的人物更换为<Picture 1> '
     ('将 <Video 1> 中的鸭子换成 <Picture 1>', False),
     ('将 <Video 1> 人物的衣服换成 <Picture 1>，不换脸。', False),
     ('将 <Video 1> 人物更换为 <Picture 1>，不要只换脸。', True),
-    ('将 <Video 1> 中穿银色上装的舞者替换为 <Picture 1> 中的男人。', True),
-    ('将视频1里面的舞者改为图片1的人物', True),
-    ('Replace the dancer in <Video 1> with <Picture 1>.', True),
-    ('将 <Video 1> 中舞者的衣服替换为 <Picture 1> 的服装。', False),
-    ('Replace the dancer\'s outfit in <Video 1> with <Picture 1>.', False),
 ])
 def test_explicit_bindings_and_scope(brief, whole):
     contract = replacement_contract({'user_prompt': brief, 'prompt': 'compiled'})

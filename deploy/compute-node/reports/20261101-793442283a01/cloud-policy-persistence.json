@@ -1,0 +1,29 @@
+{
+  "catalog_presets_restored_by_upgrade": 12,
+  "policy": {
+    "schema": 1,
+    "allowed_families": [
+      "Qwen2.1",
+      "H3"
+    ],
+    "excluded_names": [
+      "moody"
+    ],
+    "ready_only": true
+  },
+  "visible_presets": [
+    "qwen-default",
+    "h3-default",
+    "mystic-fl-flow",
+    "mystic-ref-flow"
+  ],
+  "defaults": {
+    "图片": "",
+    "视频": ""
+  },
+  "runtime": {
+    "version": "0.1.13",
+    "platform": "linux_x86_64",
+    "updater_protocol": 1
+  }
+}

@@ -770,6 +770,10 @@ def passthrough_prompt(request: dict) -> dict:
 
 
 def optimize_preferred_prompt(request: dict) -> dict:
+    from .lan_assistant import route_prompt
+    routed = route_prompt(request)
+    if routed is not None:
+        return routed
     from .workflow_prompt_resources import for_request
     workflow_resource = for_request(request)
     if not load_assistant_settings()["enabled"]:

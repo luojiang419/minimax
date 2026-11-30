@@ -7,6 +7,7 @@ import {installReferenceDrop} from './reference-drop.mjs';
 import {fetchApiResource,requestGenerationService} from '../generation-service.js';
 import {normalizeApiBase,submissionBase,rebaseServiceUrl,rebaseServiceMedia} from '../service-endpoint.js';
 import {prepareReferenceImage, IMAGE_STUDIO_REFERENCE_BYTES} from '../reference-image.js';
+import {connectedLan,uploadLanMaterial,assertLanTarget} from '../lan-client.js';
 import {ImageViewer} from './image-viewer.js?v=0.4.141';
 import {LocalImageEditor} from './local-edit.js?v=atlas-upstream';
 import {ImageConnection} from './browser-connection.js';
@@ -270,7 +271,8 @@ function addFiles(files) {
         continue;
       }
       try {
-        if (!appendReference({name:file.name, url:await dataUrl(file)}, epoch)) break;
+        const url=connectedLan()?(await uploadLanMaterial(API,file)).url:await dataUrl(file);
+        if (!appendReference({name:file.name, url:url.startsWith('/')?API+url:url}, epoch)) break;
       } catch (error) {
         if (epoch === referenceEpoch) notice(error.message);
       }
@@ -576,6 +578,7 @@ function renderGallery() {
       button.setAttribute('aria-label',`${isActive(job)?'生成中':labels[job.status]}：${job.prompt}`);
       if(!button.firstChild){const icon=document.createElement('i');icon.className='task-spinner';icon.setAttribute('aria-hidden','true');const title=document.createElement('strong');const detail=document.createElement('span');button.append(icon,title,detail);}
       button.querySelector('strong').textContent=job.cancel_requested&&isActive(job)?(job.phase==='cancel_failed'?'停止未确认':'取消中'):job.phase==='prompt'&&job.optimize_prompt?'优化中':job.pendingSubmission?(job.upload?.phase==='uploading'?'上传中':isActive(job)?'准备中':labels[job.status]):isActive(job)?'生成中':labels[job.status];
+      if(job.lan){button.querySelector('strong').textContent+=` · ${job.device_name}`;let owner=button.querySelector('[data-lan-owner]');if(!owner){owner=document.createElement('small');owner.dataset.lanOwner='';owner.style.cssText='display:block;text-align:right;margin-top:5px;font-size:10px';button.append(owner);}owner.textContent=job.user_name;}
       button.querySelector('span').textContent=job.pendingSubmission?(job.upload?.phase==='uploading'?`${Math.floor(job.upload.percent||0)}%`:job.message):job.status==='queued'?'排队等待':`${job.completed}/${job.total} 张`;
       let close=button.querySelector('.task-remove');
       if(!close){close=document.createElement('button');close.type='button';close.className='task-remove';close.textContent='×';button.append(close);}
@@ -713,6 +716,7 @@ $('clearAbnormal').onclick=async()=>{
   finally{clearingAbnormal=false;button.disabled=false;button.textContent='清理异常';}
 };
 const pendingQueue = new SubmissionQueue('image-studio',async(data,context)=>{
+  await assertLanTarget(data.lanServerId,data.apiBase,!data.generationApi);
   if (data.generationApi) {
     context.check();
     await context.submitting();
@@ -769,7 +773,7 @@ async function submitLocalEdit(source,payload){
   if(apiBase!==API)throw new Error('图片所属的服务已切换，请回到原服务后执行修改');
   const regions=payload.regions.map(({prompt})=>({prompt}));
   const size=`${source.width}x${source.height}`;
-  const item=await pendingQueue.add({localEdit:true,payload,apiBase,endpointMode,serviceCheck:useWorkbenchServiceCheck},
+  const item=await pendingQueue.add({localEdit:true,payload,apiBase,endpointMode,serviceCheck:useWorkbenchServiceCheck,lanServerId:connectedLan()?.device_id||''},
     {prompt:regions.map(region=>region.prompt).join(' · '),size,model:payload.model,total:1,completed:0,images:[],
       local_edit:{source_image_id:source.id,regions}});
   showJob(normalizeJob(item));renderJobs();renderGallery();
@@ -796,7 +800,7 @@ $('form').addEventListener('submit',async event=>{
   const payload={workflow_id:selectedWorkflowId(),model:$('imageModel').value,optimize_prompt:true,prompt,size:$('size').value,steps:Number($('steps').value),n:Number($('count').value),...(seed?{seed:Number(seed)}:{}),...($('transparent').checked?{transparent:true}:{}),image:state.references.map(ref=>ref.url)};
   state.submitting=true;$('generate').disabled=true;
   try {
-    const item=await pendingQueue.add({payload,apiBase:API,endpointMode,serviceCheck:useWorkbenchServiceCheck},
+    const item=await pendingQueue.add({payload,apiBase:API,endpointMode,serviceCheck:useWorkbenchServiceCheck,lanServerId:connectedLan()?.device_id||''},
       {prompt:payload.prompt,size:payload.size,total:payload.n,completed:0,images:[]});
     showJob(normalizeJob(item));renderJobs();renderGallery();
     notice('任务已保存，素材会在后台上传并自动生成，可继续添加下一条');
@@ -813,7 +817,7 @@ async function submitImageApi() {
   $('generate').disabled = true;
   try {
     payload.references = await Promise.all(references.map(url => url.startsWith('data:') ? url : generationDataUrl(url)));
-    const item = await pendingQueue.add({generationApi:true, payload, apiBase:API},
+    const item = await pendingQueue.add({generationApi:true, payload, apiBase:API,lanServerId:connectedLan()?.device_id||''},
       {prompt, size:String(payload.parameters.size ?? ''), total:Number(payload.parameters.n ?? 1),
         model:profile.model, completed:0, images:[]});
     showJob(normalizeJob(item));
@@ -966,6 +970,11 @@ window.addEventListener('message',event=>{
   }
 });
 window.addEventListener('message', async event=>{
+  if(event.source===parent&&event.data?.type==='image-studio-lan-reference'){
+    const material=event.data.material;
+    if(!state.references.some(ref=>ref.sha256===material.sha256))appendReference({name:material.filename,url:event.data.apiBase+material.url,sha256:material.sha256},referenceEpoch);
+    parent.postMessage({type:'image-studio-lan-reference-received'},'*');return;
+  }
   if(event.source!==parent||event.origin!==location.origin||event.data?.type!=='image-studio-ai-set')return;
   const items=event.data.items;
   if(!Array.isArray(items)||!items.length||items.some(item=>item.blob?.type!=='image/png'))return;

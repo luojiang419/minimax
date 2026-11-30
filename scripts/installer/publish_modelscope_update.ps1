@@ -41,6 +41,16 @@ if ($ActualSize -ne $Manifest.asset.size -or $ActualHash -ne $Manifest.asset.sha
 & (Join-Path $PSScriptRoot 'publish_h3_dependencies.ps1') -RepoId $RepoId -Feature creative-tools -VerificationPath (Join-Path $OutputPath 'creative-tools-resources-verification.json')
 & (Join-Path $PSScriptRoot 'publish_h3_dependencies.ps1') -RepoId $RepoId -VerificationPath (Join-Path $OutputPath 'h3-dependencies-verification.json')
 & (Join-Path $PSScriptRoot 'publish_h3_dependencies.ps1') -RepoId $RepoId -Feature shot -VerificationPath (Join-Path $OutputPath 'shot-dependencies-verification.json')
+& (Join-Path $PSScriptRoot 'publish_h3_dependencies.ps1') -RepoId $RepoId -Feature workflow -VerificationPath (Join-Path $OutputPath 'workflow-dependencies-verification.json')
+& (Join-Path $PSScriptRoot 'publish_h3_dependencies.ps1') -RepoId $RepoId -Feature moss -VerificationPath (Join-Path $OutputPath 'moss-dependencies-verification.json')
+if ($LASTEXITCODE -ne 0) { throw 'MOSS 完整依赖未公开验证，禁止发布工作台更新' }
+
+& (Join-Path $PSScriptRoot 'publish_h3_dependencies.ps1') -RepoId $RepoId -Feature minimax-image -VerificationPath (Join-Path $OutputPath 'minimax-image-dependencies-verification.json')
+if ($LASTEXITCODE -ne 0) { throw 'MiniMax Image依赖未公开验证' }
+& $Python (Join-Path $Root 'scripts/verify_minimax_image_models.py')
+if ($LASTEXITCODE -ne 0) { throw 'MiniMax Image模型未公开验证' }
+& $Python (Join-Path $Root 'scripts/publish_dlss5_manifest.py') --repo $RepoId --output (Join-Path $OutputPath 'dlss5-dependencies-verification.json') --publish
+if ($LASTEXITCODE -ne 0) { throw 'DLSS 5 魔塔依赖或清单校验未通过，禁止发布更新' }
 & $Python (Join-Path $Root 'scripts/verify_workflow_resources.py') --root $Root --verify-remote --output (Join-Path $OutputPath 'workflow-resources-verification.json')
 if ($LASTEXITCODE -ne 0) { throw '工作流模型与依赖尚未全部公开可下载，禁止发布安装包或更新 latest.json' }
 & $Python (Join-Path $Root 'scripts/publish_assistant_gpu_runtime.py') --output (Join-Path $OutputPath 'assistant-gpu-runtime-verification.json')

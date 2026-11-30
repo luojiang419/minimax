@@ -2,7 +2,7 @@
 import {bindWorkRatings} from './works-ratings.js';
 import {bindWorkInspector} from './works-inspector.js';
 import {isUpscaleVideo, upscaleVideoLabel} from './upscale-records.js';
-export function bindWorksBatch({root, api, context, reload, downloadSingle, currentWork, playerWork, filterChanged, cacheRatings}) {
+export function bindWorksBatch({root, api, context, reload, downloadSingle, deleteSingle, currentWork, playerWork, filterChanged, cacheRatings}) {
   const $ = selector => root.querySelector(selector);
   const selected = new Map();
   let selecting = false, visible = [], scope = '', anchor = -1, busy = false, timer, receipt;
@@ -37,10 +37,11 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle, curr
   $('.refresh-works').prepend(refreshIcon);
   const controls = document.createElement('div');
   controls.className = 'works-batch-controls';
-  controls.innerHTML = `<button type="button" class="secondary works-multiselect" aria-pressed="false">多选</button>
+  controls.innerHTML = `<button type="button" class="secondary works-multiselect" aria-pressed="false" title="Ctrl+点击加减选作品，Shift连续选择">多选</button>
     <button type="button" class="secondary works-upscale-selected" disabled>批量超分</button>
     <button type="button" class="secondary works-upscale-all">全部超分</button>
     <span class="works-selection-actions" hidden><button type="button" class="secondary works-download-selected" disabled>下载所选</button>
+    <button type="button" class="secondary works-delete-selected" disabled>删除所选</button>
     <button type="button" class="secondary works-select-page">选择本页</button>
     <button type="button" class="secondary works-selection-clear">清空选择</button></span>
     <button type="button" class="secondary works-download-all" hidden>全部下载</button>`;
@@ -105,6 +106,7 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle, curr
     $('.works-rating-filter').hidden = ctx.type === 'whitebox';
     $('.works-selection-actions').hidden = !selecting;
     $('.works-download-selected').disabled = busy || !selected.size;
+    $('.works-delete-selected').disabled = busy || !selected.size;
     $('.works-download-all').hidden = ctx.type !== 'upscaled';
     $('.works-download-all').disabled = busy || !ctx.total;
     for (const card of $('.works-grid').querySelectorAll('.work-card')) {
@@ -121,7 +123,7 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle, curr
   }
 
   function choose(work, event) {
-    if (!selecting && !event.shiftKey) {
+    if (!selecting && !event.shiftKey && !event.ctrlKey) {
       anchor = visible.indexOf(work);
       anchorChecked = true;
       return false;
@@ -234,7 +236,7 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle, curr
   }, true);
   document.addEventListener('keyup', event => { if (event.key === 'Shift') { finishRange(); rangeCancelled = false; } });
   grid.addEventListener('pointerdown', event => {
-    if (!event.shiftKey || event.button !== 0 || busy) return;
+    if (!(event.shiftKey || event.ctrlKey) || event.button !== 0 || busy) return;
     const card = event.target.closest('.work-card');
     if (!card || (event.target.closest('button,a,input') && !event.target.matches('.work-select'))) return;
     const work = visible.find(item => item.id === card.dataset.workId);
@@ -317,6 +319,28 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle, curr
     finally { busy = false; sync(); }
   }
 
+  async function deleteSelected() {
+    const works = [...selected.values()];
+    if (busy || !works.length || !window.confirm(`确定删除选中的 ${works.length} 个作品吗？`)) return;
+    busy = true; sync();
+    let deleted = 0;
+    const failures = [];
+    try {
+      for (const work of works) {
+        try {
+          await deleteSingle(work);
+          selected.delete(key(work));
+          deleted++;
+        } catch (error) {
+          failures.push(`${work.filename || work.id}：${error.message || error}`);
+        }
+      }
+      message(`已删除 ${deleted} 个作品${failures.length ? `，失败 ${failures.length} 个。${failures.join('；')}` : ''}`);
+      await reload();
+    } catch (error) { message(`已删除 ${deleted} 个作品，列表刷新失败：${error.message || error}`); }
+    finally { busy = false; sync(); }
+  }
+
   $('.works-multiselect').onclick = () => { finishRange(); selecting = !selecting; if (!selecting) { selected.clear(); anchor = -1; } sync(); };
   $('.works-selection-clear').onclick = () => { finishRange(); selected.clear(); anchor = -1; sync(); };
   $('.works-select-page').onclick = () => { finishRange(); visible.forEach(work => toggle(work, true)); anchor = -1; sync(); };
@@ -328,6 +352,7 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle, curr
   };
   dialog.addEventListener('close', () => { if (dialog.returnValue === 'confirm') start(true, dialog.querySelector('input:checked').value); });
   $('.works-download-selected').onclick = () => download(false);
+  $('.works-delete-selected').onclick = deleteSelected;
   $('.works-download-all').onclick = () => download(true);
   const ratings = bindWorkRatings({root, api, currentWork, playerWork, reload, filterChanged, cacheRatings,
     selectedWorks: () => [...selected.values()],

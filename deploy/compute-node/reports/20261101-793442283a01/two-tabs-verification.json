@@ -1,0 +1,21 @@
+{
+  "both_tabs_ready_after_refresh": true,
+  "idle_locks": 0,
+  "real_submissions": 2,
+  "results": [
+    {
+      "tab": 1,
+      "id": "5871c099dcad4e5e80d20505a3c77861",
+      "status": "queued",
+      "accepted": true
+    },
+    {
+      "tab": 2,
+      "id": "ed604219495f48ff8f2474f1354972bf",
+      "status": "queued",
+      "accepted": true
+    }
+  ],
+  "page_errors": [],
+  "asset_base": "https://uu1190121-793442283a01.westd.seetacloud.com:8443/assets/releases/ea5088b08a8a6ab4ffe2/"
+}

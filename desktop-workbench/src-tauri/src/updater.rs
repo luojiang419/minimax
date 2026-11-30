@@ -461,7 +461,8 @@ pub(crate) fn verified(path: &PathBuf, digest: &str, size: u64) -> bool {
 }
 
 #[tauri::command]
-pub async fn install_workbench_update(app: AppHandle, expected_version: String) -> Result<(), String> {
+pub async fn install_workbench_update(app: AppHandle, expected_version: String, service: tauri::State<'_, crate::ServiceState>) -> Result<(), String> {
+    let service = std::sync::Arc::clone(service.inner());
     tauri::async_runtime::spawn_blocking(move || {
         let _operation = UPDATE_OPERATION.try_lock().map_err(|_| "正在准备更新，请稍后重试".to_string())?;
         let settings = load();
@@ -477,6 +478,8 @@ pub async fn install_workbench_update(app: AppHandle, expected_version: String) 
         let agent = agents_with_timeout(&settings, Duration::from_secs(1800))?
             .into_iter().next().ok_or("更新网络配置无效")?;
         let target = ensure_installer(&dir, &update.asset, &agent)?;
+        // 旧服务确认退出后才交接更新器；不能只退出桌面留下旧 Python 占用端口。
+        crate::stop_all_services(&service, "desktop.update")?;
         crate::updater_session::launch(&target, &update.asset.sha256.to_ascii_lowercase(), update.asset.size, &update.version)?;
         app.exit(0);
         Ok(())

@@ -57,7 +57,10 @@ def test_explicit_disabled_assistant_still_submits_original(studio):
     data['assistant_enabled']=False
     page.reload()
     expect(page.locator('.assistant-master-toggle')).to_have_attribute('aria-checked','false')
+    page.wait_for_function('window.MinimaxBrowser && document.querySelector(".resolution-select").options.length === 1')
     page.locator('.dock [data-target="workbench"]').click()
+    # 本用例验证关闭助手后的提交，不依赖刷新前的防抖草稿写入。
+    page.locator('#creation-prompt-editor').fill('一只猫坐在窗边')
     page.locator('.generate').click()
     expect(page.locator('.task-list')).to_contain_text('browser-')
     assert len(data['submitted'])==1
@@ -74,4 +77,19 @@ def test_assistant_output_is_submitted_without_frontend_quality_check(studio):
     page.locator('.generate').click()
     expect(page.locator('.task-list')).to_contain_text('browser-')
     assert len(data['submitted'])==1 and output in data['submitted'][0]
+    assert not errors and not dialogs
+
+
+def test_task_prompt_view_shows_actual_input_separately_from_original_brief(studio):
+    page,data,errors,dialogs=setup(studio)
+    data['jobs']=[{'id':'optimized-task','status':'queued','created_at':1000,'mode':'keyframes',
+                  'prompt':H3,'user_brief':'一只猫坐在窗边','prompt_plan':{'story_goal':'cat'},
+                  'duration':5,'steps':8}]
+    page.locator('.refresh-tasks').click()
+    page.get_by_role('button',name='打开任务 optimize 的菜单').click()
+    page.get_by_role('menuitem',name='查看生成提示词',exact=True).click()
+    expect(page.locator('.prompt-modal')).to_have_class('modal-layer prompt-modal open')
+    expect(page.locator('.prompt-dialog h2')).to_have_text('实际生成提示词')
+    expect(page.locator('.prompt-dialog p')).to_have_text(H3)
+    expect(page.locator('.work-prompt')).to_have_value('一只猫坐在窗边')
     assert not errors and not dialogs

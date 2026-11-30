@@ -14,16 +14,17 @@ if str(ROOT) not in sys.path:
 FILES = (
     'local-assistant.js', 'local-assistant.css', 'local-assistant-downloads.js',
     'video-source-editor.js', 'video-source-editor.css', 'clone-center/clip-timeline.js',
-    'video-comparison.js', 'video-comparison-dialog.js', 'video-comparison.css',
     'compute-pool.js', 'compute-pool.css',
+    'lan-settings.js', 'lan-settings.css', 'lan-template.js', 'lan-client.js', 'lan-native.js',
     'cluster-settings.js', 'cluster-settings.css',
     'image-download.js',
+    'video-comparison.js', 'video-comparison-dialog.js', 'video-comparison.css',
     'clone-toolbar.js', 'clone-toolbar.css',
     'works-batch.js', 'works-batch.css', 'works-ratings.js', 'works-inspector.js',
     'cloud-mode/index.html', 'cloud-mode/main.js', 'cloud-mode/style.css', 'cloud-mode/browser-views.js', 'cloud-mode/browser.css',
     'mobile.css', 'page-layout.css', 'viewport.js',
     'assets.js', 'reference-image.js', 'assistant-chat.js', 'assistant-providers.js', 'cloud-h3.js', 'cloud-scope.js', 'compute-node.js', 'cloud-errors.css', 'cloud-error-zh.js', 'remote-tasks.js',
-    'demo-runtime.js', 'preview-video-controls.js', 'image-video-import.js', 'generation-eta.js', 'generation-service.js', 'service-endpoint.js', 'task-time.js', 'motion.css', 'motion.js',
+    'generation-api.js', 'generation-api.css', 'demo-runtime.js', 'preview-video-controls.js', 'image-video-import.js', 'generation-eta.js', 'generation-service.js', 'service-endpoint.js', 'task-time.js', 'motion.css', 'motion.js',
     'performance.js', 'status-refresh.js', 'acceleration-status.js', 'platform-api.js', 'platform-mode.css', 'prompt-format.js', 'media-upload.js',
     'qwen-key-settings.js', 'references.js', 'references.css', 'resolution-selectors.js', 'submission-queue.js', 'task-cleanup.js',
     'upscale-records.js', 'upscale-settings.js', 'external-model-settings.js', 'external-model-settings.css', 'workflow-center.js', 'workflow-center.css', 'workflow-picker.js', 'workflow-picker.css', 'workflow-guides.js', 'workflow-examples.js',
@@ -54,7 +55,7 @@ def desktop_outputs(root: Path = ROOT) -> dict[Path, bytes]:
     source = root / 'desktop-workbench/src'
     data = {source / folder / name: (source / name).read_bytes()
             for folder in ('clone-center', 'image-studio')
-            for name in ('media-upload.js', 'submission-queue.js', 'cloud-error-zh.js', 'viewport.js')}
+            for name in ('media-upload.js', 'submission-queue.js', 'cloud-error-zh.js', 'viewport.js', 'lan-client.js')}
     data[source / 'clone-center/references.js'] = (source / 'references.js').read_bytes()
     data[source / 'clone-center/references.css'] = (source / 'references.css').read_bytes()
     for name in ('references.js', 'references.css'):
@@ -78,6 +79,8 @@ def outputs(root: Path = ROOT) -> dict[Path, bytes]:
                 data[directory/'vendor/batch-documents'/path.name]=path.read_bytes()
     for name in ('local-assistant.js','local-assistant.css','local-assistant-downloads.js','batch-draft-store.js','batch-assistant.js','batch-documents.js','batch-execution.js','assistant-providers.js','workflow-picker.js','workflow-picker.css','workflow-guides.js','workflow-examples.js'):
         data[web/name]=(source/name).read_bytes()
+    for path in (source / 'companions').iterdir():
+        data[web / 'studio/companions' / path.name] = path.read_bytes()
     for path in (source/'workflow-guide-assets').iterdir():
         if path.is_file():
             for directory in (web,web/'studio'):
@@ -87,11 +90,12 @@ def outputs(root: Path = ROOT) -> dict[Path, bytes]:
         for path in sorted((source / folder).rglob('*')):
             if path.is_file() and not any(part in ('__pycache__', 'node_modules') for part in path.parts):
                 data[web / folder / path.relative_to(source / folder)] = path.read_bytes()
-    for name in ('generation-eta.js', 'generation-service.js', 'service-endpoint.js', 'task-time.js', 'submission-queue.js',
-                 'resolution-selectors.js', 'reference-image.js', 'motion.js', 'motion.css', 'cloud-error-zh.js', 'interval-editor.js', 'interval-editor.css', 'batch-tasks.js', 'batch-tasks.css', 'references.js', 'interval-plan.js', 'interval-submission.js', 'shot-detection.js', 'shot-model.js', 'shot-model-worker.js', 'shot-model-manifest.js', 'interval-timeline.js', 'media-upload.js'):
+    for name in ('generation-api.js', 'generation-api.css', 'generation-eta.js', 'generation-service.js', 'service-endpoint.js', 'task-time.js', 'submission-queue.js',
+                 'resolution-selectors.js', 'reference-image.js', 'lan-client.js', 'motion.js', 'motion.css', 'cloud-error-zh.js', 'interval-editor.js', 'interval-editor.css', 'batch-tasks.js', 'batch-tasks.css', 'references.js', 'interval-plan.js', 'interval-submission.js', 'shot-detection.js', 'shot-model.js', 'shot-model-worker.js', 'shot-model-manifest.js', 'interval-timeline.js', 'media-upload.js'):
         data[web / name] = generated if name=='shot-model-manifest.js' else (source / name).read_bytes()
     for name in ('clone-center','image-studio'):
         data[web / name / 'viewport.js'] = (source / 'viewport.js').read_bytes()
+        data[web / name / 'lan-client.js'] = (source / 'lan-client.js').read_bytes()
         data[web / name / 'media-upload.js'] = (source / 'media-upload.js').read_text(encoding='utf-8').encode('utf-8')
         data[web / name / 'submission-queue.js'] = (source / 'submission-queue.js').read_text(encoding='utf-8').encode('utf-8')
         data[web / name / 'cloud-error-zh.js'] = (source / 'cloud-error-zh.js').read_text(encoding='utf-8').encode('utf-8')

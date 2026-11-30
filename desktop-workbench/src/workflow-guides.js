@@ -2,7 +2,7 @@ import {workflowExample} from './workflow-examples.js';
 // 教程按官方基础用法及作者流程整理；文字示例不是已生成结果。
 const source=(label,url)=>({label,url});
 const SOURCES={
-  qwen:source('QWEN 2.1 官方说明与案例','https://huggingface.co/Qwen/Qwen-Image-2.1'),
+  qwen:source('通义万相官方说明与案例','https://huggingface.co/Qwen/Qwen-Image-2.1'),
   krea:source('Krea2 官方模型与案例','https://huggingface.co/krea/Krea-2-Turbo'),
   moody:source('Moody Krea2 作者工作流说明','https://civarchive.com/models/2743636?modelVersionId=3309448'),
   zimage:source('Z图像官方说明与案例','https://huggingface.co/Tongyi-MAI/Z-Image-Turbo'),

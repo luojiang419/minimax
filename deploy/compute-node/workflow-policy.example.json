@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "allowed_families": ["Qwen2.1", "H3"],
+  "excluded_names": ["moody"],
+  "ready_only": true
+}

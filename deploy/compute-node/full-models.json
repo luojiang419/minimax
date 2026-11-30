@@ -22,10 +22,7 @@
       ],
       "size": 20970379616,
       "candidates": [
-        "/.autodl-model/data/Comfy-Org/MiniMax-H3/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
-        "/.autodl-model/data/Comfy-Org/MiniMax-H3/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
-        "/root/ComfyUI/models/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
-        "/root/ComfyUI/models/diffusion_models/minimax/minimax_h3_ref2va_pruned_int8_convrot.safetensors"
+        "/.autodl-model/data/Comfy-Org/MiniMax-H3/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors"
       ],
       "public_only": true
     },
@@ -36,8 +33,8 @@
       ],
       "size": 27141342152,
       "candidates": [
-        "/.autodl-model/data/Comfy-Org/MiniMax-H3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
-        "/root/ComfyUI/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors"
+        "/.autodl-model/data/21/d9/d0/21d9d0bb89a9024c7116926c6c9a64e0",
+        "/.autodl-model/data/Comfy-Org/MiniMax-H3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors"
       ],
       "public_only": true
     },
@@ -48,8 +45,8 @@
       ],
       "size": 5207808496,
       "candidates": [
-        "/.autodl-model/data/Comfy-Org/MiniMax-H3/vae/minimax_h3_video_vae_fp16.safetensors",
-        "/root/ComfyUI/models/vae/minimax_h3_video_vae_fp16.safetensors"
+        "/.autodl-model/data/1e/e1/97/1ee197be90b5ed2b684d1f65ad1d9aa1",
+        "/.autodl-model/data/Comfy-Org/MiniMax-H3/vae/minimax_h3_video_vae_fp16.safetensors"
       ],
       "public_only": true
     },
@@ -60,8 +57,8 @@
       ],
       "size": 605254808,
       "candidates": [
-        "/.autodl-model/data/Comfy-Org/MiniMax-H3/vae/minimax_h3_audio_vae_fp32.safetensors",
-        "/root/ComfyUI/models/vae/minimax_h3_audio_vae_fp32.safetensors"
+        "/.autodl-model/data/63/60/ff/6360ffe68680322ddcd0c0d0274d63c3",
+        "/.autodl-model/data/Comfy-Org/MiniMax-H3/vae/minimax_h3_audio_vae_fp32.safetensors"
       ],
       "public_only": true
     },
@@ -79,7 +76,9 @@
     "comfy/text_encoders/qwen3vl_8b_int8_convrot.safetensors": {
       "size": 9350798360,
       "sha256": "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f",
-      "urls": [],
+      "urls": [
+        "https://modelscope.cn/models/Comfy-Org/Qwen-Image-2.1/resolve/5dc8a8352312860d67e07cc9bee310dc7ed3e55c/text_encoders/qwen3vl_8b_int8_convrot.safetensors"
+      ],
       "license": "Qwen RESEARCH LICENSE AGREEMENT (non-commercial research/evaluation)",
       "candidates": [
         "/.autodl-model/data/6f/32/f9/6f32f9794879cea9e29830e9262c019c"
@@ -183,6 +182,86 @@
       "public_only": true,
       "candidates": [
         "/root/ComfyUI/models/diffusion_models/minimax_h3_fastvideo_vsa_datafree_1300step_4step_int8_convrot.safetensors"
+      ]
+    },
+    "comfy/loras/minimax_h3_DMAD_4step_full_lora_avg_rank_39_bf16.safetensors": {
+      "size": 366647000,
+      "sha256": "ddfdd94f4c9a0f32bf3649bb8e98ca20db572e4db6bcd9cca546a5b33ea32d11",
+      "public_only": true,
+      "candidates": [
+        "/.autodl-model/data/5e/89/b7/5e89b7cc97dc51d936b93827948011f0"
+      ],
+      "urls": [
+        "https://huggingface.co/Kijai/MiniMax-H3-experimental/resolve/main/loras/minimax_h3_DMAD_4step_full_lora_avg_rank_39_bf16.safetensors"
+      ]
+    },
+    "comfy/checkpoints/sam3.1_multiplex_fp16.safetensors": {
+      "size": 1745546848,
+      "sha256": "9ba99c92703c2e8b4f47de2d34a539bb8e18923049e238b780d70dbe6368eb03",
+      "public_only": true,
+      "candidates": [
+        "/.autodl-model/data/91/f0/b5/91f0b5ae94a056996b0d7c3ddf035b10"
+      ],
+      "urls": [
+        "https://huggingface.co/Comfy-Org/sam3/resolve/main/checkpoints/sam3.1_multiplex_fp16.safetensors"
+      ]
+    },
+    "comfy/sams/sam_vit_b_01ec64.pth": {
+      "size": 375042383,
+      "sha256": "ec2df62732614e57411cdcf32a23ffdf28910380d03139ee0f4fcbe91eb8c912",
+      "public_only": true,
+      "candidates": [
+        "/.autodl-model/data/01/ec/64/01ec64d29a2fca3f0661936605ae66f8"
+      ],
+      "urls": [
+        "https://dl.fbaipublicfiles.com/segment_anything/sam_vit_b_01ec64.pth"
+      ]
+    },
+    "comfy/ultralytics/bbox/face_yolov8m.pt": {
+      "size": 52026019,
+      "sha256": "717923c19b3f4bbf5250b728f1fa6b2cb72a33aed1d236ea9caf0e21ad943e5f",
+      "public_only": true,
+      "candidates": [
+        "/.autodl-model/data/67/09/f8/6709f8f073346876b2f563d43ae08e7c"
+      ],
+      "urls": [
+        "https://huggingface.co/Bingsu/adetailer/resolve/main/face_yolov8m.pt"
+      ]
+    },
+    "comfy/ultralytics/segm/person_yolov8m-seg.pt": {
+      "size": 54827683,
+      "sha256": "c8ab26f517173b1fe8342d336a09f443eb61cb08dcbfc78d53fff4c2547ae81e",
+      "public_only": true,
+      "candidates": [
+        "/.autodl-model/data/85/8c/83/858c83996bd34f441c3cf3a73d11ab25"
+      ],
+      "urls": [
+        "https://huggingface.co/Bingsu/adetailer/resolve/main/person_yolov8m-seg.pt"
+      ]
+    },
+    "comfy/insightface/models/buffalo_l/det_10g.onnx": {
+      "size": 16923827,
+      "sha256": "5838f7fe053675b1c7a08b633df49e7af5495cee0493c7dcf6697200b85b5b91",
+      "public_only": true,
+      "candidates": [
+        "/.autodl-model/data/4c/10/ee/4c10eef5c9e168357a16fdd580fa8371",
+        "/.autodl-model/data/szreaper/20260224-models/insightface/models/antelopev2/scrfd_10g_bnkps.onnx",
+        "/.autodl-model/data/szreaper/20260224-models/insightface/models/buffalo_l/det_10g.onnx"
+      ],
+      "urls": [
+        "https://huggingface.co/immich-app/buffalo_l/resolve/main/detection/model.onnx"
+      ]
+    },
+    "comfy/insightface/models/buffalo_l/w600k_r50.onnx": {
+      "size": 174383860,
+      "sha256": "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43",
+      "public_only": true,
+      "candidates": [
+        "/.autodl-model/data/80/24/8d/80248d427976241cbd1343889ed132b3",
+        "/.autodl-model/data/szreaper/20260224-models/insightface/models/buffalo_l/w600k_r50.onnx"
+      ],
+      "urls": [
+        "https://huggingface.co/immich-app/buffalo_l/resolve/main/recognition/model.onnx"
       ]
     }
   }

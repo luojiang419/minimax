@@ -1,4 +1,4 @@
-import {bindImageWorkflowSelector} from './workflow-selector.js';
+import {bindImageWorkflowSelector} from './workflow-selector.js?v=0.4.182';
 import {loadExampleMaterials} from '../workflow-examples.js';
 import {taskSeconds,durationText} from './task-time.js';
 import {SubmissionQueue} from './submission-queue.js';
@@ -7,10 +7,12 @@ import {installReferenceDrop} from './reference-drop.mjs';
 import {fetchApiResource,requestGenerationService} from '../generation-service.js';
 import {normalizeApiBase,submissionBase,rebaseServiceUrl,rebaseServiceMedia} from '../service-endpoint.js';
 import {prepareReferenceImage, IMAGE_STUDIO_REFERENCE_BYTES} from '../reference-image.js';
+import {connectedLan,uploadLanMaterial,assertLanTarget} from '../lan-client.js';
 import {ImageViewer} from './image-viewer.js?v=0.4.141';
 import {LocalImageEditor} from './local-edit.js?v=atlas-upstream';
 import {ImageConnection} from './browser-connection.js';
 import {bindImageSizeSelectors} from './size-selectors.js';
+import {bindGenerationPicker,acceptsGenerationReferences,generationDataUrl,generationPath,readGenerationProfiles} from '../generation-api.js';
 import {enhanceReferenceInput, referenceEntries, remapReferences, normalizeUserReferences, validateReferences} from './references.js';
 
 const $ = id => document.getElementById(id);
@@ -28,7 +30,12 @@ let referenceSerial=0;
 const referenceId=()=>`image-ref-${Date.now()}-${++referenceSerial}`;
 const uploadPanel = createUploadPanel($('previewStage'));
 const draftKey = 'minimax-image-studio-draft-v1';
-const maxReferences = () => imageWorkflows.find(w=>w.id===selectedWorkflowId())?.max_references??($('imageModel').value==='minimax-image'?16:$('imageModel').value==='zimage'?1:$('imageModel').value==='krea2'?3:20);
+const maxReferences = () => {
+  const profile = generationImagePicker.selected();
+  if (profile) return acceptsGenerationReferences(profile) ? 20 : 0;
+  return imageWorkflows.find(w=>w.id===selectedWorkflowId())?.max_references
+    ?? ($('imageModel').value==='minimax-image'?16:$('imageModel').value==='zimage'?1:$('imageModel').value==='krea2'?3:20);
+};
 let imageWorkflows=[];
 const imageWorkflowPicker=bindImageWorkflowSelector($('imageWorkflow'),$('imageModel'),$('steps'),{onUseExample:useImageWorkflowExample});
 const selectedWorkflowId=()=>imageWorkflowPicker.id();
@@ -51,7 +58,7 @@ window.addEventListener('message',event=>{if(event.source===parent&&event.data?.
 window.addEventListener('focus',refreshWorkflows);const initialWorkflowsReady=new Promise(resolve=>setTimeout(()=>refreshWorkflows().finally(resolve),0));
 async function prepareSelectedModel(){
   const panel=$('modelPreparation');
-  if($('imageModel').value!=='minimax-image'){
+  if(generationImagePicker.selected() || $('imageModel').value!=='minimax-image'){
     modelPrepareToken++;
     modelPreparing=null;
     panel.hidden=true;
@@ -93,6 +100,27 @@ let API = /^https?:$/.test(location.protocol) && !location.hostname.endsWith('ta
 const initialApi = new URLSearchParams(location.search).get('apiBase');
 if(embedded&&normalizeApiBase(initialApi))API=normalizeApiBase(initialApi);
 const imageConnection = new ImageConnection({base:()=>API,connected:()=>Promise.all([refresh(),checkBackend()])});
+const generationImagePicker = bindGenerationPicker({
+  kind:'image', picker:$('imageGenerationApi'), fields:$('imageGenerationFields'),
+  localFields:[$('imageWorkflow').parentElement.querySelector('.workflow-picker') || $('imageWorkflow'),
+    document.querySelector('.size-settings'), $('steps').parentElement.parentElement, $('transparent').parentElement],
+  enabled:() => endpointMode !== 'node',
+  onChange(profile) {
+    $('form').noValidate = Boolean(profile);
+    $('referenceArea').classList.toggle('generation-api-inactive', Boolean(profile && !acceptsGenerationReferences(profile)));
+    renderReferences();
+    prepareSelectedModel();
+  },
+});
+async function refreshGenerationProfiles() {
+  if (endpointMode === 'node') return generationImagePicker.setProfiles([]);
+  try { generationImagePicker.setProfiles(await readGenerationProfiles(api)); }
+  catch { generationImagePicker.setProfiles([]); }
+}
+window.addEventListener('message', event => {
+  if (event.source === parent && event.data?.type === 'generation-apis-changed') void refreshGenerationProfiles();
+});
+window.addEventListener('focus', refreshGenerationProfiles);
 function notice(text, persistent=false) { $('notice').textContent=text; $('notice').hidden=false; clearTimeout(noticeTimer); if(!persistent) noticeTimer=setTimeout(()=>$('notice').hidden=true,6000); }
 function applyApiEndpoint(endpoint) {
   const base=normalizeApiBase(endpoint.apiBase);
@@ -102,6 +130,7 @@ function applyApiEndpoint(endpoint) {
   for(const image of [...state.images,...state.jobs.flatMap(job=>job.images||[]),...(state.selected?[state.selected]:[])])image.url=rebaseServiceUrl(image.url,previous,base);
   for(const ref of state.references)ref.url=rebaseServiceUrl(ref.url,previous,base);
   rebaseServiceMedia(document,previous,base);
+  queueMicrotask(refreshGenerationProfiles);
   return true;
 }
 async function api(path, options={}) {
@@ -242,7 +271,8 @@ function addFiles(files) {
         continue;
       }
       try {
-        if (!appendReference({name:file.name, url:await dataUrl(file)}, epoch)) break;
+        const url=connectedLan()?(await uploadLanMaterial(API,file)).url:await dataUrl(file);
+        if (!appendReference({name:file.name, url:url.startsWith('/')?API+url:url}, epoch)) break;
       } catch (error) {
         if (epoch === referenceEpoch) notice(error.message);
       }
@@ -548,6 +578,7 @@ function renderGallery() {
       button.setAttribute('aria-label',`${isActive(job)?'生成中':labels[job.status]}：${job.prompt}`);
       if(!button.firstChild){const icon=document.createElement('i');icon.className='task-spinner';icon.setAttribute('aria-hidden','true');const title=document.createElement('strong');const detail=document.createElement('span');button.append(icon,title,detail);}
       button.querySelector('strong').textContent=job.cancel_requested&&isActive(job)?(job.phase==='cancel_failed'?'停止未确认':'取消中'):job.phase==='prompt'&&job.optimize_prompt?'优化中':job.pendingSubmission?(job.upload?.phase==='uploading'?'上传中':isActive(job)?'准备中':labels[job.status]):isActive(job)?'生成中':labels[job.status];
+      if(job.lan){button.querySelector('strong').textContent+=` · ${job.device_name}`;let owner=button.querySelector('[data-lan-owner]');if(!owner){owner=document.createElement('small');owner.dataset.lanOwner='';owner.style.cssText='display:block;text-align:right;margin-top:5px;font-size:10px';button.append(owner);}owner.textContent=job.user_name;}
       button.querySelector('span').textContent=job.pendingSubmission?(job.upload?.phase==='uploading'?`${Math.floor(job.upload.percent||0)}%`:job.message):job.status==='queued'?'排队等待':`${job.completed}/${job.total} 张`;
       let close=button.querySelector('.task-remove');
       if(!close){close=document.createElement('button');close.type='button';close.className='task-remove';close.textContent='×';button.append(close);}
@@ -648,7 +679,13 @@ async function refresh() {
     if(current?.status==='failed'&&previous?.status!=='failed')notice(current.error||'图片生成失败',true);
   }finally{refreshing=false;if(base!==API)queueMicrotask(()=>refresh().catch(()=>{state.connectionFailed=true;}));}
 }
-async function checkBackend() { try{const selected=$('imageModel').value,workflowId=selectedWorkflowId();const status=await api('/api/image-studio/status?model='+encodeURIComponent(selected)+'&workflow_id='+encodeURIComponent(selectedWorkflowId()));if(selected!==$('imageModel').value||workflowId!==selectedWorkflowId())return;imageConnection.observe(status.browser_authenticated);$('backendStatus').textContent=status.ready?'模型已就绪':'等待模型就绪';$('backendDot').classList.toggle('ready',status.ready);$('backendAddress').textContent=status.backend_url||'';$('backendInfo').title=[status.message,status.backend_url].filter(Boolean).join('\n');}catch(error){$('backendStatus').textContent=imageConnection.requiredKey?'需要 API Key':'服务未连接';$('backendInfo').title='启动后端服务后即可生成图片';$('backendDot').classList.remove('ready');} }
+async function checkBackend() { if (generationImagePicker.selected()) {
+  $('backendStatus').textContent='使用图片生成 API';
+  $('backendDot').classList.add('ready');
+  $('backendAddress').textContent='';
+  $('backendInfo').title=generationImagePicker.selected().name;
+  return;
+} try{const selected=$('imageModel').value,workflowId=selectedWorkflowId();const status=await api('/api/image-studio/status?model='+encodeURIComponent(selected)+'&workflow_id='+encodeURIComponent(selectedWorkflowId()));if(selected!==$('imageModel').value||workflowId!==selectedWorkflowId())return;imageConnection.observe(status.browser_authenticated);$('backendStatus').textContent=status.ready?'模型已就绪':'等待模型就绪';$('backendDot').classList.toggle('ready',status.ready);$('backendAddress').textContent=status.backend_url||'';$('backendInfo').title=[status.message,status.backend_url].filter(Boolean).join('\n');}catch(error){$('backendStatus').textContent=imageConnection.requiredKey?'需要 API Key':'服务未连接';$('backendInfo').title='启动后端服务后即可生成图片';$('backendDot').classList.remove('ready');} }
 $('refresh').onclick=()=>Promise.all([refresh(),checkBackend()]).catch(error=>notice(error.message));
 $('clearAbnormal').onclick=async()=>{
   if(clearingAbnormal)return;
@@ -679,6 +716,15 @@ $('clearAbnormal').onclick=async()=>{
   finally{clearingAbnormal=false;button.disabled=false;button.textContent='清理异常';}
 };
 const pendingQueue = new SubmissionQueue('image-studio',async(data,context)=>{
+  await assertLanTarget(data.lanServerId,data.apiBase,!data.generationApi);
+  if (data.generationApi) {
+    context.check();
+    await context.submitting();
+    return uploadJson(data.apiBase + generationPath('image'), {
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({...data.payload, request_id:context.requestId}), onProgress:context.progress,
+    });
+  }
   const service=await requestGenerationService(data.apiBase,data.serviceCheck);
   if(!service.allowed)throw new Error('生成服务尚未就绪，可稍后重试');
   const previous=data.apiBase;
@@ -727,7 +773,7 @@ async function submitLocalEdit(source,payload){
   if(apiBase!==API)throw new Error('图片所属的服务已切换，请回到原服务后执行修改');
   const regions=payload.regions.map(({prompt})=>({prompt}));
   const size=`${source.width}x${source.height}`;
-  const item=await pendingQueue.add({localEdit:true,payload,apiBase,endpointMode,serviceCheck:useWorkbenchServiceCheck},
+  const item=await pendingQueue.add({localEdit:true,payload,apiBase,endpointMode,serviceCheck:useWorkbenchServiceCheck,lanServerId:connectedLan()?.device_id||''},
     {prompt:regions.map(region=>region.prompt).join(' · '),size,model:payload.model,total:1,completed:0,images:[],
       local_edit:{source_image_id:source.id,regions}});
   showJob(normalizeJob(item));renderJobs();renderGallery();
@@ -737,6 +783,11 @@ $('form').addEventListener('submit',async event=>{
   event.preventDefault();if(state.submitting)return;
   await initialWorkflowsReady;if(state.submitting)return;
   if(referencesLoading){notice('参考图片正在读取，请稍候');return;}
+  if (generationImagePicker.selected()) {
+    try { await submitImageApi(); }
+    catch (error) { notice(error.message, true); }
+    return;
+  }
   if($('imageModel').value==='krea2'&&state.references.length>3){notice('Krea2 支持最多 3 张风格参考图，请移除多余参考图');return;}
   const seed=$('seed').value.trim();if(seed&&(!/^\d+$/.test(seed)||BigInt(seed)>9007199254740991n)){notice('Seed 请输入 0～9007199254740991 的整数，留空随机');return;}
   if(state.references.length>maxReferences()){notice(`此工作流支持最多 ${maxReferences()} 张参考图，请先移除多余素材`);return;}
@@ -749,13 +800,37 @@ $('form').addEventListener('submit',async event=>{
   const payload={workflow_id:selectedWorkflowId(),model:$('imageModel').value,optimize_prompt:true,prompt,size:$('size').value,steps:Number($('steps').value),n:Number($('count').value),...(seed?{seed:Number(seed)}:{}),...($('transparent').checked?{transparent:true}:{}),image:state.references.map(ref=>ref.url)};
   state.submitting=true;$('generate').disabled=true;
   try {
-    const item=await pendingQueue.add({payload,apiBase:API,endpointMode,serviceCheck:useWorkbenchServiceCheck},
+    const item=await pendingQueue.add({payload,apiBase:API,endpointMode,serviceCheck:useWorkbenchServiceCheck,lanServerId:connectedLan()?.device_id||''},
       {prompt:payload.prompt,size:payload.size,total:payload.n,completed:0,images:[]});
     showJob(normalizeJob(item));renderJobs();renderGallery();
     notice('任务已保存，素材会在后台上传并自动生成，可继续添加下一条');
   }catch(error){notice(error.message,true);}
   finally{state.submitting=false;updateReferenceLoading(0);}
 });
+async function submitImageApi() {
+  const profile = generationImagePicker.selected();
+  const prompt = $('prompt').value.trim();
+  if (!prompt) throw new Error('请先描述想生成的画面');
+  const payload = generationImagePicker.payload(prompt);
+  const references = acceptsGenerationReferences(profile) ? state.references.map(ref => ref.url) : [];
+  state.submitting = true;
+  $('generate').disabled = true;
+  try {
+    payload.references = await Promise.all(references.map(url => url.startsWith('data:') ? url : generationDataUrl(url)));
+    const item = await pendingQueue.add({generationApi:true, payload, apiBase:API,lanServerId:connectedLan()?.device_id||''},
+      {prompt, size:String(payload.parameters.size ?? ''), total:Number(payload.parameters.n ?? 1),
+        model:profile.model, completed:0, images:[]});
+    showJob(normalizeJob(item));
+    renderJobs();
+    renderGallery();
+    notice('任务已加入图片 API 生成队列');
+  } finally {
+    state.submitting = false;
+    updateReferenceLoading(0);
+  }
+}
+void refreshGenerationProfiles();
+
 function promptRecord(){
   const current=state.jobs.find(job=>job.id===state.currentJob);
   return state.progressVisible&&current?current:state.selected||current;
@@ -895,6 +970,11 @@ window.addEventListener('message',event=>{
   }
 });
 window.addEventListener('message', async event=>{
+  if(event.source===parent&&event.data?.type==='image-studio-lan-reference'){
+    const material=event.data.material;
+    if(!state.references.some(ref=>ref.sha256===material.sha256))appendReference({name:material.filename,url:event.data.apiBase+material.url,sha256:material.sha256},referenceEpoch);
+    parent.postMessage({type:'image-studio-lan-reference-received'},'*');return;
+  }
   if(event.source!==parent||event.origin!==location.origin||event.data?.type!=='image-studio-ai-set')return;
   const items=event.data.items;
   if(!Array.isArray(items)||!items.length||items.some(item=>item.blob?.type!=='image/png'))return;

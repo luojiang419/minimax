@@ -32,6 +32,7 @@ import { pageCount, lastOffset, worksFailure, LatestRequest, combineAbortSignals
 import {NODE_MODE_KEY, NODE_STORAGE_KEY, normalizeNodeAddress, savedNodeAddress, probeNode} from './compute-node.js';
 import {ComputePool,bindComputePool} from './compute-pool.js';
 import {bindLanSettings} from './lan-settings.js';
+import {createNativeLanBridge} from './lan-native.js';
 import {connectedLan,lanAssistantProviders,lanAssistantCommand,uploadLanMaterial,lanMyWorks,assertLanTarget} from './lan-client.js';
 import {StatusRefresh, boundedStatus, fetchStatusJson} from './status-refresh.js';
 import {abnormalTask} from './task-cleanup.js';
@@ -48,7 +49,10 @@ const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
 const resolutionControls = bindResolutionSelectors(qs('.resolution-select'), qs('.aspect-select'), qs('.resolution-size-select'));
 const nativeInvoke = window.__TAURI__.core.invoke;
-const invoke = (name,args) => {
+const nativeLan=createNativeLanBridge(nativeInvoke,{browser:Boolean(window.MinimaxBrowser)});
+const invoke = async (name,args) => {
+  await nativeLan.ready;
+  if(nativeLan.handles(name))return nativeLan.invoke(name,args);
   if ((connectedLan() && ['get_assistant_settings','set_assistant_enabled','save_assistant_providers','fetch_assistant_models','chat_assistant_api','optimize_server_prompt','optimize_assistant_prompt','local_assistant'].includes(name)) || (window.MinimaxLan?.server_enabled&&['optimize_server_prompt','optimize_assistant_prompt'].includes(name))) {
     return lanAssistantCommand(LOCAL_API,name,args);
   }
@@ -102,14 +106,21 @@ function sendLanContext(){
 qsa('.image-studio-frame,.clone-center-frame').forEach(frame=>frame.addEventListener('load',sendLanContext));
 const lanSettingsUI = bindLanSettings(root, {
   base:()=>LOCAL_API, prepare:async()=>{
-    await ensureLocalEndpoint(false,true);
     if(!window.MinimaxBrowser){
+      await nativeLan.ready;
+      const endpoint=await nativeLan.endpoint();
+      LOCAL_API=endpoint.web_url;
+      if(!isNode())API=LOCAL_API;
       lanNativeIdentity=await nativeInvoke('lan_device_identity')||'';
-      if(!lanNativeIdentity)throw new Error('局域网协作需要已启动的本机工作台服务；纯远程节点模式不启动本地运行环境');
       const response=await fetch(LOCAL_API+'/api/lan/info');
       if(!response.ok||(await response.json()).device_id!==lanNativeIdentity)throw new Error('当前端点不是本机工作台服务，未修改连接或设置');
-    }
+    }else await ensureLocalEndpoint(false,true);
   }, invoke,
+  activateLocal:async()=>{
+    if(!(await ensureServiceRuntime()))throw new Error('本机运行环境尚未准备完成');
+    await nativeInvoke('start_aux_service');
+    await ensureLocalEndpoint(true,true);
+  },
   showGroup:group=>showSettingsGroup(group),
   showWorks:()=>{runtime.worksMine=true;showPage('works');loadWorks({force:true});},
   onChange:async state=>{
@@ -3465,6 +3476,7 @@ function renderOverview(service, apiStatus = null, resources = null) {
     for (const button of qsa('.service-actions button')) {
       if (!button.textContent.includes('缓存') && !button.classList.contains('service-copy-address')) button.disabled = isNode();
     }
+    if(connectedLan())for(const button of qsa('.start-service,.stop-service,.restart-service,.settings-stop-service,.settings-restart-service'))button.disabled=true;
     qs('.quick-open-output span').textContent = isNode() ? '查看节点作品' : '打开生成目录';
     qs('.storage-open-output').textContent = isNode() ? '查看节点作品' : '打开';
     renderServiceAddress();
@@ -3581,6 +3593,7 @@ async function refreshOverview({force = false} = {}) {
 }
 
 async function runServiceCommand(command, pendingLabel) {
+  if(connectedLan()){notifyError(new Error('已连接服务器，请在服务器设备上管理生成服务'));return;}
   if (isNode()) throw new Error('当前使用远端算力节点，请在节点主机管理服务');
   if (runtime.serviceCommandRunning) return;
   if (['start_service','start_aux_service','restart_service'].includes(command)) {
@@ -3692,7 +3705,7 @@ async function loadPerformanceSettings() {
     const previousSource = `${isNode()}:${API}`;
     let settings = await invoke("get_panel_settings");
     if (!window.MinimaxBrowser) await computePool.restore(settings.compute_nodes, settings.compute_node_address, settings.compute_nodes_configured);
-    if (!window.MinimaxCloudPortal) {
+    if (!window.MinimaxCloudPortal && !(window.MinimaxLan?.native_client&&!connectedLan())) {
       try {
         const policy = await invoke('workflow_center', {request:{action:'hardware_policy',desktop:!window.MinimaxBrowser}});
         videoWorkflowUI?.setPolicy(policy);

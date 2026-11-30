@@ -25,6 +25,7 @@ mod service_diagnostics;
 mod service_upgrade;
 mod canvas;
 mod service_control;
+mod lan_client;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -2816,6 +2817,7 @@ fn main() {
             if let Ok(mut settings) = app.state::<SettingsState>().lock() {
                 *settings = load_settings();
             }
+            lan_client::initialize();
             if let (Some(window), Some(icon)) =
                 (app.get_webview_window("main"), app.default_window_icon())
             {
@@ -2969,6 +2971,8 @@ fn main() {
             open_work_video_path,
             open_collaboration_path,
             lan_device_identity,
+            lan_client::lan_client_endpoint,
+            lan_client::lan_client_state,
             list_local_works,
             persist_work_ratings,
             delete_local_image_work,
@@ -2981,6 +2985,7 @@ fn main() {
         ])
         .run(context)
         .expect("启动 MiniMax H3 一体化工作台失败");
+    lan_client::shutdown();
 }
 
 fn refresh_webview_cache<R: tauri::Runtime>(app: &tauri::App<R>) {

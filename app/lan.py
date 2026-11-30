@@ -865,6 +865,15 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
                 if method == 'POST' and path == '/api/workbench/command/chat_assistant_api':
                     payload = await request.json()
                     return JSONResponse(await asyncio.to_thread(runtime.assistants.chat, payload.get('request', {})))
+                if method == 'POST' and path.startswith('/api/workbench/command/'):
+                    command = path.rsplit('/', 1)[-1]
+                    read_only = command in {'get_upscale_settings', 'get_external_models', 'companion_integration'}
+                    payload = await request.json()
+                    if command == 'workflow_center' and payload.get('request', {}).get('action', 'state') in {'state', 'hardware_policy', 'download_status', 'resource_content'}:
+                        read_only = True
+                    if read_only:
+                        from .browser_settings import execute
+                        return JSONResponse(await asyncio.to_thread(execute, command, payload, runtime.root))
                 if method not in {'GET', 'HEAD', 'OPTIONS'} and (path.startswith('/api/workbench/command/') or path.startswith('/api/qwen-keys')):
                     if path != '/api/workbench/command/optimize_server_prompt':
                         raise HTTPException(403, '客户机只使用服务器配置，不能修改服务器助手')

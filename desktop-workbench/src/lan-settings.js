@@ -1,6 +1,6 @@
 import {lanTemplate} from './lan-template.js';
 
-export function bindLanSettings(root, {base, prepare, onChange, invoke, showGroup, showWorks}) {
+export function bindLanSettings(root, {base, prepare, onChange, invoke, showGroup, showWorks, activateLocal}) {
   const pane = root.querySelector('[data-setting-pane="lan"]');
   const shadow = pane.attachShadow({mode:'open'});
   shadow.innerHTML = `<link rel="stylesheet" href="${new URL('./lan-settings.css', import.meta.url)}">${lanTemplate}`;
@@ -101,13 +101,14 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
   }
   function renderState() {
     const connected = Boolean(state.server);
-    $('#server-toggle').disabled=false;$('#save-device').disabled=false;$('#route-badge').hidden=false;
+    $('#server-toggle').disabled=connected;$('#save-device').disabled=false;$('#route-badge').hidden=false;
     pane.classList.toggle('local-server', state.server_enabled);
     if (!shadow.activeElement?.matches('input')) {
       $('#device-name').value = state.device_name;
       $('#access-code').value = state.access_code;
     }
-    $('.device-address strong').textContent = state.self.address||'未连接局域网';
+    $('.device-address strong').textContent = state.self.address||(state.native_client?'客户端模式 · 自动发现':'未连接局域网');
+    $('#code-help').textContent=state.native_client?'启用本机服务器后，其他设备可凭访问码连接':'其他设备连接时需输入访问码';
     $('#compute-toggle').setAttribute('aria-checked', String(state.compute_enabled && !connected));
     $('#compute-toggle').disabled = connected || state.server_enabled;
     $('#server-toggle').setAttribute('aria-checked', String(state.server_enabled));
@@ -161,8 +162,8 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
     await apply(await post('/api/lan/local/settings',{device_name:$('#device-name').value,access_code:$('#access-code').value}));
     notify('设备设置已保存');
   });
-  $('#compute-toggle').onclick = action(async()=>apply(await post('/api/lan/local/settings',{compute_enabled:!state.compute_enabled})));
-  $('#server-toggle').onclick = action(async()=>apply(await post('/api/lan/local/settings',{server_enabled:!state.server_enabled})));
+  $('#compute-toggle').onclick = action(async()=>{if(state.native_client&&!state.compute_enabled&&activateLocal)await activateLocal();await apply(await post('/api/lan/local/settings',{compute_enabled:!state.compute_enabled}));});
+  $('#server-toggle').onclick = action(async()=>{if(state.native_client&&!state.server_enabled&&activateLocal)await activateLocal();await apply(await post('/api/lan/local/settings',{server_enabled:!state.server_enabled}));});
   $('#disconnect').onclick = action(async()=>apply(await post('/api/lan/local/disconnect')));
   $('#reveal-code').onclick = () => {const reveal=$('#access-code').type==='password';$('#access-code').type=reveal?'text':'password';$('#reveal-code').textContent=reveal?'隐藏':'显示';};
   $('#connect-form').onsubmit = async event => {

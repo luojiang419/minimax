@@ -91,6 +91,13 @@ def status():
     return {'ready': True, 'queue': {'running_count': len(FakeJobs().list_active_jobs()), 'queued_count': 0}}
 
 
+@app.get('/api/config')
+def generation_config():
+    return {'resolutions':['0.2MP 16:9 - 608x352'],
+            'defaults':{'resolution':'0.2MP 16:9 - 608x352','duration':2,'steps':8},
+            'acceleration_mode':'standard'}
+
+
 @app.post('/api/upscale')
 def upscale(payload:dict):
     identifier=uuid.uuid4().hex

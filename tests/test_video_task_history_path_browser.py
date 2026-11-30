@@ -93,7 +93,8 @@ def test_completed_lan_card_uses_work_id_for_thumbnail():
     normal_thumbnail = '/api/work-thumbnail/' + quote(old_name)
     rows = [
         {'id': task_id, 'lan': True, 'status': 'done', 'created_at': 200, 'device_name': 'DESKTOP-SBO76PS',
-         'user_name': 'Administrator', 'output': f'/api/lan/works/{work_id}/file'},
+         'user_name': 'Administrator', 'output': f'/api/lan/works/{work_id}/file', 'acceleration_mode': 'sage_attention'},
+        {'id': 'prepare-canceled', 'lan': True, 'status': 'canceled', 'created_at': 250, 'device_name': '主机'},
         {'id': 'old-video', 'status': 'done', 'created_at': 100, 'output': '/outputs/' + quote(old_name)},
     ]
     thumbnail = BytesIO()
@@ -101,7 +102,10 @@ def test_completed_lan_card_uses_work_id_for_thumbnail():
     requests = []
     def api(route):
         path = urlsplit(route.request.url).path
-        if path == '/api/job-history':
+        if path == '/api/job-history/failed' and route.request.method == 'DELETE':
+            rows[:] = [row for row in rows if row['id'] != 'prepare-canceled']
+            route.fulfill(json={'deleted_ids': ['prepare-canceled'], 'deleted_count': 1})
+        elif path == '/api/job-history':
             route.fulfill(json={'items': rows, 'total': len(rows)})
         elif path.endswith('/thumbnail') or '/api/work-thumbnail/' in path:
             requests.append(path)
@@ -131,6 +135,13 @@ def test_completed_lan_card_uses_work_id_for_thumbnail():
                 expect(card.locator('.task-thumbnail')).not_to_contain_text('点击查看')
             assert lan_thumbnail in requests and normal_thumbnail in requests
             assert f'/api/lan/works/{task_id}/thumbnail' not in requests
+            expect(page.locator(f'.task-card[data-job-id="{task_id}"]')).to_contain_text('SageAttention')
+            canceled = page.locator('.task-card[data-job-id="prepare-canceled"]')
+            expect(canceled.locator('strong')).to_have_text('已取消 · 主机')
+            page.locator('.clear-failed-tasks').click()
+            expect(page.locator('.task-cleanup-status')).to_contain_text('已清理 1 条异常任务')
+            expect(canceled).to_have_count(0)
+            expect(page.locator(f'.task-card[data-job-id="{task_id}"]')).to_be_visible()
             browser.close()
     finally:
         server.shutdown()

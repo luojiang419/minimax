@@ -85,6 +85,7 @@ export class RemoteTaskArchive {
       resolution:raw.resolution||raw.request?.resolution||previous.resolution,
       duration:raw.duration||raw.request?.output_duration||previous.duration,
       steps:raw.steps??raw.request?.steps??previous.steps,seed:raw.seed??raw.request?.seed??previous.seed,
+      acceleration_mode:raw.acceleration_mode??previous.acceleration_mode,
       requestId:raw.requestId||previous.requestId,
       phase:Object.hasOwn(raw,'phase')?raw.phase:previous.phase,message:raw.message??previous.message,
       progress:raw.progress??raw.percent??previous.progress,

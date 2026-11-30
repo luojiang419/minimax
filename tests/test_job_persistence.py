@@ -149,6 +149,30 @@ class JobPersistenceTests(unittest.TestCase):
             manager.cancel(job.id)
 
         cancel_prompt.assert_called_once_with("comfy-prompt")
+        self.assertEqual(manager.get(job.id).status, "canceled")
+
+    def test_cancel_after_backend_completion_preserves_video(self) -> None:
+        manager = JobManager(store=JobStore(self.database), library=FakeLibrary(), migrate_legacy=False)
+        self.managers.append(manager)
+        directory = Path(self.temp_dir.name)
+        with patch.object(manager._executor, "submit") as submit:
+            job = manager.create(REQUEST)
+
+        def run_prompt(*_args, **kwargs):
+            kwargs["on_submitted"]("finished-prompt")
+            with patch.object(manager._comfy, "cancel_prompt", return_value=False):
+                self.assertEqual(manager.cancel(job.id).status, "running")
+            output = directory / "finished-prompt.mp4"
+            output.write_bytes(b"video")
+            return output
+
+        with patch("app.jobs.WEB_OUTPUT_DIR", directory), patch.object(manager._comfy, "run_prompt", side_effect=run_prompt):
+            run, *args = submit.call_args.args
+            run(*args)
+        saved = manager.get(job.id)
+        self.assertEqual(saved.status, "done")
+        self.assertTrue((directory / Path(saved.output).name).is_file())
+        self.assertEqual(manager._library.items[0]["id"], job.id)
 
     def test_prompt_submitted_after_cancel_is_immediately_stopped(self) -> None:
         manager = self.manager()
@@ -238,14 +262,14 @@ class JobPersistenceTests(unittest.TestCase):
 
         def enqueue(filename, settings):
             self.assertFalse(locked)
-            self.assertEqual(settings['engine'], 'seedvr2')
+            self.assertEqual(settings['engine'], 'realesrgan')
             self.assertTrue(settings['auto_upscale'])
             self.assertEqual((output_dir / filename).read_bytes(), b'original-video')
             self.assertEqual(JobStore(self.database).get(job.id)['upscale'], {'status': 'running'})
             submitted.append(filename)
             return worker
 
-        save_upscale_settings({'engine': 'seedvr2', 'auto_upscale': True}, root)
+        save_upscale_settings({'engine': 'realesrgan', 'auto_upscale': True}, root)
         manager = JobManager(store=JobStore(self.database), library=FakeLibrary(), migrate_legacy=False, queue_upscale=enqueue)
         self.managers.append(manager)
         with patch.object(manager._executor, 'submit') as submit:

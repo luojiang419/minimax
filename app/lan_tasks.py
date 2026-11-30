@@ -30,7 +30,7 @@ DISPLAY_FIELDS = frozenset(('mode', 'prompt', 'user_brief', 'prompt_plan', 'reso
 RESULT_FIELDS = DISPLAY_FIELDS | frozenset(('status', 'phase', 'message', 'progress', 'percent', 'error', 'started_at',
     'completed_at', 'finished_at', 'elapsed_seconds', 'run_seconds', 'running_at', 'sampling_timing', 'model_preparation',
     'requested_resolution', 'resolution_adjustment', 'workflow', 'raw_prompt', 'optimized_prompt', 'prompt_optimizer',
-    'total', 'completed', 'generation_mode', 'reference_count', 'name'))
+    'total', 'completed', 'generation_mode', 'reference_count', 'name', 'acceleration_mode', 'reference_model'))
 IMAGE_FIELDS = frozenset(('model', 'requested_model', 'width', 'height', 'size', 'resolution', 'steps', 'seed', 'prompt',
     'raw_prompt', 'optimized_prompt', 'transparent', 'workflow', 'created_at', 'generation_mode', 'prompt_optimizer'))
 CLONE_FIELDS = frozenset(('input_mode', 'reference_mode', 'reference_type', 'source_id', 'depth_id', 'analysis_id', 'region_id',
@@ -78,6 +78,16 @@ class LanTaskBroker:
 
     def present(self, row):
         item = {key: value for key, value in row.items() if key not in {'payload', 'node'}}
+        if row['kind'] == 'video' and row['status'] in SUCCESS:
+            work = self.video_work(row)
+            storage = self.runtime.storage
+            item['output_available'] = bool(work and (
+                Path(work['local_path']).is_file() or storage.local_video_source(work)
+            ))
+            if not item.get('acceleration_mode') and row.get('node') and not row['node']['base_url']:
+                worker = self.runtime.store.get('workers', row['id'])
+                if worker:
+                    item['acceleration_mode'] = worker['record'].get('acceleration_mode')
         if row['kind'] == 'clone':
             item['kind'] = 'generate'
         if row['kind'] == 'upscale':
@@ -90,6 +100,24 @@ class LanTaskBroker:
 
     def rows(self, kind=None):
         return [self.present(row) for row in self.runtime.store.rows('tasks') if kind is None or row['kind'] == kind or kind == 'image' and row['kind'].startswith('image')]
+
+    def video_work(self, row):
+        works = row.get('works') or []
+        return self.runtime.store.get('works', works[0]['id']) if works else None
+
+    def clear_abnormal_videos(self, owner_id=None):
+        store = self.runtime.store
+        deleted = []
+        with self.lock:
+            for row in store.rows('tasks'):
+                if row['kind'] != 'video' or row['status'] not in FINAL or owner_id and row['owner_id'] != owner_id:
+                    continue
+                work = self.video_work(row)
+                if work and self.runtime.storage.work_file(work):
+                    continue
+                store.delete('tasks', row['id'])
+                deleted.append(row['id'])
+        return deleted
 
     def cancel(self, identifier):
         with self.lock:
@@ -255,6 +283,7 @@ class LanTaskBroker:
                 if raw.get('upscale'):
                     safe['upscale'] = {key: value for key, value in raw['upscale'].items() if key in {'status', 'output', 'error', 'filename'}}
                 row.update(safe, **metadata, execution_device=node.get('device_name', '本机'))
+                row['phase'] = raw.get('phase') or raw['status']
                 if raw['status'] in SUCCESS or row['kind'].startswith('image') and raw['status'] in FINAL and raw.get('images'):
                     if (raw.get('upscale') or {}).get('status') in {'queued', 'running'}:
                         # 原片已生成；执行端保留的采样计时已到期，继续下发会被显示为“合成保存”超时。

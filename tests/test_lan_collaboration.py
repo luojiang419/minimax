@@ -118,6 +118,61 @@ def test_material_deduplication_and_verified_shared_storage(tmp_path):
     assert source.is_file() and Path(work['local_path']).is_file()
 
 
+def test_video_history_cleans_terminal_rows_and_recovers_verified_local_movie(devices):
+    server, _, _, client, _ = devices
+    url, root = server['url'], server['root']
+    config = LanConfig(root)
+    store = CollaborationStore(root)
+    owner = config.data['device_id']
+    client_id = LanConfig(client['root']).data['device_id']
+    output_dir = root / 'outputs/web'
+    output_dir.mkdir(exist_ok=True)
+    source = output_dir / '原片.mp4'
+    source.write_bytes((root.parent / 'sample.mp4').read_bytes())
+    storage = LanStorage(type('Runtime', (), {'root': root, 'store': store, 'config': config})(),
+                         root / 'input', output_dir)
+    now = time.time()
+    work = storage.publish(source, {'id': 'abc123', 'job_id': 'done', 'task_kind': 'video',
+                                   'media_type': 'video', 'source_filename': source.name,
+                                   'owner_id': owner, 'created_at': now})
+    missing = storage.publish(source, {'id': 'de1e7ed', 'job_id': 'missing', 'task_kind': 'video',
+                                      'media_type': 'video', 'source_filename': 'missing.mp4',
+                                      'owner_id': owner, 'created_at': now})
+    Path(work['local_path']).unlink()
+    Path(missing['local_path']).unlink()
+    for identifier, status, device, works in (
+        ('done', 'done', owner, [work]),
+        ('missing', 'done', owner, [missing]),
+        ('failed', 'error', owner, []),
+        ('canceled', 'canceled', client_id, []),
+        ('waiting', 'running', owner, []),
+    ):
+        store.save('tasks', identifier, {'id': identifier, 'kind': 'video', 'status': status,
+                                         'owner_id': device, 'lan': True,
+                                         'node': {'base_url': 'http://127.0.0.1:1', 'configured': True} if identifier == 'waiting'
+                                         else {'base_url': ''} if identifier == 'done' else None,
+                                         'created_at': now, 'works': works, 'payload': {'prompt': identifier},
+                                         'cancel_requested': status == 'canceled'})
+    store.save('workers', 'failed', {'id': 'failed', 'raw_id': 'local-failed', 'record': {'status': 'error'}})
+    store.save('workers', 'done', {'id': 'done', 'raw_id': 'local-done', 'record': {'acceleration_mode': 'sage_attention'}})
+    httpx.post(client['url']+'/api/lan/local/connect', json={'base_url': url, 'access_code': '0007'}).raise_for_status()
+    assert httpx.delete(client['url'] + '/api/job-history/failed').raise_for_status().json()['deleted_ids'] == ['canceled']
+    before = httpx.get(url + '/api/job-history').raise_for_status().json()['items']
+    assert {row['id']: row.get('output_available') for row in before if row['status'] == 'done'} == {
+        'done': True, 'missing': False}
+    assert next(row for row in before if row['id'] == 'done')['acceleration_mode'] == 'sage_attention'
+    assert httpx.get(url + missing['output']).status_code == 410
+    response = httpx.get(url + work['output']).raise_for_status()
+    assert response.content == source.read_bytes()
+    assert file_digest(work['local_path']) == work['sha256']
+    assert httpx.get(url + '/api/jobs/done/download').raise_for_status().content == response.content
+    assert set(httpx.delete(url + '/api/job-history/failed').raise_for_status().json()['deleted_ids']) == {'missing', 'failed'}
+    after = httpx.get(url + '/api/job-history').raise_for_status().json()['items']
+    assert {row['id'] for row in after} == {'done', 'waiting'}
+    assert store.get('workers', 'failed')['raw_id'] == 'local-failed'
+    assert source.is_file()
+
+
 def test_isolated_clients_server_workers_and_assistant_balance(devices):
     server, worker_b, worker_c, client_a, client_d = devices
     server_url = server['url']

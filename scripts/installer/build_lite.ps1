@@ -46,7 +46,7 @@ try {
     }
     $manifest = [ordered]@{
         version = $version
-        notes = 'MiniMax Lite 完整客户端，接入独立魔塔更新通道，后续持续推送功能升级。'
+        notes = '修复服务器已有超分成片识别，生成页支持原片与超分切换，作品卡片标注已有超分及超分成片。'
         asset = [ordered]@{
             name = [IO.Path]::GetFileName($installer)
             url = "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/lite/releases/$version/$([IO.Path]::GetFileName($installer))"

@@ -149,10 +149,10 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle, dele
     checkbox.checked = selected.has(key(work));
     checkbox.addEventListener('click', event => { event.stopPropagation(); choose(work, event); });
     card.prepend(checkbox);
-    if (isVariant(work)) {
+    if (isVariant(work) || work.has_upscaled) {
       const badge = document.createElement('span');
       badge.className = 'work-upscale-badge';
-      badge.textContent = upscaleVideoLabel(work.filename);
+      badge.textContent = isVariant(work) ? upscaleVideoLabel(work.filename) : '已有超分';
       card.querySelector('.work-image').append(badge);
     }
     card.addEventListener('dragstart', event => { if (selecting || event.shiftKey) event.preventDefault(); });

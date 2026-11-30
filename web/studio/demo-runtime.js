@@ -1,3 +1,4 @@
+import {attachServerUpscales,serverUpscaleWorks} from './lan-upscales.js';
 import {bindVideoComparison,saveComparisonSources} from './video-comparison.js';
 import {loadExampleMaterials} from './workflow-examples.js';
 import {mountCloneHeader} from './clone-toolbar.js';
@@ -2082,9 +2083,9 @@ async function loadTasks() {
         const activeItems = activeData.items || [];
         const activeSignature = JSON.stringify(activeItems.map(job => [job.id,job.status]));
         if (activeSignature !== runtime.activeSignature || runtime.taskItems.some(job => job.upscale?.status === 'running') || Date.now() - runtime.tasksLoadedAt > 30000) {
-          const history = await api("/api/job-history?limit=100&order=desc");
+          const [history, serverUpscales] = await Promise.all([api("/api/job-history?limit=100&order=desc"), window.MinimaxLite ? serverUpscaleWorks(api) : Promise.resolve([])]);
           if (historyGeneration !== taskHistoryGeneration) return;
-          runtime.taskItems = history.items || [];
+          runtime.taskItems = window.MinimaxLite ? attachServerUpscales(history.items || [], serverUpscales) : history.items || [];
           runtime.tasksLoadedAt = Date.now();
           runtime.activeSignature = activeSignature;
         }

@@ -300,6 +300,10 @@ namespace MiniMaxBootstrap {
                         Engine.Progress=(done,size)=> {if((DateTime.UtcNow-last).TotalMilliseconds<150)return;last=DateTime.UtcNow;BeginInvoke((Action)(()=> {downloaded=done;total=size;fraction=Math.Min(1,(double)done/Math.Max(1,size));if(view!="downloading")SetView("downloading");Invalidate(new Rectangle(42,578,676,138));}));};
                         try {
                             if(inspectOnly)using(Engine.Lock(root)) {
+#if !OFFLINE_RESOURCES
+                                Engine.ResolveNewerApplication(root,manifest,cancellation.Token);
+                                Engine.RefreshModelCatalog(root,manifest);
+#endif
                                 var result=Engine.Inspect(root,cache,manifest,features,cancellation.Token);foreach(string issue in result.issues)Engine.Log(issue);
                                 inspectionIssues=result.issues.Count;
                                 Engine.Log(result.issues.Count==0?"所选功能检查通过，无需修复。":"检查完成，需补齐约 "+(result.bytes/1073741824.0).ToString("F2")+" GiB。点击右侧按钮自动补齐。");

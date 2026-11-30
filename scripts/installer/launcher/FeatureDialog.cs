@@ -17,8 +17,8 @@ namespace MiniMaxBootstrap {
             BackColor=dark?Color.FromArgb(27,27,27):Color.FromArgb(247,248,246);ForeColor=dark?Color.FromArgb(240,238,233):Color.FromArgb(34,43,38);
             using(var path=LauncherForm.Round(new RectangleF(0,0,664,650),20))Region=new Region(path);
             Text="选择创作功能";AccessibleName=Text;
-            string[] titles={"本地 H3 视频与全部模型变体","参考视频 Ref2VA","本地 Qwen 图片创作","图片透明背景处理","完整克隆分析与超分"};
-            string[] descriptions={"包含基础模型、Turbo、扩展 LoRA 与编码器。","完整准备参考视频生成模型。","完整准备图片生成与编辑模型。","自动准备隔离环境与抠图模型。","包括语义分析、深度、质量分割、SAM2 跟踪与超分。"};
+            string[] titles={"本地 H3 视频与基础模型","参考视频 Ref2VA","本地 Qwen 图片创作","图片透明背景处理","完整克隆分析与超分"};
+            string[] descriptions={"准备标准视频、Turbo 与编码器；扩展模型在工作台按需下载。","完整准备参考视频生成模型。","完整准备图片生成与编辑模型。","自动准备隔离环境与抠图模型。","包括语义分析、深度、质量分割、SAM2 跟踪与超分。"};
 #if OFFLINE_RESOURCES
             descriptions=new[]{"标准、Turbo、VSA 与扩展权重，均从本地安装。","Ref2VA 权重从离线分卷补齐。","图片生成与编辑模型离线补齐。","从本地补齐隔离环境与抠图模型。","语义分析、深度、跟踪、Real-ESRGAN 与 VOSR2。"};
 #endif

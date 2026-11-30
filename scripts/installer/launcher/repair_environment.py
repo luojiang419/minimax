@@ -40,9 +40,16 @@ def probe(root: Path):
     emit(100, "Python、推理模块和媒体工具检查通过")
 
 
-def load_resources():
+def load_resources(root=None):
     path = Path(__file__).with_name("resources.json")
-    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    resources = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    if root is not None:
+        support = resources.setdefault("support", {})
+        for key, filename in (("launcher", "launcher-dependencies.json"), ("clone", "clone-models.json")):
+            current = root / "scripts" / filename
+            if current.is_file():
+                support[key] = json.loads(current.read_text(encoding="utf-8-sig"))
+    return resources
 
 
 def extra_environment(root: Path, resources: dict, repair: bool):
@@ -300,7 +307,7 @@ def main():
     root = Path(sys.argv[1]).resolve()
     operation = sys.argv[2]
     features = set(filter(None, sys.argv[3].split(",")))
-    resources = load_resources()
+    resources = load_resources(root)
     if operation == 'verify':
         (root / 'outputs/launcher/readiness.json').unlink(missing_ok=True)
         if resources.get('schema') == 2 and any(not any(m['feature'] == feature for m in resources.get('models', [])) for feature in features - {'background'}):

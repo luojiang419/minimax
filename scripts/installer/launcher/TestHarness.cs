@@ -78,9 +78,19 @@ namespace MiniMaxBootstrap {
                 if(operation=="lock") {using(Engine.Lock(args[1])) {using(Engine.Lock(args[1])) {}}return 0;}
                 if(operation=="validate") {Engine.Validate(Engine.Json.Deserialize<Manifest>(File.ReadAllText(args[1])));return 0;}
                 if(operation=="stub-install") return 1;
-                if(operation=="maintain" || operation=="maintain-full" || operation=="maintain-daily") {
+                if(operation=="resolve") {
+                    var manifest=Engine.Json.Deserialize<Manifest>(File.ReadAllText(args[2]));
+                    Engine.ResolveNewerApplication(args[1],manifest,CancellationToken.None);
+                    Console.WriteLine(Engine.Json.Serialize(manifest));return 0;
+                }
+                if(operation=="catalog") {
+                    var manifest=Engine.Json.Deserialize<Manifest>(File.ReadAllText(args[2]));
+                    Engine.RefreshModelCatalog(args[1],manifest);
+                    Console.WriteLine(Engine.Json.Serialize(manifest));return 0;
+                }
+                if(operation=="maintain" || operation=="maintain-full" || operation=="maintain-daily" || operation=="maintain-launch") {
                     var manifest=Engine.Json.Deserialize<Manifest>(File.ReadAllText(args[3]));
-                    Engine.Maintain(args[1],args[2],manifest,operation!="maintain"?Engine.AllFeatures:new string[0],operation=="maintain-daily",false,CancellationToken.None);return 0;
+                    Engine.Maintain(args[1],args[2],manifest,operation=="maintain-full" || operation=="maintain-daily"?Engine.AllFeatures:new string[0],operation=="maintain-daily" || operation=="maintain-launch",false,CancellationToken.None);return 0;
                 }
                 if(operation=="inspect") {
                     Directory.CreateDirectory(args[2]);

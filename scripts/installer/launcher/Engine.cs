@@ -25,12 +25,22 @@ namespace MiniMaxBootstrap {
         public long size;
         public Asset[] parts;
     }
+    public sealed class CatalogAsset {
+        public long size;
+        public string sha256;
+        public string[] urls;
+        public Asset[] parts;
+    }
+    public sealed class ModelCatalog {
+        public Dictionary<string,CatalogAsset> models;
+    }
     public sealed class Manifest {
         public int schema;
         public string profile;
         public string[] defaultFeatures;
         public long supplementalBytes;
-        public string version, runtimeVersion;
+        public string version, runtimeVersion, updateChannel;
+        public Dictionary<string,object> support;
         public Asset application;
         public bool applicationEmbedded;
         public Asset[] runtime;
@@ -189,24 +199,51 @@ namespace MiniMaxBootstrap {
                 throw new IOException("新版工作台的固定发行路径无效");
             manifest.version=version;manifest.application=asset;manifest.applicationEmbedded=false;
         }
-        static void ResolveNewerApplication(string root,Manifest manifest) {
+        public static void ResolveNewerApplication(string root,Manifest manifest,CancellationToken token,bool checkForUpdates=true) {
             var state=ReadState(root);Version known;
             if(Version.TryParse(state.version,out known) && known>new Version(manifest.version) && state.applicationAsset!=null)
                 AdoptApplication(manifest,state.version,state.applicationAsset);
             string executable=Safe(root,"MiniMax-H3-Workbench.exe");Version installed;
-            if(!File.Exists(executable) || !Version.TryParse(FileVersionInfo.GetVersionInfo(executable).ProductVersion,out installed) || installed<=new Version(manifest.version)) return;
-            // 工作台可自行升级；旧启动器改用官方更新通道的新版固定包，避免回装内嵌旧版本。
-            Log("正在获取已升级工作台对应的修复资源");
-            var request=(HttpWebRequest)WebRequest.Create("https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/latest.json");
+            Version.TryParse(File.Exists(executable)?FileVersionInfo.GetVersionInfo(executable).ProductVersion:null,out installed);
+            if(!checkForUpdates && installed!=null && installed<=new Version(manifest.version))return;
+            if(String.IsNullOrEmpty(manifest.updateChannel) && (installed==null || installed<=new Version(manifest.version))) return;
+            Log("正在获取最新公开工作台版本");
+            string channel=manifest.updateChannel ?? "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/latest.json";
+            var request=(HttpWebRequest)WebRequest.Create(channel+(channel.Contains("?")?"&":"?")+"launcher="+DateTime.UtcNow.Ticks);
             request.Timeout=30000;request.ReadWriteTimeout=30000;
+            request.CachePolicy=new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
+            token.ThrowIfCancellationRequested();
+            using(token.Register(request.Abort)) try {
             using(var response=request.GetResponse()) using(var reader=new StreamReader(response.GetResponseStream(),Encoding.UTF8)) {
                 char[] buffer=new char[1024*1024];int count=reader.ReadBlock(buffer,0,buffer.Length);
                 if(count==buffer.Length) throw new IOException("更新清单过大");
                 var release=Json.Deserialize<PublicRelease>(new string(buffer,0,count));
-                if(release==null || !Version.TryParse(release.version,out known) || known<installed || release.asset==null)
+                if(release==null || !Version.TryParse(release.version,out known) || (installed!=null && known<installed) || release.asset==null)
                     throw new IOException("官方更新清单尚未包含已安装版本，禁止降级修复");
                 AdoptApplication(manifest,release.version,new Asset {name=release.asset.name,size=release.asset.size,sha256=release.asset.sha256,urls=new[]{release.asset.url}});
+                Log("最新公开版本："+manifest.version);
             }
+            } catch(WebException) {token.ThrowIfCancellationRequested();throw;}
+        }
+        public static void RefreshModelCatalog(string root,Manifest manifest) {
+            if(String.IsNullOrEmpty(manifest.updateChannel))return;
+            var models=new List<Model>(manifest.models);
+            string[] catalogs={"h3-models.json","qwen21-models.json","clone-models.json"};
+            string[] features={"h3","image","clone"};
+            for(int i=0;i<catalogs.Length;i++) {
+                string path=Safe(root,"scripts/"+catalogs[i]);
+                if(!File.Exists(path))continue;
+                var catalog=Json.Deserialize<ModelCatalog>(File.ReadAllText(path,Encoding.UTF8));
+                string feature=features[i];
+                models.RemoveAll(m=>feature=="clone"?m.path.StartsWith("models/clone/"):m.feature==feature || (feature=="h3" && m.feature=="reference"));
+                foreach(var entry in catalog.models) {
+                    var spec=entry.Value;
+                    var parts=spec.parts ?? new[]{new Asset {name=Path.GetFileName(entry.Key),size=spec.size,sha256=spec.sha256,urls=spec.urls}};
+                    models.Add(new Model {path=(feature=="clone"?"models/clone/":"vendor/ComfyUI/models/")+entry.Key,
+                        feature=feature=="h3" && entry.Key.Contains("ref2va")?"reference":feature,size=spec.size,sha256=spec.sha256,parts=parts});
+                }
+            }
+            manifest.models=models.ToArray();
         }
         static bool Unchanged(string path, Record record) {
             return File.Exists(path) && new FileInfo(path).Length==record.size && record.modified>0 && File.GetLastWriteTimeUtc(path).Ticks==record.modified;
@@ -220,12 +257,11 @@ namespace MiniMaxBootstrap {
             }
             return true;
         }
-        static string Helper(string cache) {
+        static string Helper(string cache,Manifest manifest) {
             string target = Path.Combine(cache,"repair_environment.py");
             using(var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("repair_environment.py"))
             using(var output = File.Create(target)) stream.CopyTo(output);
-            using(var resources=Assembly.GetExecutingAssembly().GetManifestResourceStream("launcher.json"))
-                if(resources!=null)using(var output=File.Create(Path.Combine(cache,"resources.json")))resources.CopyTo(output);
+            WriteJson(Path.Combine(cache,"resources.json"),manifest);
             return target;
         }
         public static int Run(string exe, string arguments, string root, CancellationToken token, bool capture) {
@@ -249,10 +285,10 @@ namespace MiniMaxBootstrap {
             }
         }
         static string Quote(string value) { if(value.Contains("\"")) throw new IOException("路径不能包含引号"); return "\"" + value + "\""; }
-        static bool Probe(string root, string cache, string operation, string[] features, CancellationToken token) {
+        static bool Probe(string root, string cache, Manifest manifest,string operation, string[] features, CancellationToken token) {
             string python = Safe(root,"runtime/python/python.exe");
             if(!File.Exists(python)) return false;
-            try {return Run(python,"-I -X utf8 " + Quote(Helper(cache)) + " " + Quote(root) + " " + operation + " " + Quote(String.Join(",",features)),root,token,true) == 0;}
+            try {return Run(python,"-I -X utf8 " + Quote(Helper(cache,manifest)) + " " + Quote(root) + " " + operation + " " + Quote(String.Join(",",features)),root,token,true) == 0;}
             catch(System.ComponentModel.Win32Exception error) {Log("Python 启动失败，需要修复运行时："+error.Message);return false;}
         }
         public static Inspection Inspect(string root, string cache, Manifest manifest, string[] features, CancellationToken token, bool fast=true) {
@@ -262,10 +298,10 @@ namespace MiniMaxBootstrap {
             if(result.application) { result.bytes += manifest.application.size; result.issues.Add("工作台程序需要安装或修复"); }
             if(features.Length > 0) {
                 Log("正在检查 Python、媒体工具及关键模块");
-                bool probe = Probe(root,cache,"probe",features,token);
+                bool probe = Probe(root,cache,manifest,"probe",features,token);
                 result.runtime = !probe || (state.runtime != null && !RecordsMatch(root,state.runtime,token,fast));
                 if(result.runtime) { result.bytes += manifest.runtime.Sum(a=>a.size); result.issues.Add("本地基础运行时需要补齐或修复"); }
-                if(probe && !result.application && !Probe(root,cache,"check",features,token)) result.issues.Add("生成后端／节点依赖需要补齐或设备未就绪");
+                if(probe && !result.application && !Probe(root,cache,manifest,"check",features,token)) result.issues.Add("生成后端／节点依赖需要补齐或设备未就绪");
             }
             foreach(var model in manifest.models.Where(m=>features.Contains(m.feature))) {
                 Log("正在检查模型是否齐全：" + Path.GetFileName(model.path));
@@ -366,9 +402,6 @@ namespace MiniMaxBootstrap {
             Replace(target+".part",target);return target;
         }
         static void Install(string file,string root,string cache,CancellationToken token) {
-            // 已发布的旧升级包会按进程名关闭工作台；提前拒绝，避免关闭其他安装目录。
-            if(Path.GetFileName(file).StartsWith("MiniMax-H3-Workbench-Setup-",StringComparison.OrdinalIgnoreCase) && Process.GetProcessesByName("MiniMax-H3-Workbench").Length>0)
-                throw new IOException("请先退出所有已打开的 MiniMax H3 工作台，再执行安装或修复。");
             Log("正在运行经过校验的安装包；本阶段完成后可暂停。");
             int code=Run(file,"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CLOSEAPPLICATIONS=0 /DIR=" + Quote(root) + " /LOG=" + Quote(Path.Combine(cache,"inno-"+Path.GetFileName(file)+".log")),root,token,false);
             if(code!=0) throw new IOException("安装未成功，退出码 " + code + "，请查看 Inno 安装日志。");
@@ -440,7 +473,8 @@ namespace MiniMaxBootstrap {
             using(Lock(root)) {
               SetThreadExecutionState(0x80000001);
               try {
-                ResolveNewerApplication(root,manifest);
+                ResolveNewerApplication(root,manifest,token,!launch || !File.Exists(Safe(root,"MiniMax-H3-Workbench.exe")));
+                RefreshModelCatalog(root,manifest);
                 Guard(root,manifest);
                 string readyReceipt=Safe(root,"outputs/launcher/readiness.json");
                 var plan=Inspect(root,cache,manifest,features,token,true);
@@ -459,7 +493,7 @@ namespace MiniMaxBootstrap {
                         if(!Present(dest,asset.size)) { File.Delete(dest); File.Copy(downloaded,dest); }
                     }
                     Guard(root,manifest); Install(Safe(session,manifest.runtime.First(a=>a.name.EndsWith(".exe")).name),root,cache,token);
-                    if(!Probe(root,cache,"probe",features,token)) throw new IOException("基础运行时安装后检查未通过，停止启动，请查看日志。");
+                    if(!Probe(root,cache,manifest,"probe",features,token)) throw new IOException("基础运行时安装后检查未通过，停止启动，请查看日志。");
                     Log("正在记录运行环境文件");
                     // 基础包包含旧应用脚本，必须在成功／中断恢复时强制恢复当前工作台。
                     plan.application=true;
@@ -470,9 +504,11 @@ namespace MiniMaxBootstrap {
                     Guard(root,manifest); Install(package,root,cache,token);
                     state.application=Snapshot(root,new[]{"MiniMax-H3-Workbench.exe","app","web","scripts","comfy_extensions","tools/clone_depth","tools/image_background","third_party/qwen-image21","third_party/h3-fun-control","third_party/video-depth-anything"},token);
                 }
-                if(features.Length>0 && !reuseReadiness && !Probe(root,cache,"prepare",features,token)) throw new IOException("生成依赖或硬件检查未通过，停止安装模型；修复日志已保留。");
+                RefreshModelCatalog(root,manifest);
+                plan.models=manifest.models.Where(m=>features.Contains(m.feature) && !Present(Safe(root,m.path),m.size)).ToList();
+                if(features.Length>0 && !reuseReadiness && !Probe(root,cache,manifest,"prepare",features,token)) throw new IOException("生成依赖或硬件检查未通过，停止安装模型；修复日志已保留。");
                 foreach(var model in plan.models) InstallModel(root,cache,model,token);
-                if(features.Length>0 && !reuseReadiness && !Probe(root,cache,"repair",features,token)) throw new IOException("辅助资源补齐失败，安装未完成；下载断点已保留。");
+                if(features.Length>0 && !reuseReadiness && !Probe(root,cache,manifest,"repair",features,token)) throw new IOException("辅助资源补齐失败，安装未完成；下载断点已保留。");
                 foreach(var model in manifest.models.Where(m=>features.Contains(m.feature)))
                     if(!Present(Safe(root,model.path),model.size))throw new IOException("模型尚未下载完整："+model.path);
                 if(features.Length>0 && !reuseReadiness)

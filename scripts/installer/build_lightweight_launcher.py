@@ -10,6 +10,7 @@ import sys
 import tempfile
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -79,6 +80,7 @@ def create_lock(release: Path, source: Path):
         raise ValueError("基础运行时版本不一致")
     manifest = {
         "schema": 1, "version": latest["version"], "runtimeVersion": runtime_version,
+        "updateChannel": BASE + "/updates/latest.json",
         "application": asset(application["name"], application, [application["url"]]),
         "runtime": [asset(item["name"], item, [runtime_url + "/" + item["name"]]) for item in runtime["files"]],
         "models": [],
@@ -95,27 +97,13 @@ def create_lock(release: Path, source: Path):
         if not urllib.parse.urlsplit(final_url).hostname.endswith(".microsoft.com") or not data.startswith(b"MZ"):
             raise ValueError("Microsoft 系统运行库地址或格式无效")
         manifest["prerequisites"].append(asset(name, {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}, [final_url]))
-    metadata = read_remote("https://modelscope.cn/api/v1/models/Comfy-Org/MiniMax-H3/repo/files?Revision=master&Recursive=true")
-    files = {item["Path"]: item for item in metadata["Data"]["Files"]}
-    h3_files = [
-        "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
-        "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
-        "vae/minimax_h3_video_vae_fp16.safetensors", "vae/minimax_h3_audio_vae_fp32.safetensors",
-        "loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
-        "diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
-    ]
-    for path in h3_files:
-        spec = {"size": files[path]["Size"], "sha256": files[path]["Sha256"]}
-        urls = [f"https://modelscope.cn/models/Comfy-Org/MiniMax-H3/resolve/master/{path}",
-                f"https://hf-mirror.com/Comfy-Org/MiniMax-H3/resolve/main/{path}"]
-        manifest["models"].append({"path": "vendor/ComfyUI/models/" + path, **spec,
-                                   "feature": "reference" if "ref2va" in path else "h3",
-                                   "parts": [asset(Path(path).name, spec, urls)]})
-    qwen = json.loads((source / "scripts/qwen21-models.json").read_text(encoding="utf-8"))
-    for path, spec in qwen["models"].items():
-        manifest["models"].append({"path": "vendor/ComfyUI/models/" + path,
-                                   "feature": "image", "size": spec["size"], "sha256": spec["sha256"],
-                                   "parts": [asset(part.get("name", Path(path).name), part) for part in spec.get("parts", [spec])]})
+    for filename, feature in (("h3-models.json", "h3"), ("qwen21-models.json", "image")):
+        catalog = json.loads((source / "scripts" / filename).read_text(encoding="utf-8"))
+        for path, spec in catalog["models"].items():
+            manifest["models"].append({"path": "vendor/ComfyUI/models/" + path,
+                                       "feature": "reference" if "ref2va" in path else feature,
+                                       "size": spec["size"], "sha256": spec["sha256"],
+                                       "parts": [asset(part.get("name", Path(path).name), part) for part in spec.get("parts", [spec])]})
     return manifest, built
 
 
@@ -149,19 +137,6 @@ def full_catalog(manifest: dict, source: Path):
             manifest["models"].append(model)
 
     manifest.update(schema=2, profile="complete-local-v1", defaultFeatures=["h3", "reference", "image", "clone", "background"])
-    extra = constants("scripts/download_h3_models.py")
-    for prefix, folder, repo in (
-        ("NSFW", "loras", "SexGod1979/AfterMidnight-MiniMax-H3-NSFW"),
-        ("NAUGHTYTIMES", "loras", "SexGod1979/NaughtyTimes-MiniMax-H3"),
-        ("HERETIC", "text_encoders", "sakamakismile/Qwen3-VL-32B-Heretic-MiniMax-H3-NVFP4"),
-    ):
-        name = extra[prefix + "_FILENAME"]
-        spec = {"size": extra[prefix + "_SIZE"], "sha256": extra[prefix + "_SHA256"]}
-        add(f"vendor/ComfyUI/models/{folder}/{name}", "h3", spec,
-            [f"https://hf-mirror.com/{repo}/resolve/{extra[prefix + '_REVISION']}/{name}"])
-    if (source / 'scripts/h3-vsa-models.json').is_file():
-        vsa = read('scripts/h3-vsa-models.json')
-        add('vendor/ComfyUI/models/diffusion_models/' + vsa['filename'], 'h3', vsa)
     control = constants("app/clone_control_runtime.py")
     add("vendor/ComfyUI/models/controlnet/" + control["MODEL_NAME"], "clone",
         {"size": control["MODEL_SIZE"], "sha256": control["MODEL_SHA256"]},
@@ -180,7 +155,7 @@ def full_catalog(manifest: dict, source: Path):
         add("models/clone/" + path, "clone", spec, urls)
     qwen = read("scripts/qwen21-dependencies.json")
     background = read("scripts/qwen21-background-dependencies.json")
-    launcher = json.loads((ROOT / 'scripts/launcher-dependencies.json').read_text(encoding='utf-8'))
+    launcher = read('scripts/launcher-dependencies.json')
     from check_h3_release import validate_launcher_manifest
     validate_launcher_manifest(launcher)
     support = [qwen["nodes"], qwen["backend"], background["archive"], clone["quality_python_dependencies"],
@@ -189,6 +164,25 @@ def full_catalog(manifest: dict, source: Path):
     manifest["support"] = {"clone": clone, "launcher": launcher, "assets": support}
     manifest["supplementalBytes"] = sum(spec["size"] for spec in support) + 2 * 1024**3
     return manifest
+
+
+def verify_publication(release: Path, manifest: dict):
+    current = release / "final-public-verification.json"
+    if current.is_file():
+        proof = json.loads(current.read_text(encoding="utf-8-sig"))
+        application = manifest["application"]
+        expected = {key: application[key] for key in ("name", "size", "sha256")}
+        expected["url"] = application["urls"][0]
+        if not (proof.get("verified") and proof.get("anonymous_full_download")
+                and proof.get("public_payload_backend_verified") and proof.get("payload_files")
+                and proof.get("web_hashes") and proof.get("version") == manifest["version"]
+                and proof.get("asset") == expected):
+            raise ValueError("标准公开回下载与包内验收凭据不匹配")
+        return
+    for name in ("h3-dependencies-verification.json", "qwen-dependencies-verification.json",
+                 "background-dependencies-verification.json", "qwen-models-verification.json", "publication-verification.json"):
+        if not (release / name).is_file():
+            raise ValueError(f"缺少标准发布验证凭据：{name}")
 
 
 def main():
@@ -249,20 +243,21 @@ def main():
             if read_remote(public_manifest_url(expected)) != expected:
                 raise ValueError('公开依赖清单与本次构建不一致：' + name)
     # 依赖公开验证证明必须来自同一标准发行目录，完整快照由标准发布器维护。
-    proofs = ["h3-dependencies-verification.json", "qwen-dependencies-verification.json",
-              "background-dependencies-verification.json", "qwen-models-verification.json", "publication-verification.json"]
-    for name in proofs:
-        if not args.bundle_application and not (args.application_release / name).is_file():
-            raise ValueError(f"缺少标准发布验证凭据：{name}")
+    if not args.bundle_application:
+        verify_publication(args.application_release, manifest)
     checks = list(old_checks)
+    pending = []
     for spec in [manifest["application"], *manifest["runtime"],
                  *(part for model in manifest["models"] for part in model["parts"]), *manifest["support"]["assets"]]:
         if args.bundle_application and spec is manifest['application']:
             continue
         if (spec["urls"][0], spec["size"], spec["sha256"]) in old_verified:
             continue
-        checks.append(public_probe(spec))
-        print("公开下载检查通过：" + spec.get("name", spec["urls"][0].rsplit("/", 1)[-1]), flush=True)
+        pending.append(spec)
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for spec, check in zip(pending, pool.map(public_probe, pending)):
+            checks.append(check)
+            print("公开下载检查通过：" + spec.get("name", spec["urls"][0].rsplit("/", 1)[-1]), flush=True)
     output.mkdir(parents=True)
     lock = output / "launcher.json"
     lock.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

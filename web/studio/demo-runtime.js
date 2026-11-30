@@ -603,6 +603,7 @@ function showPage(name) {
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", String(active));
   });
+  qs('.film-toolbox-trigger').classList.toggle('active',name==='ai-set');
   localStorage.setItem("minimax-page", name);
   if (name === 'settings') {
     upscaleSettingsUI.load();
@@ -963,6 +964,19 @@ window.addEventListener('message', async event => {
   } catch (error) { event.source.postMessage({type:'clone-cloud-submit-result',nonce,error:String(error)}, '*'); }
 });
 function bindInterface() {
+  const toolbox=qs('.film-toolbox'),toolboxTrigger=qs('.film-toolbox-trigger'),toolboxMenu=qs('.film-toolbox-menu');
+  const showToolbox=open=>{toolboxMenu.hidden=!open;toolboxTrigger.setAttribute('aria-expanded',String(open));};
+  toolbox.hidden=!aiSetAvailable();
+  toolbox.addEventListener('pointerenter',event=>{if(event.pointerType==='mouse')showToolbox(true);});
+  toolbox.addEventListener('pointerleave',()=>{if(!toolbox.contains(document.activeElement))showToolbox(false);});
+  toolboxTrigger.addEventListener('click',()=>showToolbox(toolboxMenu.hidden));
+  toolbox.addEventListener('focusout',event=>{if(!toolbox.contains(event.relatedTarget))showToolbox(false);});
+  toolbox.addEventListener('keydown',event=>{
+    if(event.key==='Escape'){showToolbox(false);toolboxTrigger.focus();event.preventDefault();}
+    if(event.key==='ArrowDown'){showToolbox(true);toolboxMenu.querySelector('button').focus();event.preventDefault();}
+  });
+  document.addEventListener('pointerdown',event=>{if(!toolbox.contains(event.target))showToolbox(false);});
+  qsa('[data-tool-target]').forEach(button=>button.addEventListener('click',()=>{showToolbox(false);showPage(button.dataset.toolTarget);}));
   qs('.clone-service-retry')?.addEventListener('click', () => connectCloneFrame().catch(notifyError));
   qs('.open-clone-settings')?.addEventListener('click', () => {
     const frame=qs('.clone-center-frame');const loaded=frame.hasAttribute('src');
@@ -970,7 +984,6 @@ function bindInterface() {
     showPage('clone');if(loaded)frame.contentWindow.postMessage({type:'clone-settings'},'*');
   });
   if (!aiSetAvailable()) {
-    qs('.dock [data-target="ai-set"]').style.display = 'none';
     qs('[data-works-type="whitebox"]').style.display = 'none';
   }
   qsa(".dock button[data-target]").forEach((button) => button.addEventListener("click", () => showPage(button.dataset.target)));
@@ -3993,40 +4006,11 @@ function withCompanionProviders(configured) {
     ? [preferred, ...configured, ...companionProviders.filter(item => item.id !== preferredId)]
     : [...configured, ...companionProviders];
 }
-function displayCompanionSoftware(state) {
-  const host = qs('.companion-software');
-  if (!host || !host.hidden) return;
-  const dialog = document.createElement('dialog');
-  dialog.className = 'companion-contact';
-  dialog.setAttribute('aria-label', '联系作者购买');
-  dialog.innerHTML = '<form method="dialog"><h2>联系作者购买</h2><p>微信号 1508512352</p><img src="./companions/wechat.jpg" alt="作者微信二维码"><button class="secondary">关闭</button></form>';
-  host.append(Object.assign(document.createElement('span'), {textContent:'配套软件'}));
-  for (const [label, icon, installed] of [
-    ['H3 Video Studio 导演台', 'video-studio.png', state.videoStudio],
-    ['VoxCPM 音频工作台', 'voxcpm.png', state.audio]
-  ]) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'secondary';
-    button.dataset.installed = String(installed);
-    button.title = label + (installed ? ' · 已安装' : ' · 未安装');
-    button.setAttribute('aria-label', button.title);
-    const image = new Image();
-    image.src = './companions/' + icon;
-    image.alt = '';
-    button.append(image);
-    button.onclick = () => dialog.showModal();
-    host.append(button);
-  }
-  root.append(dialog);
-  host.hidden = false;
-}
 async function refreshCompanions() {
   if (window.MinimaxCloudPortal || (window.MinimaxBrowser && !window.MinimaxBrowser.canManage)) return;
   try {
     const state = await invoke('companion_integration');
     companionProviders = state.providers;
-    displayCompanionSoftware(state);
     renderCompanionProviders();
     updateCompiledState();
   } catch (error) {

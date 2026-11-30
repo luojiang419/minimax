@@ -2,7 +2,7 @@
 
 [CODEX_LONG_TASK_CONTINUE_V3]
 
-- 当前状态：连接与刷新按钮已移到弹窗右下角，新客户端已构建并解包验收。
+- 当前状态：安装器默认目录规则已完成并验证，D 盘优先，仅 C 盘使用无提权公共路径。
 - 下一步：192.168.0.90 覆盖安装 Compact-Cards 包使用紧凑卡片。
 - TODO：本轮无实现遗留；实际 GPU 模型推理与跨物理机器部署验证未执行。
 - 最近验证：20 项 Node 检查、17 项后端回归通过；独立服务器进程完成 PNG 分镜、H.264 白模和 QuickJS 执行。完整真实桌面联调（源码资源迭代检查）42.10 秒通过，覆盖 5 个底部页面、片场、图片/视频归档、保存目录、无客户端编码器的服务器检测/转码。
@@ -111,3 +111,8 @@
 - 1280/390px 已实际检查操作区：右边缘与地址输入框对齐、底部保持弹窗内边距、按钮顺序不变、错误信息位于操作区上方，无横向溢出。预览 `.tmp/lan-lite/server-card-preview/actions-right-1280.png`。
 
 - 右下角按钮源码 `bac66ed30c257beee0c9a22651ca50c39f0ea340`；交付 `release/lite/lan-download/MiniMax-Lite-Setup-0.4.200-Right-Actions.exe`，14,411,149 字节，SHA-256 `e447fde55124c8352554d114c2f34a378e7f224de08294dd83e8960a6b07d150`，解包 EXE 与构建产物一致。
+
+- 用户安装规则：优先 `D:/Program Files/MiniMax Lite`，D 缺失但有其他本地固定盘时使用该盘 Program Files；只有 C 盘时使用 Public/Programs/MiniMax Lite。保持最低权限安装、显示目录选择页，不沿用旧默认目录覆盖新规则。
+
+- 安装路径生产代码探针验证通过：CD→D、CEFG→E、CF→F、仅 C→Public/Programs；实机默认 `D:/Program Files/MiniMax Lite`，Inno 非管理员模式通过。目录页保持可选，禁用旧目录默认覆盖；未执行实际安装或移动现有用户文件。
+- 新安装器 `release/lite/lan-download/MiniMax-Lite-Setup-0.4.200-D-Drive.exe`，14,411,734 字节，SHA-256 `bdbbc5e3f7d5c5db31ce184c7bead66c94f174633eff1194368703382ea87bb4`；包内 EXE 与原客户端一致。

@@ -12,7 +12,9 @@ AppId={{A279BB20-482B-43FA-97CC-AC59E38883C9}
 AppName=MiniMax Lite
 AppVersion={#SetupVersion}
 AppPublisher=MiniMax
-DefaultDirName={localappdata}\Programs\MiniMax Lite
+DefaultDirName={code:DefaultLiteInstallDirectory}
+UsePreviousAppDir=no
+DisableDirPage=no
 DefaultGroupName=MiniMax Lite
 UsePreviousGroup=no
 OutputDir={#OutputPath}
@@ -43,3 +45,43 @@ Name: "{autodesktop}\MiniMax Lite"; Filename: "{app}\MiniMax-Lite.exe"; Tasks: d
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加选项："
 [Run]
 Filename: "{app}\MiniMax-Lite.exe"; Description: "启动 MiniMax Lite"; Flags: nowait postinstall skipifsilent
+
+[Code]
+const
+  LiteFixedDrive = 3;
+
+function LiteDriveType(RootPath: string): Cardinal;
+  external 'GetDriveTypeW@kernel32.dll stdcall';
+
+function LiteInstallDirectory(FixedDrives, PublicFolder: string): string;
+var
+  Index: Integer;
+begin
+  if Pos('D', FixedDrives) > 0 then
+  begin
+    Result := 'D:\Program Files\MiniMax Lite';
+    Exit;
+  end;
+  for Index := 1 to Length(FixedDrives) do
+    if FixedDrives[Index] <> 'C' then
+    begin
+      Result := FixedDrives[Index] + ':\Program Files\MiniMax Lite';
+      Exit;
+    end;
+  Result := AddBackslash(PublicFolder) + 'Programs\MiniMax Lite';
+end;
+
+function DefaultLiteInstallDirectory(Param: string): string;
+var
+  Letter: Integer;
+  FixedDrives, RootPath: string;
+begin
+  FixedDrives := '';
+  for Letter := Ord('C') to Ord('Z') do
+  begin
+    RootPath := Chr(Letter) + ':\';
+    if LiteDriveType(RootPath) = LiteFixedDrive then
+      FixedDrives := FixedDrives + Chr(Letter);
+  end;
+  Result := LiteInstallDirectory(FixedDrives, GetEnv('PUBLIC'));
+end;

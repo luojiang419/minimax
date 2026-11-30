@@ -135,3 +135,83 @@ def test_completed_lan_card_uses_work_id_for_thumbnail():
     finally:
         server.shutdown()
         server.server_close()
+
+
+@pytest.mark.parametrize('server_role,delete_while_running', [(True, True), (False, False)])
+def test_lan_manual_upscale_resumes_after_reload(server_role, delete_while_running):
+    from urllib.parse import urlsplit
+
+    work_id = 'a123456789abcdef123456789abcdef'
+    upscale_id = 'upscale-fixture'
+    work_path = f'/api/lan/works/{work_id}'
+    filename = 'H3-20261201-000001-001.mp4'
+    job = {'id': 'source-task', 'status': 'done', 'lan': True, 'name': filename, 'device_name': '算力设备',
+           'output': work_path + '/file', 'created_at': 100}
+    starts, polls, deletes, alerts = [], [], [], []
+    stage = {'status': 'queued'}
+    def api(route):
+        url = urlsplit(route.request.url)
+        path, method = url.path, route.request.method
+        if path == '/api/lan/local/state':
+            return route.fulfill(json={'server_enabled': server_role, 'compute_enabled': True})
+        if path == '/api/status':
+            return route.fulfill(json={'ready':True,'backend':{'ready':True},'queue':{'running_count':0,'queued_count':0}})
+        if path == '/api/job-history':
+            return route.fulfill(json={'items': [] if deletes else [job]})
+        if path == '/api/upscale' and method == 'POST':
+            starts.append(json.loads(route.request.post_data))
+            return route.fulfill(json={'task_id': upscale_id, 'status': 'queued'})
+        if path == f'/api/upscale/{upscale_id}':
+            polls.append(stage['status'])
+            return route.fulfill(json={'status': stage['status'], 'name': 'video-2x.mp4', 'output': '/api/lan/works/678901/file'})
+        if path == work_path and method == 'DELETE':
+            deletes.append(url.query)
+            return route.fulfill(json={'deleted': True})
+        return route.fulfill(json={'items': [], 'total': 0})
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    base = f'http://127.0.0.1:{server.server_port}/'
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel='msedge', headless=True)
+            context = browser.new_context(viewport={'width': 1440, 'height': 960})
+            def open_page():
+                page = context.new_page()
+                def dialog_handler(dialog):
+                    if dialog.type == 'alert':
+                        alerts.append(dialog.message)
+                    dialog.accept()
+                page.on('dialog', dialog_handler)
+                page.route('**/api/**', api)
+                page.route(base, lambda route: route.fulfill(response=(response := route.fetch()),
+                    body=response.text().replace('</head>', '<script>window.__serviceRunning=true;</script></head>', 1)))
+                page.goto(base)
+                page.locator('.dock [data-target="workbench"]').click()
+                return page
+            page = open_page()
+            card = page.locator('.task-card[data-job-id="source-task"]')
+            card.get_by_role('button', name='生成超分', exact=True).click()
+            page.wait_for_function("JSON.parse(localStorage.getItem('minimax-upscale-records'))?.[0]?.taskId === 'upscale-fixture'")
+            expect(card).to_contain_text('超分中')
+            assert starts[0]['work_id'] == work_id and starts[0]['filename'] == filename and starts[0]['request_id']
+            previous_polls = len(polls)
+            page.close()
+
+            stage['status'] = 'running' if delete_while_running else 'done'
+            page = open_page()
+            resumed = page.locator('.task-card[data-job-id="source-task"]')
+            if delete_while_running:
+                expect(resumed).to_contain_text('超分中')
+            else:
+                expect(resumed.get_by_role('button', name='2× 超分', exact=True)).to_be_visible(timeout=12000)
+            assert len(starts) == 1 and len(polls) > previous_polls
+            resumed.locator('.task-menu-trigger').click()
+            page.get_by_role('menuitem', name='删除视频', exact=True).click()
+            expect(resumed).to_have_count(0)
+            assert deletes == ['include_upscale=true'] and not alerts
+            assert page.evaluate("JSON.parse(localStorage.getItem('minimax-upscale-records')).length") == 0
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()

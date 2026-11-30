@@ -835,7 +835,7 @@ window.addEventListener('message', async event => {
   event.source.postMessage({type:'generation-service-result',nonce:event.data.nonce,allowed,apiBase:API,endpointMode:isNode()?'node':'local'}, event.origin);
 });
 window.addEventListener('workbench-service-changed', () => refreshOverview());
-const runningUpscales = new Set();
+const runningUpscales = new Map();
 function sendCloneState() {
   qs('.clone-center-frame')?.contentWindow?.postMessage({type:'cloud-h3-state',theme:localStorage.getItem('minimax-theme') || 'night',engine:runtime.settings?.generation_engine || 'local',
     materialInput:'v1',backgroundSubmission:'v1',serviceCheck:true,openjutsuEdit:runtime.openjutsuEdit||null,
@@ -1293,29 +1293,46 @@ function displayVideoDuration(value) {
     : (value || '-');
 }
 
+function usesUpscaleApi(job) {
+  return !job.cloud && (isNode() || globalThis.MinimaxBrowser || connectedLan() || job.lan);
+}
+
+function lanVideoWorkId(work) {
+  return /^\/api\/lan\/works\/([a-f0-9-]+)\/file$/.exec(work.output || '')?.[1];
+}
+
 async function upscaleWork(job) {
   if (runningUpscales.has(job.id) || !job.output) return;
-  runningUpscales.add(job.id);
-  const previous = (isNode() || globalThis.MinimaxBrowser) && !job.cloud ? upscaleRecord(job.id) : null;
-  saveUpscaleRecord({...previous,sourceId:job.id,status:'running',createdAt:previous?.createdAt || Date.now()});
+  const controller = new AbortController();
+  const {signal} = controller;
+  runningUpscales.set(job.id, controller);
+  const nodeBase = usesUpscaleApi(job) ? job.sourceBase || API : '';
+  const saved = upscaleRecord(job.id);
+  const previous = nodeBase && saved?.status === 'running' && (!saved.nodeBase || saved.nodeBase === nodeBase) ? saved : null;
+  const record = {...previous, sourceId:job.id, status:'running', nodeBase,
+    requestId:nodeBase ? previous?.requestId || crypto.randomUUID() : undefined,
+    createdAt:previous?.createdAt || Date.now()};
+  saveUpscaleRecord(record);
   sendCloneState();
   runtime.taskSignature = '';
   loadTasks().catch(() => {});
   try {
-    if ((isNode() || globalThis.MinimaxBrowser || connectedLan() || job.lan) && !job.cloud) {
-      const nodeBase = job.sourceBase || API;
-      const sourceFilename = job.lan ? job.filename || job.works?.[0]?.filename : decodeURIComponent(String(job.output || '').split('/').pop());
+    if (nodeBase) {
+      const sourceFilename = taskVideoName(job);
+      const workId = lanVideoWorkId(job);
       const request = async (path, options = {}) => {
-        const response = await fetch(`${nodeBase}${path}`, {signal:AbortSignal.timeout(15000),...options});
+        const timeout = AbortSignal.timeout(15000);
+        const response = await fetch(`${nodeBase}${path}`, {signal:combineAbortSignals([signal, timeout]), ...options});
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw Object.assign(new Error(cloudErrorText(data, {status:response.status})),{status:response.status});
         return data;
       };
-      let taskId = previous?.status === 'running' && (!previous.nodeBase || previous.nodeBase === nodeBase) ? previous.taskId : null;
+      let taskId = previous?.taskId;
       const start = async () => {
-        const started = await request('/api/upscale', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:sourceFilename})});
+        const started = await request('/api/upscale', {method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({filename:sourceFilename, work_id:workId, request_id:record.requestId})});
         taskId = started.task_id;
-        saveUpscaleRecord({sourceId:job.id,status:'running',nodeBase,sourceFilename,taskId,createdAt:previous?.createdAt || Date.now()});
+        saveUpscaleRecord({...record,sourceFilename,taskId});
       };
       if (!taskId) await start();
       let result;
@@ -1323,14 +1340,14 @@ async function upscaleWork(job) {
         try { result = await request(`/api/upscale/${encodeURIComponent(taskId)}`); }
         catch (error) {
           if (error.status !== 404) throw error;
-          // API重启丢失内存回执时重新关联；服务端会复用已有成品或去重运行任务。
           await start();
-          result = {status:'running'};
+          result = {status:'queued'};
         }
-        if (result.status === 'running') await new Promise(resolve => setTimeout(resolve, 3000));
-      } while (result.status === 'running');
+        if (['queued','running'].includes(result.status)) await new Promise(resolve => setTimeout(resolve, 3000));
+      } while (['queued','running'].includes(result.status));
+      signal.throwIfAborted();
       if (result.status !== 'done') throw new Error(result.error || '节点超分失败');
-      saveUpscaleRecord({sourceId:job.id,status:'done',nodeBase,name:result.name,output:result.output,createdAt:Date.now()});
+      saveUpscaleRecord({...record,taskId,status:'done',name:result.name,output:result.output});
       runtime.worksSignature = '';
       if (runtime.page === 'works') loadWorks({force:true}).catch(() => {});
       sendCloneState();
@@ -1355,8 +1372,10 @@ async function upscaleWork(job) {
     if (runtime.page === 'works') loadWorks({force:true}).catch(() => {});
     sendCloneState();
   } catch (error) {
-    saveUpscaleRecord({sourceId:job.id,status:'failed',error:String(error),createdAt:Date.now()});
-    notifyError(error);
+    if (!signal.aborted) {
+      saveUpscaleRecord({...record,status:'failed',error:String(error)});
+      notifyError(error);
+    }
   } finally {
     runningUpscales.delete(job.id);
     sendCloneState();
@@ -2046,7 +2065,7 @@ async function enqueueVideoDraft(draft) {
 }
 
 function taskVideoName(job) {
-  const candidates = [job.filename, job.localPath?.split(/[\\/]/).pop(), String(job.output || '').split('/').pop(), job.id];
+  const candidates = [job.filename, job.name, job.works?.[0]?.filename, job.localPath?.split(/[\\/]/).pop(), String(job.output || '').split('/').pop(), job.id];
   for (const candidate of candidates) {
     let name = String(candidate || '').replace(/^file:/, '').split(/[?#]/)[0];
     try { name = decodeURIComponent(name); } catch { /* 保留原文件名 */ }
@@ -2190,12 +2209,14 @@ async function loadTasks() {
     runtime.tasksLoading = false;
   }
   renderTaskItems(data.items || []);
-  if (isNode() || globalThis.MinimaxBrowser) {
-    for (const job of data.items || []) {
-      const record = upscaleRecord(job.id);
-      if (!job.cloud && job.output && record?.status === 'running' && !runningUpscales.has(job.id)
-          && (!record.nodeBase || record.nodeBase === (job.sourceBase || API)))
-        queueMicrotask(() => upscaleWork(job).catch(notifyError));
+  for (const job of data.items || []) {
+    const record = upscaleRecord(job.id);
+    if (!job.output || record?.status !== 'running' || runningUpscales.has(job.id)) continue;
+    if (usesUpscaleApi(job) && (record.taskId || record.requestId) && (!record.nodeBase || record.nodeBase === (job.sourceBase || API))) {
+      queueMicrotask(() => upscaleWork(job).catch(notifyError));
+    } else if (!record.nodeBase || record.nodeBase === (job.sourceBase || API)) {
+      saveUpscaleRecord({...record,status:'failed',error:'上次超分未完成，可重试'});
+      renderCachedTasks();
     }
   }
 }
@@ -2518,7 +2539,7 @@ function createThumbnail(work) {
     image.dataset.src = mediaUrl(work); thumbnails.observe(image); return image;
   }
   if (isWhiteboxWork(work)) return createWorkMedia(work);
-  const sharedVideo = /^\/api\/lan\/works\/[a-f0-9-]+\/file$/.test(work.output || '');
+  const sharedVideo = lanVideoWorkId(work);
   if (work.cloud && !work.localPath) {
     const video = document.createElement('video');
     video.src = work.output; video.muted = true; video.playsInline = true; video.preload = 'metadata';
@@ -4892,6 +4913,9 @@ function deleteLibraryWork(work, {includeUpscale = false} = {}) {
     }
     if (window.MinimaxCloudPortal && work.cloud) {
       await invoke('hide_cloud_work', {id:work.id});
+    } else if (lanVideoWorkId(work) && !work.localPath) {
+      const path = `/api/lan/works/${lanVideoWorkId(work)}${includeUpscale ? '?include_upscale=true' : ''}`;
+      await requestWorkDelete(work.sourceBase || API, path);
     } else if (work.remoteNode && !work.isUpscaleVariant) {
       await invoke('remote_archive_delete', {archiveKey:work.archiveKey});
       remoteArchive.removeLocal(work.archiveKey);
@@ -4916,6 +4940,10 @@ function deleteLibraryWork(work, {includeUpscale = false} = {}) {
         const id = !image && !work.cluster && filename ? `file:${filename}` : work.id;
         await requestWorkDelete(base, `${image ? '/api/image-studio/images/' : '/api/works/'}${encodeURIComponent(id)}`);
       }
+    }
+    if (includeUpscale) {
+      runningUpscales.get(work.id)?.abort();
+      removeUpscaleRecord(work.id);
     }
     if (work.isUpscaleVariant) removeUpscaleRecord(work.sourceId);
     else if (work.cloud) {

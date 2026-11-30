@@ -8,6 +8,7 @@ import logging
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from pathlib import Path
 import threading
 
@@ -53,6 +54,11 @@ class LanTaskBroker:
         if kind.startswith('image'):
             identifier = identifier.replace('-', '')
         with self.lock:
+            if kind == 'upscale':
+                work, source = self.runtime.upscale_source(payload)
+                payload['filename'] = work['filename'] if work else source.name
+                if work:
+                    payload['work_id'] = work['id']
             previous = self.runtime.store.get('tasks', identifier)
             if previous:
                 if previous['owner_id'] != owner['device_id'] or previous['payload'] != payload:
@@ -109,7 +115,8 @@ class LanTaskBroker:
                 return previous
             if runtime.busy() or (request.get('owner_id') != runtime.config.data['device_id'] and runtime.own_pending()):
                 raise HTTPException(409, '本机正在处理自己的任务，暂不接单')
-            payload = runtime.unpack(request['payload'], kind)
+            packed = {**request['payload'], 'request_id': identifier} if kind == 'upscale' else request['payload']
+            payload = runtime.unpack(packed, kind)
             if kind == 'video':
                 payload['request_id'] = identifier
             raw = runtime.local_request(ADAPTERS[kind][0], payload)
@@ -120,13 +127,22 @@ class LanTaskBroker:
             runtime.store.save('workers', identifier, record)
             return record
 
-    def worker_status(self, identifier):
+    def worker_status(self, identifier, *, resume_upscale=True):
         row = self.runtime.store.get('workers', identifier)
         if row is None:
             return None
         if row.get('confirmed') or row.get('canceled_before_submit'):
             return row
-        raw = self.runtime.local_request(ADAPTERS[row['kind']][1] + row['raw_id'], method='GET')
+        try:
+            raw = self.runtime.local_request(ADAPTERS[row['kind']][1] + row['raw_id'], method='GET')
+        except HTTPException as exc:
+            if row['kind'] != 'upscale' or exc.status_code != 404:
+                raise
+            if resume_upscale:
+                raw = self.runtime.local_request(ADAPTERS['upscale'][0], {'filename': row['temporary_source']})
+                row['raw_id'] = raw['task_id']
+            else:
+                raw = {'status': 'failed'}
         row['record'] = raw
         self.runtime.store.save('workers', identifier, row)
         return row
@@ -164,15 +180,19 @@ class LanTaskBroker:
             staged = cache / f"{row['id']}-{index}{suffix}"
             runtime.download(row['node'], f"/api/lan/worker/media/{row['id']}/{index}", staged)
             image = worker['record'].get('images', [{}] * len(paths))[index] if row['kind'].startswith('image') else {}
-            work = runtime.storage.publish(staged, {**{key: value for key, value in image.items() if key in IMAGE_FIELDS}, 'id': work_id,
-                'job_id': row['id'], 'media_type': 'image' if row['kind'].startswith('image') else 'video',
-                'source_image_id': image.get('id'), 'source_job_id': worker['raw_id'],
-                'source_filename': Path(path).name, 'source_node': row['node']['base_url'],
-                'task_kind': row['kind'],
-                'isUpscaleVariant': row['kind'] == 'upscale' or index > 0 and not row['kind'].startswith('image'),
-                'owner_id': row['owner_id'], 'device_name': row['device_name'], 'user_name': row['user_name'],
-                'prompt': worker['record'].get('optimized_prompt') or row.get('prompt', ''),
-                'created_at': row['created_at'], 'duration': row.get('duration', 0)})
+            with self.lock if row['kind'] == 'upscale' else nullcontext():
+                if row['kind'] == 'upscale' and runtime.store.get('tasks', row['id'])['cancel_requested']:
+                    staged.unlink()
+                    return []
+                work = runtime.storage.publish(staged, {**{key: value for key, value in image.items() if key in IMAGE_FIELDS}, 'id': work_id,
+                    'job_id': row['id'], 'media_type': 'image' if row['kind'].startswith('image') else 'video',
+                    'source_image_id': image.get('id'), 'source_job_id': worker['raw_id'],
+                    'source_filename': Path(path).name, 'source_node': row['node']['base_url'],
+                    'task_kind': row['kind'],
+                    'isUpscaleVariant': row['kind'] == 'upscale' or index > 0 and not row['kind'].startswith('image'),
+                    'owner_id': row['owner_id'], 'device_name': row['device_name'], 'user_name': row['user_name'],
+                    'prompt': worker['record'].get('optimized_prompt') or row.get('prompt', ''),
+                    'created_at': row['created_at'], 'duration': row.get('duration', 0)})
             staged.unlink()
             works.append(work)
         # 执行端逐件核对 SHA 后才删除；归档失败时不会发送确认。
@@ -204,8 +224,11 @@ class LanTaskBroker:
                 if not row['node']:
                     return
             node = row['node']
-            worker = runtime.rpc(node, '/api/lan/worker/task/' + identifier, method='GET')
             row['cancel_requested'] = runtime.store.get('tasks', identifier)['cancel_requested']
+            if row['kind'] == 'upscale' and row['cancel_requested']:
+                worker = runtime.rpc(node, '/api/lan/worker/cancel/' + identifier, {'kind': row['kind'], 'owner_id': row['owner_id']})
+            else:
+                worker = runtime.rpc(node, '/api/lan/worker/task/' + identifier, method='GET')
             if worker is None:
                 if row['cancel_requested']:
                     worker = runtime.rpc(node, '/api/lan/worker/cancel/' + identifier,
@@ -214,8 +237,8 @@ class LanTaskBroker:
                     worker = runtime.rpc(node, '/api/lan/worker/submit', {
                         'id': identifier, 'kind': row['kind'], 'owner_id': row['owner_id'],
                         'payload': runtime.pack(row['payload'], row['kind'])})
-            elif row['cancel_requested'] and worker['record']['status'] not in FINAL:
-                runtime.rpc(node, '/api/lan/worker/cancel/' + identifier, {'kind': row['kind'], 'owner_id': row['owner_id']})
+            elif row['cancel_requested'] and row['kind'] != 'upscale' and worker['record']['status'] not in FINAL:
+                worker = runtime.rpc(node, '/api/lan/worker/cancel/' + identifier, {'kind': row['kind'], 'owner_id': row['owner_id']})
             if worker:
                 raw = worker['record']
                 metadata = {key: row[key] for key in ('id', 'kind', 'lan', 'owner_id', 'device_name', 'user_name',
@@ -240,6 +263,14 @@ class LanTaskBroker:
                         runtime.store.save('tasks', identifier, row)
                         return
                     works = self.collect(row, worker)
+                    if row['kind'] == 'upscale':
+                        with self.lock:
+                            if runtime.store.get('tasks', identifier)['cancel_requested']:
+                                return
+                            row.update(status='done', phase='done', output=works[0]['output'], works=works,
+                                       name=works[0]['filename'], completed_at=time.time(), updated_at=time.time(), message='作品已保存并校验')
+                            runtime.store.save('tasks', identifier, row)
+                        return
                     completed_status = ('completed' if row['kind'].startswith('image') else 'done') if raw['status'] in SUCCESS else raw['status']
                     row.update(status=completed_status, phase=completed_status,
                                output=works[0]['output'], completed_at=time.time(), message='作品已保存并校验',
@@ -285,7 +316,7 @@ class LanTaskBroker:
             if row['node']:
                 self.pending[row['id']] = self.pool.submit(self.sync, row['id'])
             elif not any(not future.done() for key, future in self.pending.items()
-                         if not self.runtime.store.get('tasks', key).get('node')):
+                         if not (self.runtime.store.get('tasks', key) or {}).get('node')):
                 self.pending[row['id']] = self.pool.submit(self.sync, row['id'])
         self.pending = {key: value for key, value in self.pending.items() if not value.done()}
 

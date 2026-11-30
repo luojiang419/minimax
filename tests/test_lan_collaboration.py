@@ -358,3 +358,50 @@ def test_image_optimizer_routes_before_local_provider_selection(tmp_path,monkeyp
     monkeypatch.setattr(routing,'_runtime',runtime)
     assert optimize_image_prompt('brief',[b'pixels'],width=640,height=360)['prompt']=='node optimized'
     assert calls[0][1]==[b'pixels'] and calls[0][2]['width']==640
+
+
+def test_manual_upscale_recovers_and_can_be_deleted_while_running(devices):
+    server, *_ = devices
+    base = server['url']
+    with httpx.Client(base_url=base, trust_env=False, timeout=15) as client:
+        def status(path, identifier, expected):
+            return wait_for(lambda: (lambda row: row if row.get('status') == expected else None)(
+                client.get(f'{path}/{identifier}').json()), seconds=35)
+
+        def original(prompt):
+            job = client.post('/api/generate', json={'prompt': prompt})
+            job.raise_for_status()
+            result = status('/api/jobs', job.json()['id'], 'done')
+            assert result['id'] != result['works'][0]['id']
+            return result
+
+        first = original('手动超分恢复')
+        work = first['works'][0]
+        client.post('/test/busy').raise_for_status()
+        payload = {'work_id': work['id'], 'request_id': 'resume-upscale', '_fixture_delay': 8}
+        queued = client.post('/api/upscale', json=payload)
+        queued.raise_for_status()
+        assert queued.json()['status'] == 'queued'
+        assert client.post('/api/upscale', json=payload).json()['task_id'] == 'resume-upscale'
+        client.delete('/test/busy').raise_for_status()
+        status('/api/upscale', 'resume-upscale', 'running')
+        client.post('/test/forget-upscales').raise_for_status()
+        recovered = status('/api/upscale', 'resume-upscale', 'done')
+        assert len([row for row in client.get('/test/events').json() if row['type'] == 'upscale']) == 2
+        assert client.get(recovered['output']).content == client.get(work['output']).content
+        client.delete(f"/api/lan/works/{work['id']}?include_upscale=true").raise_for_status()
+        assert client.get(f"/api/jobs/{first['id']}").status_code == 404
+        assert client.get(work['output']).status_code == 404 and client.get(recovered['output']).status_code == 404
+
+        second = original('运行中删除')
+        work = second['works'][0]
+        client.post('/api/upscale', json={'work_id': work['id'], 'request_id': 'cancel-upscale',
+                                         '_fixture_delay': 8}).raise_for_status()
+        status('/api/upscale', 'cancel-upscale', 'running')
+        deleted = client.delete(f"/api/lan/works/{work['id']}?include_upscale=true")
+        assert deleted.json() == {'deleted': True}
+        assert client.get(f"/api/jobs/{second['id']}").status_code == 404
+        canceled = status('/api/upscale', 'cancel-upscale', 'canceled')
+        assert not canceled['output'] and not canceled.get('works')
+        assert not list((server['root'] / 'outputs/web').glob('lan-upscale-input-*.mp4'))
+        assert client.get('/api/works/page').json()['items'] == []

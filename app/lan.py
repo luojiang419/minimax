@@ -202,7 +202,11 @@ class LanRuntime:
         if work.get('source_node'):
             return
         if work.get('isUpscaleVariant'):
-            self.local_request('/api/works/' + quote('file:' + work['source_filename'], safe=':'), method='DELETE')
+            try:
+                self.local_request('/api/works/' + quote('file:' + work['source_filename'], safe=':'), method='DELETE')
+            except HTTPException as exc:
+                if exc.status_code != 404:
+                    raise
             return
         if work['media_type'] == 'image' and work.get('source_image_id'):
             self.local_request('/api/image-studio/images/' + work['source_image_id'], method='DELETE')
@@ -300,12 +304,27 @@ class LanRuntime:
                     assets.append({'metadata': asset, 'data': base64.b64encode((folder / asset['file']).read_bytes()).decode()})
             result['_lan_clone_assets'] = assets
         elif kind == 'upscale':
-            work = next((work for work in self.store.rows('works') if work['filename'] == result['filename']), None)
-            source = Path(work['local_path']) if work else self.storage.output_dir / result['filename']
-            if Path(result['filename']).name != result['filename']:
-                raise ValueError('超分原片文件名无效')
+            _, source = self.upscale_source(result)
             result['_lan_upscale_source'] = base64.b64encode(source.read_bytes()).decode()
         return result
+
+    def upscale_source(self, payload):
+        identifier = payload.get('work_id')
+        filename = payload.get('filename')
+        if identifier:
+            work = self.store.get('works', identifier)
+            if not work:
+                raise HTTPException(404, '超分原片不存在')
+        else:
+            if not isinstance(filename, str) or Path(filename).name != filename or not filename.lower().endswith('.mp4'):
+                raise HTTPException(400, '超分原片文件名无效')
+            work = next((item for item in self.store.rows('works') if item['filename'] == filename), None)
+        source = Path(work['local_path']) if work else self.storage.output_dir / filename
+        if work and (work['media_type'] != 'video' or work.get('isUpscaleVariant')) or source.suffix.lower() != '.mp4':
+            raise HTTPException(400, '仅支持超分 MP4 原片')
+        if not source.is_file():
+            raise HTTPException(404, '超分原片不存在')
+        return work, source
 
     def archive_inputs(self, payload, kind):
         payload = dict(payload)
@@ -352,7 +371,8 @@ class LanRuntime:
             payload['source_image_id'] = identifier
         if kind == 'upscale':
             content = base64.b64decode(payload.pop('_lan_upscale_source'))
-            filename = 'lan-upscale-input-' + hashlib.sha256(content).hexdigest() + '.mp4'
+            fingerprint = hashlib.sha256(payload['request_id'].encode() + content).hexdigest()
+            filename = f'lan-upscale-input-{fingerprint}.mp4'
             self.storage.output_dir.mkdir(parents=True, exist_ok=True)
             (self.storage.output_dir / filename).write_bytes(content)
             payload['filename'] = filename
@@ -604,6 +624,17 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
             if row is None:
                 row = {'id': identifier, 'kind': payload['kind'], 'owner_id': payload['owner_id'],
                        'canceled_before_submit': True, 'record': {'status': 'canceled', 'message': '接收前已取消'}}
+            elif row['kind'] == 'upscale':
+                row = runtime.broker.worker_status(identifier, resume_upscale=False)
+                if row['record']['status'] in FINAL and row['record']['status'] != 'canceled':
+                    directory = runtime.storage.output_dir
+                    source = directory / row['temporary_source']
+                    for result in directory.glob(source.stem + '-*.mp4'):
+                        result.unlink(missing_ok=True)
+                    source.unlink(missing_ok=True)
+                    row['confirmed'] = True
+                    row['media_paths'] = []
+                    row['record'] = {'status': 'canceled', 'message': '超分已取消'}
             elif row['record']['status'] not in FINAL:
                 row['record'] = runtime.local_request(ADAPTERS[row['kind']][1] + row['raw_id'], method='DELETE')
             runtime.store.save('workers', identifier, row)
@@ -812,14 +843,35 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
         return {**runtime.storage.public_material(item), 'media_type': work['media_type']}
 
     @router.delete('/works/{identifier}')
-    def delete_shared_work(identifier: str):
-        with runtime.storage.lock:
+    def delete_shared_work(identifier: str, include_upscale: bool = False):
+        with runtime.broker.lock, runtime.storage.lock:
             work = runtime.store.get('works', identifier)
+            if not work and include_upscale:
+                work = next((item for task in runtime.store.rows('tasks') if task['status'] in FINAL
+                             for item in task.get('works', []) if item['id'] == identifier), None)
             if not work:
                 raise HTTPException(404, '作品不存在')
-            runtime.cleanup_work_source(work)
-            Path(work['local_path']).unlink(missing_ok=True)
-            runtime.store.delete('works', identifier)
+            job_ids = {work['job_id']}
+            if include_upscale and work['media_type'] == 'video' and not work.get('isUpscaleVariant'):
+                for task in runtime.store.rows('tasks'):
+                    if task['kind'] != 'upscale':
+                        continue
+                    payload = task['payload']
+                    if payload.get('work_id') == identifier or not payload.get('work_id') and payload.get('filename') == work['filename']:
+                        job_ids.add(task['id'])
+                        if task['status'] not in FINAL:
+                            runtime.broker.cancel(task['id'])
+            works = runtime.store.rows('works')
+            for item in works:
+                if item['id'] == identifier or include_upscale and item['job_id'] in job_ids:
+                    runtime.cleanup_work_source(item)
+                    Path(item['local_path']).unlink(missing_ok=True)
+                    runtime.store.delete('works', item['id'])
+            remaining = {item['job_id'] for item in runtime.store.rows('works')}
+            for job_id in job_ids - remaining:
+                task = runtime.store.get('tasks', job_id)
+                if task and task['status'] in FINAL:
+                    runtime.store.delete('tasks', job_id)
             return {'deleted': True}
 
     from .lite_client_api import install_client_routes
@@ -1028,7 +1080,7 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
                     if path == '/api/jobs':
                         items = [item for item in items if item['status'] not in FINAL]
                     ids = {row['id'] for row in runtime.store.rows('tasks')}
-                    ids.update(row['raw_id'] for row in runtime.store.rows('workers'))
+                    ids.update(row['raw_id'] for row in runtime.store.rows('workers') if row.get('raw_id'))
                     data[key] = items + [item for item in data.get(key, []) if item.get('id') not in ids]
                     direct_map = {item['id']: item for item in direct}
                     data[key] = [runtime.direct.decorate(item, direct_map[item['id']]) if item['id'] in direct_map else item for item in data[key]]

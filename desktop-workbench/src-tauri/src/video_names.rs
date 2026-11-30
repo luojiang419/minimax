@@ -41,6 +41,12 @@ fn lock_sequence(directory: &Path) -> Result<SequenceLock, String> {
 }
 
 pub fn canonical_number(name: &str) -> Option<u64> {
+    static DATED_NAME: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"^H3-[0-9]{8}-[0-9]{6}-([0-9]+)(?:-cloud)?(?:-dlss5?-[0-9]+(?:\.[0-9]{1,2})?x|(?:-topaz-[a-z0-9-]+|-vosr2|-seedvr2)?-2x)?\.mp4$").unwrap()
+    });
+    if let Some(parts) = DATED_NAME.captures(name) {
+        return parts[1].parse().ok();
+    }
     let name = name.strip_prefix("本地H3-").or_else(|| name.strip_prefix("优云H3-")).unwrap_or(name);
     let (prefix, rest) = name.split_once("-LWai-")?;
     if prefix.is_empty() || !prefix.bytes().all(|ch| ch.is_ascii_digit()) { return None; }
@@ -62,8 +68,14 @@ pub fn canonical_number(name: &str) -> Option<u64> {
     prefix.parse().ok()
 }
 
+pub fn cloud_archive_name(name: &str) -> bool {
+    name.starts_with("优云H3-") || name.starts_with("cloud-h3-")
+        || name.starts_with("H3-") && name.contains("-cloud") && canonical_number(name).is_some()
+}
+
 pub fn reusable_cloud_name(name: &str) -> bool {
     canonical_number(name).is_some() && !name.starts_with("本地H3-")
+        && (!name.starts_with("H3-") || cloud_archive_name(name))
         && !name.strip_suffix(".mp4").is_some_and(is_upscaled_stem)
 }
 
@@ -80,7 +92,7 @@ pub fn reserve_video_name(directory: &Path) -> Result<String, String> {
     let temporary = directory.join(format!(".lwai-sequence.{}.tmp", std::process::id()));
     fs::write(&temporary, number.to_string()).map_err(|e| format!("写入视频序号失败：{e}"))?;
     fs::rename(temporary, counter).map_err(|e| format!("保存视频序号失败：{e}"))?;
-    Ok(format!("优云H3-{number:03}-LWai-{}.mp4", Local::now().format("%Y%m%d-%H%M%S")))
+    Ok(format!("H3-{}-{number:03}-cloud.mp4", Local::now().format("%Y%m%d-%H%M%S")))
 }
 
 #[cfg(test)]
@@ -94,7 +106,11 @@ mod tests {
         fs::write(dir.join("000020-LWai-20260923-220001-2x.mp4"), "video").unwrap();
         fs::write(dir.join("本地H3-000025-LWai-20260923-220001.mp4"), "video").unwrap();
         let name = reserve_video_name(&dir).unwrap();
-        assert!(name.starts_with("优云H3-026-LWai-"));
+        assert!(name.starts_with("H3-") && name.ends_with("-026-cloud.mp4"));
+        assert!(reusable_cloud_name(&name));
+        assert_eq!(canonical_number("H3-20260923-220001-052-dlss5-2x.mp4"), Some(52));
+        assert!(cloud_archive_name("H3-20260923-220001-052-cloud-dlss5-2x.mp4"));
+        assert!(!reusable_cloud_name("H3-20260923-220001-052.mp4"));
         assert_eq!(canonical_number(&name), Some(26));
         assert_eq!(canonical_number("000020-LWai-20260923-220001-2x.mp4"), Some(20));
         assert_eq!(canonical_number("本地H3-000025-LWai-20260923-220001.mp4"), Some(25));
@@ -110,7 +126,7 @@ mod tests {
         assert!(!reusable_cloud_name("优云H3-000026-LWai-20260923-220001-2x.mp4"));
         assert_eq!(canonical_number("cloud-h3-123.mp4"), None);
         fs::write(dir.join(".lwai-sequence"), "999").unwrap();
-        assert!(reserve_video_name(&dir).unwrap().starts_with("优云H3-1000-LWai-"));
+        assert!(reserve_video_name(&dir).unwrap().ends_with("-1000-cloud.mp4"));
         fs::remove_dir_all(dir).unwrap();
     }
 }

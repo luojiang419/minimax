@@ -10,6 +10,7 @@ import sqlite3
 import threading
 import time
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
@@ -125,11 +126,12 @@ class LanStorage:
         with self.lock:
             directory = self.directory()
             directory.mkdir(parents=True, exist_ok=True)
-            from .video_names import upscaled_source_stem
+            from .video_names import upscaled_source_stem, video_date_prefix
             remote_stem = Path(work.get('source_filename', '')).stem
             original_stem = upscaled_source_stem(remote_stem)
             variant = remote_stem[len(original_stem):] if work.get('isUpscaleVariant') and original_stem is not None else ''
-            filename = f"lan-{work['id']}{variant}{source.suffix.lower()}"
+            prefix = video_date_prefix(datetime.fromtimestamp(work['created_at'])) if work.get('task_kind') == 'video' else 'lan'
+            filename = f"{prefix}-{work['id']}{variant}{source.suffix.lower()}"
             destination = directory / filename
             digest = file_digest(source)
             if source.resolve() != destination.resolve():

@@ -79,3 +79,59 @@ def test_old_upscale_history_and_selected_version_path(online):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_completed_lan_card_uses_work_id_for_thumbnail():
+    from io import BytesIO
+    from urllib.parse import quote, urlsplit
+    from PIL import Image
+
+    old_name = '本地H3-385-LWai-20261125-205225.mp4'
+    work_id = '0a1b2c3d4e5f1234567890abcdef1234'
+    task_id = '9b1c2d3e4f5a1234567890abcdef5678'
+    lan_thumbnail = f'/api/lan/works/{work_id}/thumbnail'
+    normal_thumbnail = '/api/work-thumbnail/' + quote(old_name)
+    rows = [
+        {'id': task_id, 'lan': True, 'status': 'done', 'created_at': 200, 'device_name': 'DESKTOP-SBO76PS',
+         'user_name': 'Administrator', 'output': f'/api/lan/works/{work_id}/file'},
+        {'id': 'old-video', 'status': 'done', 'created_at': 100, 'output': '/outputs/' + quote(old_name)},
+    ]
+    thumbnail = BytesIO()
+    Image.new('RGB', (96, 64), '#65988a').save(thumbnail, 'JPEG')
+    requests = []
+    def api(route):
+        path = urlsplit(route.request.url).path
+        if path == '/api/job-history':
+            route.fulfill(json={'items': rows, 'total': len(rows)})
+        elif path.endswith('/thumbnail') or '/api/work-thumbnail/' in path:
+            requests.append(path)
+            if path in {lan_thumbnail, normal_thumbnail}:
+                route.fulfill(body=thumbnail.getvalue(), content_type='image/jpeg')
+            else:
+                route.fulfill(status=404)
+        else:
+            route.fulfill(json={'items': [], 'total': 0})
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel='msedge', headless=True)
+            page = browser.new_page(viewport={'width': 1440, 'height': 960})
+            page.route('**/api/**', api)
+            page.route(f'http://127.0.0.1:{server.server_port}/', lambda route: route.fulfill(
+                response=(response := route.fetch()),
+                body=response.text().replace('</head>', '<script>window.__serviceRunning=true;</script></head>', 1)))
+            page.goto(f'http://127.0.0.1:{server.server_port}/')
+            page.locator('.dock [data-target="workbench"]').click()
+            for identifier in (task_id, 'old-video'):
+                card = page.locator(f'.task-card[data-job-id="{identifier}"]')
+                expect(card).to_be_visible()
+                expect(card.locator('.task-thumbnail img')).to_have_js_property('naturalWidth', 96)
+                expect(card.locator('.task-thumbnail')).not_to_contain_text('点击查看')
+            assert lan_thumbnail in requests and normal_thumbnail in requests
+            assert f'/api/lan/works/{task_id}/thumbnail' not in requests
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()

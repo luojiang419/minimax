@@ -232,7 +232,7 @@ class ComfyClient:
         with self._dependency_lock:
             if self._dependencies_prepared:
                 return
-            from .h3_dependencies import prepare_h3_dependencies
+            from .h3_dependencies import prepare_h3_startup
 
             def emit(percent, message):
                 self._update_startup_state(state="checking_dependencies" if message.startswith("正在检查本地运行环境") or message == "本地 H3 依赖已齐全" else "preparing_dependencies", message=message,
@@ -246,9 +246,7 @@ class ComfyClient:
                     raise ComfyError("依赖已下载；生成后端仍有任务，请等待完成后重试补齐")
                 self._stop_exclusive_local_backend(source="h3_dependency_install")
 
-            prepare_h3_dependencies(ROOT_DIR, COMFY_DIR, emit, before_install)
-            from .arm_compat import prepare_optional_dependencies
-            prepare_optional_dependencies(COMFY_DIR, emit)
+            prepare_h3_startup(ROOT_DIR, COMFY_DIR, emit, before_install)
             self._dependencies_prepared = True
             self._update_startup_state(state="starting", message="H3 依赖已就绪，正在连接生成后端", error=None)
 

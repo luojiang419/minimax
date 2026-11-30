@@ -175,6 +175,7 @@ def test_isolated_clients_server_workers_and_assistant_balance(devices):
     httpx.delete(server_url+'/test/busy').raise_for_status()
     works = httpx.get(client_a['url'] + '/api/works/page?media_type=all&mine=true').json()['items']
     assert len(works) == 4
+    assert all(work['filename'].startswith('H3-') and work['filename'].isascii() for work in works)
     assert all(Path(work['local_path']).is_file() and file_digest(work['local_path']) == work['sha256'] for work in works)
     thumb=httpx.get(client_a['url']+f"/api/lan/works/{works[0]['id']}/thumbnail")
     assert thumb.status_code==200 and thumb.content.startswith(b'\xff\xd8')

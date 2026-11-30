@@ -10,6 +10,6 @@ export function cloudTaskVisible(task, scope=currentCloudScope()) {
 }
 export function workVisible(work,scope=currentCloudScope()) {
   if(work.cloud)return cloudTaskVisible(work,scope);
-  if(/^(?:优云H3-|cloud-h3-)/.test(work.filename||''))return false;
+  if(/^(?:优云H3-|cloud-h3-|H3-\d{8}-\d{6}-\d+-cloud(?:[.-]))/.test(work.filename||''))return false;
   return scope.engine!=='platform_h3';
 }

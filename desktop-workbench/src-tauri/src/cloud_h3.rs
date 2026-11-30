@@ -292,9 +292,9 @@ pub async fn cloud_h3_download(task_id: String, url: String, filename: Option<St
         let root = super::project_root()?;
         let directory = root.join("outputs/web");
         let filename = match filename {
-            Some(name) if super::video_names::reusable_cloud_name(&name) => name,
-            Some(_) => super::video_names::reserve_video_name(&directory)?,
-            None => super::video_names::reserve_video_name(&directory)?,
+            Some(name) if super::video_names::reusable_cloud_name(&name)
+                && (name.is_ascii() || directory.join(&name).is_file()) => name,
+            _ => super::video_names::reserve_video_name(&directory)?,
         };
         let output = directory.join(&filename);
         fs::create_dir_all(output.parent().unwrap()).map_err(|e| format!("创建输出目录失败：{e}"))?;

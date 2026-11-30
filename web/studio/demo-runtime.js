@@ -2518,12 +2518,13 @@ function createThumbnail(work) {
     image.dataset.src = mediaUrl(work); thumbnails.observe(image); return image;
   }
   if (isWhiteboxWork(work)) return createWorkMedia(work);
+  const sharedVideo = /^\/api\/lan\/works\/[a-f0-9-]+\/file$/.test(work.output || '');
   if (work.cloud && !work.localPath) {
     const video = document.createElement('video');
     video.src = work.output; video.muted = true; video.playsInline = true; video.preload = 'metadata';
     return video;
   }
-  if (work.externalUrl && !work.localPath) {
+  if (work.externalUrl && !work.localPath && !sharedVideo) {
     const video = document.createElement("video");
     video.src = work.externalUrl;
     video.muted = true; video.playsInline = true; video.preload = "metadata";
@@ -2538,9 +2539,15 @@ function createThumbnail(work) {
   const image = document.createElement("img");
   image.alt = work.filename || `任务 ${String(work.id).slice(0, 8)}`;
   image.decoding = "async";
-  const filename = work.filename || decodeURIComponent(work.output.split("/").at(-1));
-  image.dataset.src = work.lan ? work.clientLocal ? `${LOCAL_API}/api/lan/local/media?path=${encodeURIComponent(`/api/lan/works/${work.id}/thumbnail`)}` : `${API}/api/lan/works/${work.id}/thumbnail`
-    : isImageWork(work) ? `${API}${work.output}` : `${API}/api/work-thumbnail/${encodeURIComponent(filename)}?v=${encodeURIComponent(work.thumbnail_version || work.completed_at || work.created_at || 0)}`;
+  if (work.lan && work.clientLocal) {
+    const path = `/api/lan/works/${work.id}/thumbnail`;
+    image.dataset.src = `${LOCAL_API}/api/lan/local/media?path=${encodeURIComponent(path)}`;
+  } else if (sharedVideo) {
+    image.dataset.src = `${work.sourceBase || API}${work.output.replace(/\/file$/, '/thumbnail')}`;
+  } else {
+    const filename = work.filename || decodeURIComponent(work.output.split('/').at(-1));
+    image.dataset.src = `${work.sourceBase || API}/api/work-thumbnail/${encodeURIComponent(filename)}?v=${encodeURIComponent(work.thumbnail_version || work.completed_at || work.created_at || 0)}`;
+  }
   thumbnails.observe(image);
   return image;
 }

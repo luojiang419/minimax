@@ -406,6 +406,41 @@ FEATURES = {
         'scripts/workflow-model-catalog.json': ('h3-ref-turbo4-flow', 'https://modelscope.cn/models/lightx2v/Minimax-h3-Turbo/resolve/'),
     },
 }
+FEATURES.update({
+    'lan-discovery-server-and-idle-compute': {
+        'app/lan.py': ('def install_lan(', "@router.post('/local/connect')"),
+        'app/lan_tasks.py': ('class LanTaskBroker',),
+        'app/lan_config.py': ('class LanDiscovery', '239.255.77.63'),
+        'web/studio/lan-settings.js': ('#server-toggle', '#compute-toggle'),
+    },
+    'lan-server-managed-balanced-assistants': {
+        'app/lan_assistant.py': ('class AssistantBalancer', 'def optimize(', 'def optimize_image('),
+        'desktop-workbench/src/lan-client.js': ('server-managed', 'lanAssistantCommand'),
+        'web/studio/lan-client.js': ('server-managed', 'lanAssistantCommand'),
+    },
+    'verified-result-receipt-and-remote-cleanup': {
+        'app/lan_transfer.py': ("@router.post('/confirm')", "ack['sha256']"),
+        'desktop-workbench/src-tauri/src/remote_archive.rs': ('remoteCleanupPending', '/api/lan/transfer/confirm'),
+    },
+    'lan-shared-storage-reference-dedup-and-cache': {
+        'app/lan_storage.py': ('class LanStorage', 'def clear_cache(', 'def upload('),
+        'desktop-workbench/src/demo-runtime.js': ('attachCreationReference', 'lanMyWorks'),
+        'web/studio/demo-runtime.js': ('attachCreationReference', 'lanMyWorks'),
+    },
+    'python-free-native-lan-client': {
+        'desktop-workbench/src-tauri/src/lan_client.rs': ('struct NativeClient', 'MINIMAX_LAN_DISCOVERY_PORT', 'lan_client_endpoint'),
+        'desktop-workbench/src/lan-native.js': ('createNativeLanBridge', 'native_client'),
+        'web/studio/lan-native.js': ('createNativeLanBridge', 'native_client'),
+    },
+    'works-ctrl-select-and-batch-delete': {
+        'desktop-workbench/src/works-batch.js': ('works-delete-selected', 'ctrlKey'),
+        'web/studio/works-batch.js': ('works-delete-selected', 'ctrlKey'),
+    },
+    'film-toolbox-ai-set-secondary-entry': {
+        'desktop-workbench/src/index.html': ('film-toolbox-trigger', 'data-tool-target="ai-set"'),
+        'web/index.html': ('film-toolbox-trigger', 'data-tool-target="ai-set"'),
+    },
+})
 # 累计能力保留原检查；整体移植时可用同等能力的原版实现验收。
 FEATURE_ALTERNATIVES = {
     'local-image-edit-resize-and-focus': {

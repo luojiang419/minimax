@@ -31,6 +31,11 @@ LOG = logging.getLogger(__name__)
 ASSET_FIELDS = ('first_frame', 'last_frame', 'reference_images', 'reference_videos', 'reference_audios', 'control_video')
 
 
+def url_path(path):
+    """作品路径含中文文件名（如“本地H3-…”）；urllib 只接受 ASCII URL，按路径编码，已编码的不重复编码。"""
+    return quote(unquote(path), safe='/')
+
+
 class LanRuntime:
     def __init__(self, root, jobs, *, input_dir, output_dir, image_studio=None, clone_manager=None, busy_extra=lambda: False):
         self.root, self.jobs = Path(root), jobs
@@ -217,7 +222,7 @@ class LanRuntime:
                         self.clone_manager._discard_task_locked(work['source_job_id'])
 
     def media_digest(self, path, headers=None):
-        request = urllib.request.Request(self.local_url + path,
+        request = urllib.request.Request(self.local_url + url_path(path),
             headers={'X-Minimax-Lan-Execute': self.internal_key, **(headers or {})})
         digest, size = hashlib.sha256(), 0
         with self.opener.open(request, timeout=180) as source:
@@ -611,7 +616,7 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
         if not row or row['record']['status'] not in SUCCESS and not (row['kind'].startswith('image') and row['record']['status'] in FINAL and row['record'].get('images')):
             raise HTTPException(409, '作品尚未生成完成')
         path = runtime.broker.media_paths(row)[index]
-        response = runtime.opener.open(urllib.request.Request(runtime.local_url + path,
+        response = runtime.opener.open(urllib.request.Request(runtime.local_url + url_path(path),
             headers={'X-Minimax-Lan-Execute': runtime.internal_key}), timeout=180)
         def chunks():
             with response:

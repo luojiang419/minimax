@@ -72,7 +72,7 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
         version = read_json(root / 'web/studio/version.json', {'version':'0.4.131'}).get('version','0.4.131')
         upscale = load_upscale_settings(root)
         from .linux_update_api import supported
-        return {'settings':panel_settings(),'providers':providers,'canManage':can_manage,'version':version,
+        return {'liteClientVersion':1,'settings':panel_settings(),'providers':providers,'canManage':can_manage,'version':version,
                 'serviceControl':bool(getattr(app.state,'managed_service',None)),
                 'serverUpdates':{'supported':supported(root),'version':read_json(root/'linux-version.json',{'version':'0.0.0'})['version']},
                 **({'publicRelease':{'enabled':True}} if public_edition else {}),
@@ -84,7 +84,11 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
             raise HTTPException(404,'接口不存在')
         try:
             if command == 'optimize_server_prompt':
-                return optimize_preferred_prompt(args.get('request',{}))
+                from .lan_assistant import AssistantBusy, busy_response
+                try:
+                    return optimize_preferred_prompt(args.get('request',{}))
+                except AssistantBusy as busy:
+                    return busy_response(busy)
             check_management_request(request)
             if public_edition:
                 from .public_settings import is_owner

@@ -1184,7 +1184,8 @@ function setPreview(title, message, progress = 0, options = {}) {
   tip.hidden = !loading;
   tip.textContent = loading ? options.tip || currentH3Tip(`${title}${message || ""}`) : "";
   qs(".preview-progress i").style.width = `${Math.max(0, Math.min(100, progress))}%`;
-  const timing = runtime.previewEtaJob?.sampling_timing;
+  // 自动超分阶段沿用的原片计时已过期，旧服务仍可能返回该快照。
+  const timing = runtime.previewEtaJob?.phase === 'upscale' ? null : runtime.previewEtaJob?.sampling_timing;
   const preparation = options.job?.model_preparation;
   qs('.preview-sampling-label').textContent = preparation && loading ? `${preparation.phase === 'verify' ? '校验' : '补齐'} ${Math.round(preparation.percent)}%` : timing?.stage === 'sample'
     ? `${Math.round(progress)}%`
@@ -1692,7 +1693,20 @@ function snapshotVideoDraft() {
       ? {prompt:qs('.compiled-prompt').value, plan:compileState.plan} : null,
   };
 }
-async function compileVideoSnapshot(draft) {
+// 提示词优化的执行位置：local=本机模型（与本机生成共用 GPU），managed=服务器统一调度，api=远程 API（不占本机 GPU，可并发）。
+// cached=false 时忽略已准备结果，用于判断任务原本的助手类型。
+function assistantRoute(draft, {cached=true}={}) {
+  if (draft.generationApi || draft.assistantEnabled === false || cached && draft.cached?.prompt) return 'none';
+  const providers = draft.providers || [];
+  if (!providers.length) return 'none';
+  const local = provider => {
+    if (provider.baseUrl === 'local://assistant') return true;
+    try { return ['localhost','127.0.0.1','[::1]'].includes(new URL(provider.baseUrl).hostname); } catch { return false; }
+  };
+  if (providers.some(provider => provider.serverManaged)) return 'managed';
+  return providers.some(local) ? 'local' : 'api';
+}
+async function compileVideoSnapshot(draft, {node='', context=null}={}) {
   await assertLanTarget(draft.lanServerId,draft.apiBase||API,draft.engine==='local'&&!draft.generationApi);
   const {mode, references, frames, brief, duration, providers} = draft;
   const original = warning => {
@@ -1719,11 +1733,30 @@ async function compileVideoSnapshot(draft) {
       videoFrames:video.frames, manifest:manifest.map(item => ({...item, duration:durations[item.id] || null}))};
     request.lanMaterials=manifest.flatMap(entry=>{const item=[...references,...Object.values(frames)].find(item=>item?.id===entry.id);return item?.lanMaterial?[{...item.lanMaterial,tag:entry.tag,kind:entry.kind}]:[];});
     const failures = [];
+    if (node) {
+      // 算力节点模式：交给已分配节点上的 AI 助手优化；节点未配置助手或失败时才使用本机助手（本机 GPU 不参与节点生成）。
+      try {
+        const result = await submissionApi(node, '/api/workbench/command/optimize_server_prompt', {method:'POST',
+          headers:{'Content-Type':'application/json'}, body:JSON.stringify({request}), signal:context?.signal});
+        if (!['passthrough','disabled'].includes(result?.optimizer?.source)) {
+          assistantPromptText(result.prompt);
+          return {prompt:result.prompt, plan:result.plan || {}, optimized:true};
+        }
+        if (result?.optimizer?.warning) failures.push(`${computePool.label(node)}：${result.optimizer.warning}`);
+      } catch (error) {
+        if (error.name === 'AbortError') throw error;
+        failures.push(`${computePool.label(node)}：${error.message || error}`);
+      }
+      context?.check?.();
+    }
+    // 局域网服务器的本地助手所在设备正在生成时返回稍后重试，在此等待而不判为失败。
+    const lanWait = context && (connectedLan() || window.MinimaxLan?.server_enabled) ? {signal:context.signal, check:context.check,
+      waiting:message => context.stage?.('prompt', `${message}（自动重试）`)} : {};
     for (const provider of providers) {
       try {
         const apiKey = provider.serverManaged ? '' : provider.encryptedKey ? await invoke('unprotect_assistant_key', {encrypted:provider.encryptedKey}) : (provider.apiKey || '');
         const result = provider.serverManaged || provider.baseUrl === 'local://assistant'
-          ? await invoke('optimize_server_prompt', {request:{...request,providerId:provider.id}})
+          ? await invoke('optimize_server_prompt', {request:{...request,providerId:provider.id}, ...lanWait})
           : await invoke('optimize_assistant_prompt', {request:{baseUrl:provider.baseUrl, apiKey, model:provider.defaultModel, apiType:provider.apiType, ...request}});
         if (['passthrough','disabled'].includes(result?.optimizer?.source))
           throw new Error(result.optimizer.warning || '服务端未完成 AI 助手优化，请检查助手开关和接口配置');
@@ -1833,7 +1866,17 @@ async function executeSubmission(draft, context) {
     return submitCloneCloud(request, {...draft,nativeReferences}, context);
   }
   draft = await prepareVideoSourceDraft(draft,{invoke,context});
-  const compiled = await compileVideoSnapshot(draft);
+  let node = '';
+  // 使用 AI 助手的任务等有空闲算力节点才分配：本地助手由该节点上的 AI 助手优化，API 助手已准备的提示词直接提交。
+  // 未使用助手的任务保持按负载立即分配到节点队列。
+  if (draft.engine === 'local' && draft.remoteNode && assistantRoute(draft, {cached:false}) !== 'none') {
+    if (!isNode()) throw new Error('运行模式已切换，请切回算力节点模式后重试');
+    draft.selectedNode = await computePool.acquireIdle(context.requestId, {check:context.check,
+      waiting:() => context.stage('waiting', '等待空闲算力节点，空闲后自动分配')});
+    if (assistantRoute(draft) === 'local') node = draft.selectedNode;
+    await context.stage('prompt', `已分配到 ${computePool.label(draft.selectedNode)}，正在准备提示词`);
+  }
+  const compiled = await compileVideoSnapshot(draft, {node, context});
   context.check();
   // 后台结果只更新仍与快照相同的草稿。
   if (draft.fingerprint === compileFingerprint()) {
@@ -1876,7 +1919,28 @@ async function executeSubmission(draft, context) {
   if(job.cloud||draft.remoteNode)await saveComparisonSources(draft.apiBase||API,job.id,draft.references||[]).catch(error=>notifyError('原片快照保存失败：'+error.message));
   return job;
 }
-const submissionQueue = new SubmissionQueue('desktop', executeSubmission, () => {
+// 本机模型助手与本机生成共用 GPU：等本机生成队列清空（上一条生成完毕）后再开始优化，避免生成交接卸载助手导致失败。
+async function waitLocalGenerationIdle(draft, context) {
+  let shown = -1;
+  for (;;) {
+    context.check();
+    const base = submissionBase({...draft,endpointMode:draft.endpointMode || 'local'}, {apiBase:API,endpointMode:isNode()?'node':'local'});
+    let active;
+    try { active = ((await submissionApi(base, '/api/jobs', {cache:'no-store', signal:context.signal})).items || []).filter(job => ['queued','running'].includes(job.status)).length; }
+    catch (error) { if (error.name === 'AbortError') throw error; return; } // 服务不可用时由提交流程报告原因。
+    if (!active) return;
+    if (active !== shown) { shown = active; await context.stage('waiting', `等待上一条任务生成完毕（本机还有 ${active} 个生成任务），再由本地 AI 助手优化`); }
+    await new Promise(resolve => setTimeout(resolve, 2000));
+  }
+}
+// 远程节点在开始上传前失败时释放预留，重试会重新等待空闲节点；已开始提交的保持原节点，避免重复任务。
+async function runSubmission(draft, context) {
+  let started = false;
+  try { return await executeSubmission(draft, {...context, submitting:async () => { started = true; await context.submitting(); }}); }
+  catch (error) { if (draft.remoteNode && !started) computePool.release(context.requestId); throw error; }
+  finally { computePool.settle(context.requestId); }
+}
+const submissionQueue = new SubmissionQueue('desktop', runSubmission, () => {
   runtime.taskSignature = ''; sendCloneState(); loadTasks().catch(() => {});
 }, (pending, job) => {
   if (runtime.previewJobId === pending.id) {
@@ -1892,6 +1956,28 @@ submissionQueue.progressed = job => {
 submissionQueue.canRun=draft=>draft.engine==='platform_h3'
   ? Boolean(draft.ownerId && draft.ownerId===platformApi.userId() && (!draft.cloneRequest || !window.MinimaxCloud?.clonePaused))
   : draft.engine==='compshare_h3' ? Boolean(draft.personalScope && draft.personalScope===sessionStorage.getItem('minimax-personal-cloud-scope') && (draft.ownerId||'')===(platformApi.userId()||'')) : true;
+// 本地助手：无算力节点时串行（等上一条生成完毕再优化）；算力节点模式由空闲节点上的助手并行优化。
+// API 助手：后续任务提前并发优化，轮到时等待上一条生成或空闲节点后直接提交。
+const prefetchable = draft => !draft.cloneRequest && !draft.generationApi && !draft.sourceClip
+  && !(draft.references || []).some(item => item.video && item.whiteboxId && item.clipRange);
+submissionQueue.canPrefetch = draft => prefetchable(draft) && (assistantRoute(draft) === 'api'
+  || assistantRoute(draft) === 'local' && draft.engine === 'local' && draft.remoteNode && isNode());
+submissionQueue.prefetch = async (draft, context) => {
+  let node = '';
+  if (assistantRoute(draft) === 'local') node = await computePool.acquireIdle(context.requestId, {check:context.check});
+  try {
+    const compiled = await compileVideoSnapshot(draft, {node, context});
+    context.check();
+    return compiled.optimized ? {cached:{prompt:compiled.prompt, plan:compiled.plan}} : null;
+  } finally {
+    // 只在优化期间占用节点；轮到提交时重新等待空闲节点，避免提前准备的任务占住节点使当前任务无法分配。
+    if (node) computePool.release(context.requestId);
+  }
+};
+submissionQueue.gate = async (draft, context) => {
+  if (draft.engine === 'local' && !draft.remoteNode && !draft.generationApi && !draft.cloneRequest && assistantRoute(draft) === 'local')
+    await waitLocalGenerationIdle(draft, context);
+};
 if(window.MinimaxCloudPortal){
   window.addEventListener('cloud-clone-pause',()=>{submissionQueue.drain();sendCloneState()});
   window.MinimaxCloud.cleanCloneTasks=async()=>{
@@ -2374,7 +2460,7 @@ function showTaskInPreview(job) {
     const titles = {queued: '任务排队中', running: '正在生成', failed: '生成失败', canceled: '任务已取消', error: '生成失败'};
     const loading = job.cloud ? !['failed','error','canceled'].includes(job.status) && cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status);
     setPreview(
-      job.model_preparation ? (job.model_preparation.phase === 'verify' ? '正在校验生成模型' : '正在补齐生成模型') : job.phase === 'prompt' && job.status === 'running' ? '准备提示词' : job.cloud && job.status === 'done' && !job.output ? '正在获取视频地址' : titles[job.status] || job.status,
+      job.model_preparation ? (job.model_preparation.phase === 'verify' ? '正在校验生成模型' : '正在补齐生成模型') : job.pendingSubmission && job.phase === 'waiting' && job.status === 'running' ? '等待空闲资源' : job.phase === 'prompt' && job.status === 'running' ? '准备提示词' : job.phase === 'upscale' && job.status === 'running' ? '正在自动超分' : job.cloud && job.status === 'done' && !job.output ? '正在获取视频地址' : titles[job.status] || job.status,
       job.error || `${displayResolution(job.message || '')}${job.run_seconds != null ? ` · 已用${formatUsedSeconds(job.run_seconds)}` : ''}`,
       job.model_preparation ? job.model_preparation.percent : job.sampling_timing?.total_steps > 0 ? 100 * job.sampling_timing.completed_steps / job.sampling_timing.total_steps : 0,
       { loading, jobId: job.id, job }
@@ -2793,8 +2879,10 @@ function taskStatusLabel(job) {
   if (job.pendingSubmission && job.status === 'running') {
     if (job.upload) return job.upload.phase === 'uploading' ? '上传素材' : '等待素材确认';
     if (job.phase === 'submitting') return '正在提交';
+    if (job.phase === 'waiting') return '等待中';
   }
   if (job.phase === 'prompt' && job.status === 'running') return '准备提示词';
+  if (job.phase === 'upscale' && job.status === 'running') return '自动超分';
   if (job.status === "done" && job.output && job.output_available === false) return "文件缺失";
   return ({ queued: "排队中", running: "生成中", done: "已完成", failed: "失败", error: "失败", canceled: "已取消", cancelled: "已取消" })[job.status] || job.status || "未知";
 }

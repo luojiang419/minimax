@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import threading
+import time
 
 import psutil
 import pytest
@@ -133,6 +134,103 @@ def test_cross_process_generation_cancels_active_inference(resident, monkeypatch
         thread.join(5)
     assert failures and '卸载' in failures[0]
     assert not runtime.status()['loaded']
+
+
+def test_generation_waits_for_protected_prompt_optimization(resident, monkeypatch, tmp_path):
+    """生成提示词优化已占用 GPU 时，其他服务的视频任务等待其完成，不中止优化。"""
+    entered = threading.Event()
+    finished = {}
+    results, failures = [], []
+    normal = runtime._llama
+
+    def active(*args, **kwargs):
+        normal(*args, **kwargs)
+        entered.set()
+        for _ in range(15):
+            runtime._check_release()
+            time.sleep(.1)
+        finished['at'] = time.time()
+        return '优化完成'
+
+    def optimize():
+        try:
+            results.append(runtime.complete('fixture', [{'role': 'user', 'content': '镜头'}], preemptible=False))
+        except RuntimeError as error:
+            failures.append(str(error))
+
+    monkeypatch.setattr(runtime, '_llama', active)
+    thread = threading.Thread(target=optimize)
+    thread.start()
+    marker = tmp_path / 'video-entered.txt'
+    try:
+        assert entered.wait(3)
+        pid = runtime._server['process'].pid
+        script = ('import sys, time; from pathlib import Path; from app.gpu_scheduler import video_gpu_slot\n'
+                  'with video_gpu_slot(Path(sys.argv[1]), timeout=10): Path(sys.argv[2]).write_text(str(time.time()))')
+        subprocess.run([sys.executable, '-c', script, str(runtime.OUTPUT_DIR), str(marker)], check=True, timeout=20,
+                       creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+    finally:
+        thread.join(5)
+    assert not failures and results == ['优化完成']
+    # 视频在优化返回后才取得 GPU，并在进入前卸载常驻助手。
+    assert float(marker.read_text()) >= finished['at']
+    assert not psutil.pid_exists(pid)
+
+
+def test_waiting_prompt_optimization_yields_vram_without_cancelling(resident):
+    """优化等待 GPU 期间先释放常驻进程；生成交接不取消，GPU 空闲后重新加载完成。"""
+    from app.process_lock import InterProcessLock
+    old = runtime.load('fixture')['pid']
+    results, failures = [], []
+
+    def optimize():
+        try:
+            results.append(runtime.complete('fixture', [{'role': 'user', 'content': '镜头'}], preemptible=False))
+        except RuntimeError as error:
+            failures.append(str(error))
+
+    lock = InterProcessLock(runtime.OUTPUT_DIR / 'runtime/clone-gpu.lock', 5)
+    with lock:
+        thread = threading.Thread(target=optimize)
+        thread.start()
+        deadline = time.monotonic() + 5
+        while psutil.pid_exists(old) and time.monotonic() < deadline:
+            time.sleep(.05)
+        assert not psutil.pid_exists(old)
+        assert residency.release_for_generation(runtime.OUTPUT_DIR) is False
+        assert thread.is_alive()
+    thread.join(5)
+    assert not failures and results == ['完整回复']
+    assert resident[-1]['fresh'] and resident[-1]['pid'] != old
+
+
+def test_chat_is_still_cancelled_by_generation_handoff(resident, monkeypatch):
+    """普通对话保持原行为：生成任务交接时中止。"""
+    entered = threading.Event()
+    failures = []
+    normal = runtime._llama
+
+    def active(*args, **kwargs):
+        normal(*args, **kwargs)
+        entered.set()
+        for _ in range(50):
+            runtime._check_release()
+            time.sleep(.1)
+        return '不应返回'
+
+    def chat():
+        try:
+            runtime.complete('fixture', [{'role': 'user', 'content': '长回复'}])
+        except RuntimeError as error:
+            failures.append(str(error))
+
+    monkeypatch.setattr(runtime, '_llama', active)
+    thread = threading.Thread(target=chat)
+    thread.start()
+    assert entered.wait(3)
+    residency.release_for_generation(runtime.OUTPUT_DIR)
+    thread.join(5)
+    assert failures and '卸载' in failures[0]
 
 
 def test_unload_during_model_startup_cancels_before_generation(resident, monkeypatch):

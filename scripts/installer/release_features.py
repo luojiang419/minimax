@@ -436,6 +436,32 @@ FEATURES.update({
         'desktop-workbench/src/works-batch.js': ('works-delete-selected', 'ctrlKey'),
         'web/studio/works-batch.js': ('works-delete-selected', 'ctrlKey'),
     },
+    'assistant-aware-generation-queue-scheduling': {
+        'app/lan_assistant.py': ('class AssistantBusy', 'def _reserved_for_queue(', "'retry_after'"),
+        'app/lan.py': ("'assistant_local': uses_local_model(self.root)", 'def generation_busy(self):'),
+        **{f'{prefix}/submission-queue.js': ('schedulePrefetch()', 'await this.gate(item.data')
+           for prefix in ('desktop-workbench/src', 'web/studio')},
+        **{f'{prefix}/compute-pool.js': ('async acquireIdle(', 'settle(requestId)')
+           for prefix in ('desktop-workbench/src', 'web/studio')},
+        **{f'{prefix}/lan-client.js': ('Number(data.retry_after) > 0',)
+           for prefix in ('desktop-workbench/src', 'web/studio')},
+        **{f'{prefix}/demo-runtime.js': ('function assistantRoute(', 'async function waitLocalGenerationIdle(',
+                                         'submissionQueue.prefetch =', '/api/workbench/command/optimize_server_prompt')
+           for prefix in ('desktop-workbench/src', 'web/studio')},
+    },
+    'lan-shared-work-retention-after-download': {
+        'app/lan_transfer.py': ("runtime.config.data['server_enabled']", "'retained': True"),
+        'desktop-workbench/src-tauri/src/remote_archive.rs': ('confirmed["retained"]', 'Ok(deleted)'),
+    },
+    'lite-server-media-and-scene-adapter': {
+        'app/browser_workbench.py': ("'liteClientVersion':1",),
+        'app/lan.py': ('install_client_routes(router, runtime)',),
+        'app/lite_client_api.py': ('def render_scene(', '/client/transcode', '/client/shots', '/client/scene-render'),
+        'scripts/lite_scene_worker.py': ('window.LiteSceneRenderer',),
+        'scripts/setup_lite_render.py': ('runtime/lite-render', 'requirements-lite-server.txt'),
+        'scripts/installer/workbench-upgrade.iss': ('lite_scene_worker.py', 'setup_lite_render.py', 'requirements-lite-server.txt'),
+        'web/lite/ai-set/lite-workbench.js': ('LiteSceneRenderer',),
+    },
     'film-toolbox-ai-set-secondary-entry': {
         'desktop-workbench/src/index.html': ('film-toolbox-trigger', 'data-tool-target="ai-set"'),
         'web/index.html': ('film-toolbox-trigger', 'data-tool-target="ai-set"'),

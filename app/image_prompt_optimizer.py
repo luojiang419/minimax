@@ -18,6 +18,7 @@ from .prompt_optimizer import (
     AssistantRefusalError,
     _decrypt_assistant_key,
     _provider_completion,
+    generation_prompt,
     load_assistant_providers,
 )
 
@@ -187,7 +188,8 @@ def optimize_image_prompt(prompt,references,*,width,height,transparent=False,mas
     for provider in providers:
         key=''
         try:
-            key=_decrypt_assistant_key(provider['encryptedKey']);complete=_provider_completion(provider,key)
+            key=_decrypt_assistant_key(provider['encryptedKey'])
+            with generation_prompt():complete=_provider_completion(provider,key)
             vision=bool(images);attempts=0;repair=''
             for _ in range(3):
                 text_only='' if vision or not images else (

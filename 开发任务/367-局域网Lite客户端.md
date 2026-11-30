@@ -36,3 +36,5 @@
 - 安装器：4,989,021 字节，SHA-256 `208b924c238081df5f693d2b51d27d48d5ca426e25f3e318073739db631b6c61`。
 - 最终截图与样片在 `F:/app/minimax/.tmp/lan-lite/verification4/`；实际安装器解包在 `F:/app/minimax/.tmp/lan-lite/unpacked-final/`。测试包已移至 `.tmp/lan-lite/artifacts/`，交付目录只保留正式 Lite 产物。
 - 未覆盖原工作台、未发布公网、未修改正式版本号或累计发布状态；按当天规则仅本地提交，不推送。
+
+- 功能源码提交：`a6de1f0c8e7cf2ec152b959c8725c733fbf303f7`。构建与验收凭据：`F:/app/minimax/release/lite/lite-build-receipt.json`；后续文档提交不改变此构建源码点。

@@ -1,0 +1,38 @@
+{
+  "entry": "/etc/autodl.sh",
+  "idempotent": true,
+  "pids_before": {
+    "minimax-api": 5237,
+    "minimax-comfy": 4101
+  },
+  "pids_after": {
+    "minimax-api": 5237,
+    "minimax-comfy": 4101
+  },
+  "repair": {
+    "updated": 1796003105.5052996,
+    "checks": {
+      "api_runtime": true,
+      "comfy_runtime": true,
+      "llama": true,
+      "models": true
+    }
+  },
+  "assistant": {
+    "phase": "resident",
+    "message": "本地模型已加载，连续对话保持常驻；生成任务提交时自动卸载",
+    "model": "Qwen3.8-27B · Q4_K_M",
+    "model_id": "public-gguf-eff5bcf40531d77ad3e0",
+    "prompt_tokens": 78,
+    "context_tokens": 32768,
+    "gpu_layers": 999,
+    "offloaded_layers": 66,
+    "device_name": "NVIDIA GeForce RTX 4090",
+    "configured_context_tokens": 32768,
+    "load_attempt": 1,
+    "busy": false,
+    "pid": 12809,
+    "loaded": true
+  },
+  "actual_reboot": false
+}

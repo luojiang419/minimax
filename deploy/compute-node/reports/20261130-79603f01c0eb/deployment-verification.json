@@ -1,0 +1,77 @@
+{
+  "verified_at": "2026-11-30T09:46:15.733321+08:00",
+  "version": {
+    "version": "0.1.31",
+    "platform": "linux_x86_64"
+  },
+  "source_commit": "a476af4a65fe02111790904c5e515df18919ccc3",
+  "payload_count": 717,
+  "payload_mismatches": [],
+  "web_manifest_count": 285,
+  "web_mismatches": [],
+  "dependency_version": "20261103-openjutsu-linux-1",
+  "dependency_missing": {},
+  "model_count": 24,
+  "models_missing": [],
+  "public_model_links": 21,
+  "services": [
+    "cache-janitor                    RUNNING   pid 3447, uptime 0:11:47",
+    "gpu-runtime-watchdog             RUNNING   pid 5451, uptime 0:07:56",
+    "linux-updater                    RUNNING   pid 5450, uptime 0:07:57",
+    "minimax-api                      RUNNING   pid 5237, uptime 0:08:06",
+    "minimax-comfy                    RUNNING   pid 4101, uptime 0:11:32",
+    "minimax-gateway                  RUNNING   pid 4476, uptime 0:11:16"
+  ],
+  "status": {
+    "ready": true,
+    "backend": {
+      "ready": true,
+      "state": "ready",
+      "message": "ComfyUI 已就绪"
+    },
+    "backend_start": {
+      "state": "ready",
+      "restarting": false,
+      "message": "生成服务运行正常",
+      "error": null,
+      "attempt": 0,
+      "backend_running": true,
+      "manually_stopped": false,
+      "managed": true
+    },
+    "h3_nodes": {
+      "ok": true,
+      "vsa_model_ready": true,
+      "vsa_preparation_required": false,
+      "missing": [],
+      "acceleration_mode": "standard",
+      "sage_attention_enabled": false,
+      "sage_attention_ready": true,
+      "unbounded_scheduler_ready": true,
+      "turbo_lora_ready": true,
+      "nsfw_enabled": false,
+      "nsfw_profile": null,
+      "nsfw_lora_ready": true,
+      "heretic_text_encoder_ready": true
+    },
+    "acceleration_mode": "standard",
+    "acceleration_error": null,
+    "nsfw_enabled": false,
+    "nsfw_profile": "aftermidnight",
+    "queue": {
+      "queued_count": 0,
+      "running_count": 0,
+      "unlimited_waiting": true
+    },
+    "works_count": 1,
+    "uptime_seconds": 486.787977314787
+  },
+  "queue": {
+    "queue_running": [],
+    "queue_pending": []
+  },
+  "base_version_preserved": true,
+  "access_urls": [
+    "https://uu1313201-aprgupb4bj8d9mw8wpgbhn0g0kmsjk2x-79603f01c0eb.weste.seetacloud.com:8443"
+  ]
+}

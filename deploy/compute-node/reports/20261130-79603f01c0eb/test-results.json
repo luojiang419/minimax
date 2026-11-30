@@ -1,0 +1,9 @@
+{
+  "linux_assistant_dependencies_updates_stage_lora": {"passed":52,"failed":0},
+  "initial_works_ctrl_and_batch": {"passed":15,"failed":0},
+  "final_shared_browser": {"passed":21,"failed":0},
+  "final_works_ctrl": {"passed":8,"failed":0},
+  "cumulative_feature_groups":61,
+  "integration_failure_fixed":"合并工具箱时一度引入重复HTML根节点；最终源码a476af4a修复后21项共享网页回归和实际公网验证通过。",
+  "scope":"不同套件可能重叠，不累加为独立用例总数。实际GPU生成、公开网页及启动重入见其他凭据。"
+}

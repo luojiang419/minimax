@@ -2217,7 +2217,7 @@ function renderTaskItems(items) {
   runtime.autoUpscalesPending = items.some(job => job.upscale?.status === 'running');
   if (runtime.autoUpscalesPending && !wasUpscaling) queueMicrotask(() => tasksPoller.wake());
 
-  const signature = JSON.stringify(items.map((job) => [taskKey(job), job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.remoteCleanupPending, job.remoteCleanupError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.result?.upscaled_video, job.upscale, upscaleRecord(job.id)]));
+  const signature = JSON.stringify(items.map((job) => [taskKey(job), job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.remoteCleanupPending, job.remoteCleanupError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, upscaleRecord(job.id)]));
   const active = items.filter((job) => job.cloud ? !['done','failed','error','canceled','cancelled'].includes(job.status) : ["queued", "running"].includes(job.status)).length;
   if (!["overview", "workbench"].includes(runtime.page)) return;
   qs(".task-count").textContent = active ? String(active) : "";
@@ -2228,7 +2228,7 @@ function renderTaskItems(items) {
   const previous = new Map([...list.children].map((card) => [card.dataset.taskKey, card]));
   const cards = [];
   for (const job of (runtime.page === "workbench" ? items : [])) {
-    const cardSignature = JSON.stringify([job.id, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.result?.upscaled_video, job.upscale, upscaleRecord(job.id)]);
+    const cardSignature = JSON.stringify([job.id, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, upscaleRecord(job.id)]);
     const key = taskKey(job);
     const old = previous.get(key);
     if (old?.dataset.signature === cardSignature) { cards.push(old); previous.delete(key); continue; }
@@ -2269,13 +2269,16 @@ function renderTaskItems(items) {
     const copy = document.createElement("div");
     const title = document.createElement("strong");
     const videoName = taskVideoName(job);
-    title.textContent = job.lan ? `${job.status==='queued'?'排队中':job.status==='running'?'生成中':job.status==='done'?'已完成':job.status} · ${job.device_name}` : videoName || `任务 ${job.id.replace(/^prepare-/, '').slice(0, 8)}`;
+    title.textContent = job.lan ? `${taskStatusLabel(job)} · ${job.device_name}` : videoName || `任务 ${job.id.replace(/^prepare-/, '').slice(0, 8)}`;
     const meta = document.createElement("div");
     meta.className = "task-meta";
     const elapsed = document.createElement("div");
     elapsed.className="task-elapsed";elapsed.dataset.taskTimeId=key;elapsed.textContent=taskTimeLabel(job);
     meta.title = ["failed","error"].includes(job.status) ? "点击任务查看失败原因" : displayResolution(job.resolution_adjustment || "");
     meta.textContent = job.cloud ? `${taskStatusLabel(job)} · 优云智算 H3 · ${job.resolution} · ${job.ratio} · ${displayVideoDuration(job.duration)}秒${['failed','error'].includes(job.status) ? ' · 点击查看失败原因' : job.message ? ` · ${job.message}` : ''}` : `${taskStatusLabel(job)} · ${job.mode === "references" ? "多参考" : "首尾帧"} · ${displayResolution(job.resolution || "-")} · ${displayVideoDuration(job.duration)}秒 · ${job.steps || "-"} Steps${job.resolution_adjustment ? " · 显存保护已降档" : ""}`;
+    const acceleration = {standard:'标准注意力',sage_attention:'SageAttention',turbo_8step:'Turbo LoRA',
+      turbo_8step_sage:'Turbo LoRA + SageAttention',vsa_4step:'FastH3 VSA'}[job.acceleration_mode];
+    if (acceleration) meta.textContent += ` · ${acceleration}`;
     if(job.remoteNode)meta.textContent += ` · ${job.source_name||computePool.label(job.sourceBase)} · ${job.localPath?'已自动保存本机':job.archiveError?'保存待重试':job.status==='done'?'正在自动保存':'任务已保存'}${job.archiveError?` · ${job.archiveError}`:''}${job.remoteCleanupPending?` · 云端待清理：${job.remoteCleanupError||'等待确认'}`:job.remoteCleaned?' · 云端已清理':''}`;
     copy.append(title, meta, elapsed);
     if (job.status === 'done' && outputAvailable) {
@@ -2365,7 +2368,7 @@ function renderTaskItems(items) {
     const copy = document.createElement("div");
     const title = document.createElement("strong");
     const videoName = taskVideoName(job);
-    title.textContent = job.lan ? `${job.status==='queued'?'排队中':job.status==='running'?'生成中':job.status==='done'?'已完成':job.status} · ${job.device_name}` : videoName || `任务 ${job.id.replace(/^prepare-/, '').slice(0, 8)}`;
+    title.textContent = job.lan ? `${taskStatusLabel(job)} · ${job.device_name}` : videoName || `任务 ${job.id.replace(/^prepare-/, '').slice(0, 8)}`;
     const meta = document.createElement("small");
     meta.textContent = `${displayResolution(job.resolution || "-")} · ${displayVideoDuration(job.duration)} 秒 · ${job.steps || "-"} steps`;
     copy.append(title, meta);
@@ -2419,7 +2422,7 @@ const previewTaskRefresh = new StatusRefresh();
 async function refreshNodeTaskPreview({force=false}={}) {
   if(!taskStateReady || !isNode() || runtime.page!=='workbench' || runtime.submitting)return;
   const id=runtime.previewJobId||runtime.currentJob;
-  if(!id||id.startsWith('prepare-'))return;
+  if(!id)return;
   const row=remoteArchive.rows().find(item=>item.id===id && (runtime.previewTaskKey?item.archiveKey===runtime.previewTaskKey:item.sourceBase===API));
   if(!row||!['video','clone'].includes(row.kind))return;
   if(['done','failed','error','canceled'].includes(row.status)) {
@@ -4647,6 +4650,7 @@ intercept(qs(".clear-failed-tasks"), async () => {
     const pendingIds = new Set(visiblePendingTasks().filter(row=>!row.clone&&(!isPlatform()||row.cloud)).map(row=>row.id));
     for (const id of await submissionQueue.clearAbnormal(row=>pendingIds.has(row.id) && abnormalTask(row))) { removed.add(id);removedIds.add(id); }
     runtime.visibleLocalTasks = (runtime.visibleLocalTasks || []).filter(row=>!deletedIds.includes(row.id));
+    runtime.taskItems = runtime.taskItems.filter(row=>!deletedIds.includes(row.id));
     if (removedIds.has(runtime.currentJob)) {
       runtime.currentJob = "";
       localStorage.removeItem("minimax-current-job");

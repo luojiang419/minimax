@@ -779,7 +779,10 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
         work = runtime.store.get('works', identifier)
         if not work:
             raise HTTPException(404, '作品不存在')
-        return FileResponse(work['local_path'], filename=work['filename'])
+        path = runtime.storage.work_file(work)
+        if path is None:
+            raise HTTPException(410, '作品文件已不存在')
+        return FileResponse(path, filename=work['filename'])
 
     @router.get('/works/{identifier}/path')
     def work_path(identifier: str, request: Request):
@@ -787,7 +790,14 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
         if not work:
             raise HTTPException(404, '作品不存在')
         # 连接客户端只拿共享路径，绝不把服务器盘符作为自己的路径打开。
-        path = work['shared_path'] if runtime.session(request) else work.get('local_copy_path') or work['local_path']
+        archive = runtime.storage.work_file(work)
+        if archive is None:
+            raise HTTPException(410, '作品文件已不存在')
+        if runtime.session(request):
+            path = work['shared_path']
+        else:
+            personal = work.get('local_copy_path')
+            path = personal if personal and Path(personal).is_file() else str(archive)
         if not path:
             raise HTTPException(409, '服务器尚未配置其他设备可访问的共享路径，请下载作品')
         return {'path': path}
@@ -797,18 +807,24 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
         work = runtime.store.get('works', identifier)
         if not work:
             raise HTTPException(404, '作品不存在')
+        path = runtime.storage.work_file(work)
+        if path is None:
+            raise HTTPException(410, '作品文件已不存在')
         if work['media_type'] == 'image':
-            return FileResponse(work['local_path'])
+            return FileResponse(path)
         from .thumbnails import video_thumbnail
-        return FileResponse(video_thumbnail(Path(work['local_path']), runtime.root / 'outputs/lan-thumbnails'))
+        return FileResponse(video_thumbnail(path, runtime.root / 'outputs/lan-thumbnails'))
 
     @router.post('/works/{identifier}/reference')
     def work_reference(identifier: str):
         work = runtime.store.get('works', identifier)
         if not work:
             raise HTTPException(404, '作品不存在')
+        path = runtime.storage.work_file(work)
+        if path is None:
+            raise HTTPException(410, '作品文件已不存在')
         item = runtime.storage.material(work['sha256']) or runtime.storage.upload(
-            Path(work['local_path']).read_bytes(), work['filename'], work['sha256'])
+            path.read_bytes(), work['filename'], work['sha256'])
         return {**runtime.storage.public_material(item), 'media_type': work['media_type']}
 
     @router.delete('/works/{identifier}')
@@ -898,6 +914,16 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
             # 公共 API Key 的生成、计费和作品隔离继续由原接口负责。
             if request.headers.get('authorization') and owner is None:
                 return await call_next(request)
+            if method == 'DELETE' and path == '/api/job-history/failed':
+                deleted = await asyncio.to_thread(runtime.broker.clear_abnormal_videos, owner and owner['device_id'])
+                if owner is None:
+                    response = await call_next(request)
+                    if response.status_code != 200:
+                        return response
+                    data = json.loads(b''.join([part async for part in response.body_iterator]))
+                    deleted.extend(data['deleted_ids'])
+                deleted = list(dict.fromkeys(deleted))
+                return JSONResponse({'deleted_ids': deleted, 'deleted_count': len(deleted)})
             enabled = (runtime.config.data['server_enabled'] or runtime.config.data['compute_enabled']
                        or runtime.config.data['works_directory'] or any(peer.get('compute_enabled') for peer in runtime.discovery.devices()))
             async def original_task(kind):
@@ -948,7 +974,11 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
                     if method == 'DELETE':
                         return JSONResponse(runtime.broker.cancel(row['id']))
                     if method == 'GET' and match[3] and row.get('works'):
-                        return FileResponse(row['works'][0]['local_path'], filename=row['works'][0]['filename'])
+                        work = runtime.store.get('works', row['works'][0]['id'])
+                        output = await asyncio.to_thread(runtime.storage.work_file, work) if work else None
+                        if output is None:
+                            raise HTTPException(410, '作品文件已不存在')
+                        return FileResponse(output, filename=work['filename'])
                     if method == 'GET':
                         return JSONResponse(runtime.broker.present(row))
                 kind = 'image' if match[1] == 'image-studio/jobs' else 'clone' if match[1] == 'clone/tasks' else 'video'

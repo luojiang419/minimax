@@ -239,6 +239,14 @@ def history():
     return {'items': list(jobs.values()), 'total': len(jobs)}
 
 
+@app.delete('/api/job-history/failed')
+def clear_history():
+    deleted = [key for key, row in jobs.items() if row['status'] in {'canceled', 'error'}]
+    for key in deleted:
+        del jobs[key]
+    return {'deleted_ids': deleted, 'deleted_count': len(deleted)}
+
+
 @app.get('/api/works/page')
 def works(offset:int=0,limit:int=24,media_type:str='video',order:str='desc'):
     values=[] if media_type=='image' else sorted(legacy,key=lambda item:item['created_at'],reverse=order!='asc')

@@ -1,9 +1,11 @@
 //! Lite 仅注册局域网通信和本地作品命令。
 use super::*;
 pub fn run() {
+    if updater_session::run_from_args() { return; }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main_window(app)))
         .manage(Mutex::new(load_settings()))
+        .manage(Arc::new(Mutex::new(ManagedService::new())))
         .setup(|app| {
             lan_client::initialize();
             let root=project_root()?;
@@ -30,7 +32,9 @@ pub fn run() {
             remote_archive::remote_archive_delete, external_browser::open_external_url,
             state_store::persist_workbench_state, lan_device_identity, lite_save_file,
             state_store::restore_workbench_state, state_store::upsert_workbench_task,
-            remote_archive::archive_node_work, open_lite_path
+            remote_archive::archive_node_work, open_lite_path,
+            updater::get_update_settings, updater::save_update_settings,
+            updater::check_workbench_update, updater::install_workbench_update
         ])
         .run(tauri::generate_context!())
         .expect("启动 MiniMax Lite 失败");

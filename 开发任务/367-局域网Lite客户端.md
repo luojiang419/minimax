@@ -2,8 +2,8 @@
 
 [CODEX_LONG_TASK_CONTINUE_V3]
 
-- 当前状态：安装器默认目录规则已完成并验证，D 盘优先，仅 C 盘使用无提权公共路径。
-- 下一步：192.168.0.90 覆盖安装 Compact-Cards 包使用紧凑卡片。
+- 当前状态：正在接入 Lite 独立魔塔更新通道，保留当前完整客户端能力。
+- 下一步：验证原生检查、更新安装会话及构建包，交付带更新能力的 Lite。
 - TODO：本轮无实现遗留；实际 GPU 模型推理与跨物理机器部署验证未执行。
 - 最近验证：20 项 Node 检查、17 项后端回归通过；独立服务器进程完成 PNG 分镜、H.264 白模和 QuickJS 执行。完整真实桌面联调（源码资源迭代检查）42.10 秒通过，覆盖 5 个底部页面、片场、图片/视频归档、保存目录、无客户端编码器的服务器检测/转码。
 - 分支：`feat/lan-lite`；隔离工作区：`F:/app/minimax/.tmp/lan-lite/source`。
@@ -116,3 +116,12 @@
 
 - 安装路径生产代码探针验证通过：CD→D、CEFG→E、CF→F、仅 C→Public/Programs；实机默认 `D:/Program Files/MiniMax Lite`，Inno 非管理员模式通过。目录页保持可选，禁用旧目录默认覆盖；未执行实际安装或移动现有用户文件。
 - 新安装器 `release/lite/lan-download/MiniMax-Lite-Setup-0.4.200-D-Drive.exe`，14,411,734 字节，SHA-256 `bdbbc5e3f7d5c5db31ce184c7bead66c94f174633eff1194368703382ea87bb4`；包内 EXE 与原客户端一致。
+
+## Lite 魔塔更新源（2026-11-30）
+
+- 通道：`updates/lite/latest.json`；安装器：`updates/lite/releases/<version>/MiniMax-Lite-Setup-<version>.exe`，使用现有 `jiangjiang419/minimaxh3` 仓库。
+- 复用完整工作台的更新策略、下载校验及独立更新会话；缓存与设置使用 Lite 独立目录。Lite 更新不操作服务器进程，不要求本地 Python，按原目录覆盖并重启客户端。
+- 保持正式版本 0.4.200；本次完成更新接入及分发构建，公开发布状态按实际验证结果记录。
+
+- 更新模块验证：Lite 14 项 Rust、完整版 13 项 Rust、更新弹窗 4 项浏览器、局域网 7 项 Node 检查通过；继续正式构建与实际包内客户端验收。
+- 后续 Lite 新功能从本分支累计开发，提升 Lite 版本后运行 `scripts/installer/build_lite.ps1`，包内验收后运行 `scripts/installer/publish_lite.ps1 -OutputPath <目录>`；先公开回下载核验安装器，再更新 Lite 索引。不要更新完整版 `updates/latest.json`，不覆盖已发布版本路径。

@@ -62,6 +62,11 @@ def test_lite_native_delivery(tmp_path):
                 page.reload()
             page.on('pageerror', lambda error: (errors.append(str(error)),print('页面异常:',error,flush=True)))
             page.wait_for_selector('.lite-connect:visible')
+            assert page.locator('.lite-connect [data-update]').is_visible()
+            update_settings = page.evaluate("window.__TAURI_INTERNALS__.invoke('get_update_settings')")
+            assert update_settings['releaseUrl'].endswith('/updates/lite/latest.json')
+            assert update_settings['policy'] in ('automatic', 'manual', 'disabled')
+
             assert page.locator('.lite-device').filter(has_text='Lite测试服务器').count()==0
             httpx.post(f'http://127.0.0.1:{port}/api/lan/local/settings',json={'server_enabled':True}).raise_for_status()
             page.locator('.lite-device').filter(has_text='Lite测试服务器').wait_for(timeout=15000)
@@ -89,6 +94,9 @@ def test_lite_native_delivery(tmp_path):
             for name in ['overview','image','workbench','works','settings']:
                 page.locator(f'.dock [data-target="{name}"]').click()
                 page.wait_for_selector(f'[data-page="{name}"].active',timeout=10000)
+            page.locator('[data-setting=update]').click()
+            assert page.locator('[data-setting-pane=update]').is_visible()
+            assert page.locator('.update-check').is_visible()
             page.locator('[data-setting=works-storage]').click()
             storage=page.locator('[data-setting-pane=works-storage]')
             assert storage.locator('[data-pick-storage]').is_visible()

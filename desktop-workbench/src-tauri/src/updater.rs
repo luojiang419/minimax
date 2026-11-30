@@ -10,11 +10,21 @@ use std::{
 };
 use tauri::AppHandle;
 
-const PREFIX: &str = "MiniMax-H3-Workbench-Setup-";
+#[cfg(not(feature = "lite"))]
+pub(crate) const PREFIX: &str = "MiniMax-H3-Workbench-Setup-";
+#[cfg(feature = "lite")]
+pub(crate) const PREFIX: &str = "MiniMax-Lite-Setup-";
+#[cfg(feature = "lite")]
+const MODELSCOPE_MANIFEST: &str = "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/lite/latest.json";
+#[cfg(not(feature = "lite"))]
 const MODELSCOPE_MANIFEST: &str =
     "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/latest.json";
 const GITHUB_LATEST: &str =
     "https://api.github.com/repos/luojiang419/minimax-h3-workbench-releases/releases/latest";
+#[cfg(feature = "lite")]
+pub(crate) const DATA_FOLDER: &str = "MiniMax Studio Lite";
+#[cfg(not(feature = "lite"))]
+pub(crate) const DATA_FOLDER: &str = "MiniMax H3 Workbench";
 static UPDATE_OPERATION: Mutex<()> = Mutex::new(());
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -164,7 +174,7 @@ fn directory() -> Result<PathBuf, String> {
     std::env::var_os("APPDATA")
         .map(|p| {
             PathBuf::from(p)
-                .join("MiniMax H3 Workbench")
+                .join(DATA_FOLDER)
                 .join("updates")
         })
         .ok_or_else(|| "无法定位用户设置目录".into())
@@ -295,7 +305,7 @@ fn release(settings: &UpdateSettings) -> Result<(Release, Asset, String, ureq::A
     }
     let mut last = String::new();
     let mut sources = vec![settings.release_url.clone()];
-    if settings.release_url != GITHUB_LATEST {
+    if !cfg!(feature = "lite") && settings.release_url != GITHUB_LATEST {
         sources.push(GITHUB_LATEST.into());
     }
     for source in sources {
@@ -462,7 +472,7 @@ pub(crate) fn verified(path: &PathBuf, digest: &str, size: u64) -> bool {
 
 #[tauri::command]
 pub async fn install_workbench_update(app: AppHandle, expected_version: String, service: tauri::State<'_, crate::ServiceState>) -> Result<(), String> {
-    let service = std::sync::Arc::clone(service.inner());
+    let _service = std::sync::Arc::clone(service.inner());
     tauri::async_runtime::spawn_blocking(move || {
         let _operation = UPDATE_OPERATION.try_lock().map_err(|_| "正在准备更新，请稍后重试".to_string())?;
         let settings = load();
@@ -479,7 +489,8 @@ pub async fn install_workbench_update(app: AppHandle, expected_version: String, 
             .into_iter().next().ok_or("更新网络配置无效")?;
         let target = ensure_installer(&dir, &update.asset, &agent)?;
         // 旧服务确认退出后才交接更新器；不能只退出桌面留下旧 Python 占用端口。
-        crate::stop_all_services(&service, "desktop.update")?;
+        #[cfg(not(feature = "lite"))]
+        crate::stop_all_services(&_service, "desktop.update")?;
         crate::updater_session::launch(&target, &update.asset.sha256.to_ascii_lowercase(), update.asset.size, &update.version)?;
         app.exit(0);
         Ok(())
@@ -647,6 +658,18 @@ mod tests {
         assert_eq!(release.tag_name, "v0.4.11");
         assert_eq!(release.assets[0].size, 42);
         assert!(valid_download_url(&release.assets[0].browser_download_url));
+    }
+
+    #[cfg(feature = "lite")]
+    #[test]
+    fn lite_channel_and_cache_are_separate_from_workbench() {
+        assert!(MODELSCOPE_MANIFEST.ends_with("/updates/lite/latest.json"));
+        assert_eq!(DATA_FOLDER, "MiniMax Studio Lite");
+        let mut update = fixture("99.0.0", b"installer");
+        assert_eq!(update.asset.name, "MiniMax-Lite-Setup-99.0.0.exe");
+        assert!(update.validate().is_ok());
+        update.asset.name = "MiniMax-H3-Workbench-Setup-99.0.0.exe".into();
+        assert!(update.validate().is_err());
     }
 
     #[test]

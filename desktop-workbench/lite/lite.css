@@ -30,6 +30,10 @@
 @media(max-width:660px){.lite-connect [data-devices]{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.lite-connect [data-devices]{grid-template-columns:1fr}}
 @media(max-width:540px){.lite-connect{padding:12px}.lite-connect form{padding:22px;max-height:calc(100vh - 24px)}.lite-connect [data-devices]{max-height:290px}.lite-connect .lite-device{padding:12px}}
-html[data-lite] [data-setting="generation"],html[data-lite] [data-setting="connection"],html[data-lite] [data-setting="cluster"],html[data-lite] [data-setting="assistant"],html[data-lite] [data-setting="api-config"],html[data-lite] [data-setting="qwen-api"],html[data-lite] .settings-nav-group,html[data-lite] [data-setting-pane="engine"],html[data-lite] [data-setting-pane="performance"],html[data-lite] [data-setting-pane="upscale"],html[data-lite] [data-setting-pane="assistant"],html[data-lite] [data-setting-pane="api-config"],html[data-lite] [data-setting-pane="service"],html[data-lite] [data-setting-pane="qwen-api"],html[data-lite] [data-setting-pane="update"],html[data-lite] .settings-search-wrap,html[data-lite] .service-control-actions,html[data-lite] [data-run-mode],html[data-lite] .open-mode-dialog{display:none!important}
+html[data-lite] [data-setting="generation"],html[data-lite] [data-setting="connection"],html[data-lite] [data-setting="cluster"],html[data-lite] [data-setting="assistant"],html[data-lite] [data-setting="api-config"],html[data-lite] [data-setting="qwen-api"],html[data-lite] .settings-nav-group,html[data-lite] [data-setting-pane="engine"],html[data-lite] [data-setting-pane="performance"],html[data-lite] [data-setting-pane="upscale"],html[data-lite] [data-setting-pane="assistant"],html[data-lite] [data-setting-pane="api-config"],html[data-lite] [data-setting-pane="service"],html[data-lite] [data-setting-pane="qwen-api"],html[data-lite] .settings-search-wrap,html[data-lite] .service-control-actions,html[data-lite] [data-run-mode],html[data-lite] .open-mode-dialog{display:none!important}
 
 html[data-lite] [data-setting="assistant-models"],html[data-lite] [data-setting-pane="assistant-models"]{display:none!important}
+
+.lite-connect .lite-update-status{font-size:12px;color:#b9c8ba}
+
+html[data-lite] .workbench-update-modal{z-index:11000}

@@ -16,6 +16,9 @@ use windows_sys::Win32::{
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const UPDATE_FLAG: &str = "--workbench-update-session";
+#[cfg(feature = "lite")]
+const APP_NAME: &str = "MiniMax-Lite.exe";
+#[cfg(not(feature = "lite"))]
 const APP_NAME: &str = "MiniMax-H3-Workbench.exe";
 const WAIT_OBJECT_0: u32 = 0;
 const WAIT_TIMEOUT: u32 = 258;
@@ -85,10 +88,10 @@ fn parse(args: &[String]) -> Option<Session> {
 }
 
 fn validate(session: &Session) -> Result<(), String> {
-    let expected = format!("MiniMax-H3-Workbench-Setup-{}.exe", session.version);
+    let expected = format!("{}{}.exe", crate::updater::PREFIX, session.version);
     if session.installer.file_name().and_then(|name| name.to_str()) != Some(&expected)
         || session.root.join(APP_NAME).is_file() == false
-        || session.root.join("app/server.py").is_file() == false
+        || (!cfg!(feature = "lite") && !session.root.join("app/server.py").is_file())
         || crate::updater::parse_version(&session.version)
             <= crate::updater::parse_version(env!("CARGO_PKG_VERSION"))
         || session.digest.len() != 64
@@ -127,7 +130,7 @@ pub fn launch(installer: &PathBuf, digest: &str, size: u64, version: &str) -> Re
     let helper_dir = std::env::var_os("APPDATA")
         .map(PathBuf::from)
         .ok_or("无法定位用户更新目录")?
-        .join("MiniMax H3 Workbench")
+        .join(crate::updater::DATA_FOLDER)
         .join("updates");
     fs::create_dir_all(&helper_dir).map_err(|e| e.to_string())?;
     let helper = helper_dir.join(format!(
@@ -169,7 +172,7 @@ pub fn run_from_args() -> bool {
         .setup(|app| {
             WebviewWindowBuilder::new(app, "update", WebviewUrl::App("updater.html".into()))
                 .data_directory(app.path().app_local_data_dir()?.join("update-webview"))
-                .title("MiniMax H3 正在更新")
+                .title(if cfg!(feature = "lite") { "MiniMax Lite 正在更新" } else { "MiniMax H3 正在更新" })
                 .inner_size(620.0, 430.0)
                 .min_inner_size(520.0, 390.0)
                 .build()?;
@@ -232,6 +235,8 @@ fn install(app: &AppHandle, session: &Session) -> Result<(), String> {
     let log = session.installer.with_extension("installer.log");
     let _ = fs::remove_file(&progress);
     let script = r#"$arguments = @('/SP-', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/NOCANCEL', '/CLOSEAPPLICATIONS', '/FORCECLOSEAPPLICATIONS', ('/DIR="' + $env:WORKBENCH_UPDATE_ROOT + '"'), ('/LOG="' + $env:WORKBENCH_UPDATE_LOG + '"'), ('/UPDATEPROGRESS="' + $env:WORKBENCH_UPDATE_PROGRESS + '"')); $p = Start-Process -FilePath $env:WORKBENCH_UPDATE_INSTALLER -ArgumentList $arguments -Verb RunAs -Wait -PassThru; exit $p.ExitCode"#;
+    #[cfg(feature = "lite")]
+    let script = script.replace("-Verb RunAs ", "-WindowStyle Hidden ");
     let mut command = Command::new("powershell.exe");
     let mut child = command
         .creation_flags(CREATE_NO_WINDOW)
@@ -241,7 +246,7 @@ fn install(app: &AppHandle, session: &Session) -> Result<(), String> {
             "-ExecutionPolicy",
             "Bypass",
             "-Command",
-            script,
+            script.as_ref(),
         ])
         .env("WORKBENCH_UPDATE_ROOT", &session.root)
         .env("WORKBENCH_UPDATE_INSTALLER", &session.installer)
@@ -346,8 +351,9 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("app")).unwrap();
         fs::write(root.join(APP_NAME), b"old app").unwrap();
+        #[cfg(not(feature = "lite"))]
         fs::write(root.join("app/server.py"), b"server").unwrap();
-        let installer = root.join("MiniMax-H3-Workbench-Setup-99.0.0.exe");
+        let installer = root.join(format!("{}99.0.0.exe", crate::updater::PREFIX));
         fs::write(&installer, b"verified installer").unwrap();
         let digest = format!("{:x}", Sha256::digest(b"verified installer"));
         let session = Session {

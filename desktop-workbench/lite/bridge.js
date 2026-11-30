@@ -12,7 +12,7 @@ async function request(path,options={}){
   return value;
 }
 const post=(path,value)=>request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
-const localCommands=new Set(['lan_client_endpoint','lan_client_state','lan_device_identity','get_panel_settings','set_download_mode','pick_download_directory','pick_works_directory','set_download_directory','set_close_behavior','set_reduce_motion','set_f11_fullscreen_enabled','open_generated_directory','open_data_directory','open_collaboration_path','open_work_video_path','list_local_works','persist_work_ratings','delete_local_image_work','delete_local_video_work','delete_unified_work','download_node_work','sync_batch_archive','remote_archive_delete','persist_workbench_state','upsert_workbench_task','restore_workbench_state','archive_node_work','open_external_url','lite_save_file']);
+const localCommands=new Set(['lan_client_endpoint','lan_client_state','lan_device_identity','get_panel_settings','set_download_mode','pick_download_directory','pick_works_directory','set_download_directory','set_close_behavior','set_reduce_motion','set_f11_fullscreen_enabled','open_generated_directory','open_data_directory','open_collaboration_path','open_work_video_path','list_local_works','persist_work_ratings','delete_local_image_work','delete_local_video_work','delete_unified_work','download_node_work','sync_batch_archive','remote_archive_delete','persist_workbench_state','upsert_workbench_task','restore_workbench_state','archive_node_work','open_external_url','lite_save_file','get_update_settings','save_update_settings','check_workbench_update','install_workbench_update']);
 async function settings(){const client=await native.invoke('get_panel_settings');return {...client,...boot.settings,download_mode:client.download_mode,download_directory:client.download_directory,generation_engine:'local',compute_node_enabled:false,compute_nodes:[],compute_nodes_configured:true,assistant_providers:[]};}
 async function saveBlob(blob,filename){
  const data=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.readAsDataURL(blob);});
@@ -47,7 +47,6 @@ async function invoke(name,args={}){
   if(name==='cloud_clone_capabilities')return {native_materials:false};
   if(name==='cloud_h3_configured')return false;
   if(name==='platform_load_refresh_token'||name==='platform_load_login')return null;
-  if(name==='get_update_settings')return {policy:'manual',networkMode:'direct',manualProxyUrl:''};
   if(name==='install_directory_status')return {path:'服务器托管',source:'server'};
   if(name==='reference_image_cache_status')return {buckets:[]};
   if(name==='storage_paths')return {project:'Lite 客户端数据',output:'本机作品目录',models:'服务器托管',runtime:'服务器托管'};
@@ -83,7 +82,7 @@ async function invoke(name,args={}){
   return post('/api/workbench/command/'+encodeURIComponent(name),args);
 }
 const overlay=document.createElement('div');overlay.className='lite-connect';
-overlay.innerHTML='<form><h1>MiniMax Lite</h1><p>连接工作室服务器，继续使用完整工作台。计算与模型由服务器提供，作品保存到本机。</p><p data-discovery-status>正在发现局域网服务器…</p><div data-devices></div><input name="address" aria-label="服务器地址" placeholder="http://192.168.1.10:47864" required><input name="code" aria-label="服务器访问码" type="password" inputmode="numeric" placeholder="服务器访问码" required><p role="status"></p><div class="lite-connect-actions"><button type="submit">连接服务器</button><button type="button" data-refresh>刷新发现</button></div></form>';
+overlay.innerHTML='<form><h1>MiniMax Lite</h1><p>连接工作室服务器，继续使用完整工作台。计算与模型由服务器提供，作品保存到本机。</p><p data-discovery-status>正在发现局域网服务器…</p><div data-devices></div><input name="address" aria-label="服务器地址" placeholder="http://192.168.1.10:47864" required><input name="code" aria-label="服务器访问码" type="password" inputmode="numeric" placeholder="服务器访问码" required><p role="status"></p><div class="lite-connect-actions"><button type="submit">连接服务器</button><button type="button" data-refresh>刷新发现</button><button type="button" data-update>检查更新</button></div></form>';
 document.body.append(overlay);
 const app=document.querySelector('#minimax-plan');app.inert=true;
 function error(message){overlay.hidden=false;app.inert=true;overlay.querySelector('[role=status]').textContent=String(message);}
@@ -128,6 +127,10 @@ async function devices(){
   selectDeviceCards();
 }
 
+overlay.querySelector('[data-update]').onclick=()=>document.querySelector('.title-update-check').click();
+const updateStatus=document.createElement('p');updateStatus.className='lite-update-status';overlay.querySelector('form').append(updateStatus);
+const updateResult=document.querySelector('.update-result');
+new MutationObserver(()=>{updateStatus.textContent=updateResult.textContent;}).observe(updateResult,{childList:true,characterData:true,subtree:true});
 overlay.querySelector('[data-refresh]').onclick=()=>devices().catch(error);
 overlay.querySelector('form').onsubmit=async event=>{event.preventDefault();try{
   await post('/api/lan/local/connect',{base_url:overlay.querySelector('[name=address]').value.trim(),access_code:overlay.querySelector('[name=code]').value});location.reload();

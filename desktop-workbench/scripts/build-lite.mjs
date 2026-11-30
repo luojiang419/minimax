@@ -11,16 +11,19 @@ await cp(resolve(desktop,'lite'),resolve(out,'lite'),{recursive:true});
 await cp(resolve(desktop,'lite/ai-set'),resolve(out,'ai-set'),{recursive:true});
 let html=await readFile(resolve(out,'index.html'),'utf8');
 html=html.replaceAll('MiniMax Studio','MiniMax Lite').replace(/<script type="module" src="\.\/demo-runtime\.js[^>]*><\/script>/,'<script type="module" src="./lite/bridge.js"></script>');
-html=html.replace(/<script type="module" src="\.\/updater-ui\.js[^>]*><\/script>/,'');
 html=html.replace('</head>','<link rel="stylesheet" href="./lite/lite.css"></head>');
 await writeFile(resolve(out,'index.html'),html);
+for(const file of ['updater-ui.js','updater.html']){
+ const path=resolve(out,file);
+ await writeFile(path,(await readFile(path,'utf8')).replaceAll('MiniMax Studio','MiniMax Lite').replaceAll('MiniMax H3','MiniMax Lite'));
+}
 console.log('Lite 完整工作台资源已准备：'+out);
 
 async function embedMedia(directory){
  for(const entry of await readdir(directory,{withFileTypes:true})){
   const path=resolve(directory,entry.name);
   if(entry.isDirectory())await embedMedia(path);
-  else if(entry.name.endsWith('.html')&&path!==resolve(out,'index.html')){
+  else if(entry.name.endsWith('.html')&&path!==resolve(out,'index.html')&&path!==resolve(out,'updater.html')){
    const prefix=path.slice(out.length+1).split(/[\\/]/).slice(0,-1).map(()=> '..').join('/')||'.';
    let document=await readFile(path,'utf8');
    if(path===resolve(out,'ai-set/index.html'))document=document.replace('./workbench.js','./lite-workbench.js');

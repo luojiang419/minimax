@@ -49,8 +49,11 @@
 - 17 项 Python 辅助处理/浏览器 API/片场回归通过。服务端隔离进程调整后，4 项实际媒体/场景检查再次通过（14.30 秒），包含 PNG、H.264、QuickJS 与参考视频处理。
 - 浏览器资源同步、相关完整 manifest、JS/Python 语法和 Git diff 检查通过。
 - 实际安装器解包只有 Lite EXE 与说明，EXE 与构建产物逐字节相同；服务器适配包 317 项载荷全部 SHA 校验通过，不含 config、模型、ComfyUI 或 Python 运行时。
-- 客户端 EXE：19,021,312 字节，SHA-256 `a2116f4fde4813c6f6303658f820513c242c9df0074f39034002e02570c4efd4`。
-- 安装器：14,405,274 字节，SHA-256 `9799fc4d2ac6b985a7dfa208a2ee160f56725af7c79e83fdeba0f3216bb6f923`。
-- 服务器适配 ZIP：16,669,636 字节，SHA-256 `336b82f0adc63b280761d3ae956ff0f3f00fc713987033d9368198cccdcd5d5a`。
+- 客户端 EXE：19,021,824 字节，SHA-256 `c90f23c4babb4d9cceebd94c95b031a9b75f75d78b79569eb4f07b335b26dfb9`。
+- 安装器：14,407,089 字节，SHA-256 `5b1a3498dafdb763a3eb1366c995a864338d6ad6f216db2677e03d8c627bab49`。
+- 服务器适配 ZIP：16,669,666 字节，SHA-256 `55426e9d36977ecf32c4dc6bb4a95905835c39aa0ce990e2423b43e77f6e3edd`。
 - 交付目录 `F:/app/minimax/release/lite/`；截图与联调结果 `F:/app/minimax/.tmp/lan-lite/final-native-verification3/`；安装包解包 `F:/app/minimax/.tmp/lan-lite/full-final-unpacked2/`。
 - 旧三页包已移至 `F:/app/minimax/.tmp/lan-lite/rejected-three-page-delivery/`；未覆盖原工作台、未公开发布、未推送。
+
+- 最终功能源码提交：`079f3b59dfbdd540f350ff532b5b1ddac46a5660`；构建凭据 `F:/app/minimax/release/lite/lite-build-receipt.json`。后续记录提交不改变此功能源码点。
+- 最后复核覆盖裁切保持源尺寸/帧率、服务端辅助处理较长等待时限和生成 GLSL 文本规范化；正式客户端已重新构建并再次解包核对。

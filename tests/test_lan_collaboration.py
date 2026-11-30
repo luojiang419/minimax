@@ -182,16 +182,18 @@ def test_isolated_clients_server_workers_and_assistant_balance(devices):
     assert httpx.get(client_d['url']+'/api/works/page?media_type=all&mine=true').json()['items']==[]
     shared = httpx.get(client_a['url']+f"/api/lan/works/{works[0]['id']}/path").json()['path']
     assert shared.startswith('\\\\192.168.1.10\\团队作品\\')
-    # 不完整下载确认必须保留文件；完整 SHA 确认只删除对应远端副本。
+    # 下载校验完成后，团队作品和任务仍由局域网服务器保管。
     receipt=httpx.post(server_url+'/api/lan/transfer/manifest',json={'id':works[0]['job_id'],'kind':'video','output':works[0]['output']}).json()
     failed=httpx.post(server_url+'/api/lan/transfer/confirm',json={**receipt,'size':receipt['size']-1})
     assert failed.status_code==409 and Path(works[0]['local_path']).is_file()
     local_copy=client_a['root']/'downloaded.mp4'
     local_copy.write_bytes(httpx.get(client_a['url']+works[0]['output']).content)
     assert file_digest(local_copy)==receipt['sha256']
-    httpx.post(server_url+'/api/lan/transfer/confirm',json=receipt).raise_for_status()
-    assert local_copy.is_file() and not Path(works[0]['local_path']).exists()
-    assert httpx.post(server_url+'/api/lan/transfer/confirm',json=receipt).json()['deleted']
+    retained = {'deleted': False, 'retained': True}
+    assert httpx.post(server_url+'/api/lan/transfer/confirm',json=receipt).json() == retained
+    assert httpx.post(server_url+'/api/lan/transfer/confirm',json=receipt).json() == retained
+    assert local_copy.read_bytes() == Path(works[0]['local_path']).read_bytes()
+    assert httpx.get(client_a['url']+'/api/jobs/'+works[0]['job_id']).json()['status'] == 'done'
     # 跨用户内容去重，未命中时上传一次；清理本机上传缓存不影响服务器素材。
     content=b'\x89PNG\r\n\x1a\nshared-fixture'
     digest=hashlib.sha256(content).hexdigest()
@@ -240,6 +242,10 @@ def test_isolated_clients_server_workers_and_assistant_balance(devices):
     assert chat.startswith('server:')
     # 忙碌节点不能接收其他设备；断开服务器后可走自主算力池。
     httpx.post(worker_b['url']+'/test/busy').raise_for_status()
+    routed = httpx.post(client_a['url']+'/api/lan/assistant/optimize',
+                       json={'prompt':'busy worker must not optimize'},timeout=20)
+    routed.raise_for_status()
+    assert routed.json()['optimizer']['model'] == 'worker-c'
     rejected=httpx.post(worker_b['url']+'/api/lan/worker/submit',json={'id':'foreign','kind':'video','owner_id':'foreign','payload':{'prompt':'do not execute'}})
     assert rejected.status_code==409
     httpx.delete(worker_b['url']+'/test/busy').raise_for_status()
@@ -265,6 +271,10 @@ def test_isolated_clients_server_workers_and_assistant_balance(devices):
     assert Path(work['local_copy_path']).is_file() and Path(work['local_path']).is_file()
     assert Path(work['local_copy_path'])!=Path(work['local_path'])
     assert httpx.get(server_url+f"/api/lan/works/{work['id']}/path").json()['path']==work['local_copy_path']
+    own_receipt = httpx.post(server_url+'/api/lan/transfer/manifest',json={'id':own['id'],'kind':'video','output':work['output']}).json()
+    assert httpx.post(server_url+'/api/lan/transfer/confirm',json=own_receipt).json() == retained
+    assert httpx.get(server_url+work['output']).content == Path(work['local_copy_path']).read_bytes()
+    assert httpx.get(server_url+'/api/jobs/'+own['id']).json()['status'] == 'done'
     partial=httpx.post(client_a['url']+'/api/image-studio/jobs',json={'prompt':'partial cancel','n':3,'_fixture_partial_cancel':True}).json()
     partial_result=wait_for(lambda:(lambda row:row if row['status']=='canceled' else None)(
         httpx.get(client_a['url']+'/api/image-studio/jobs/'+partial['id']).json()),seconds=35)
@@ -284,6 +294,12 @@ def test_isolated_clients_server_workers_and_assistant_balance(devices):
     standalone_result=wait_for(lambda:(lambda row:row if row['status']=='done' else None)(
         httpx.get(client_d['url']+'/api/jobs/'+standalone['id']).json()),seconds=35)
     assert standalone_result['device_name']=='client-d' and standalone_result['execution_device']!='client-d'
+    standalone_work = standalone_result['works'][0]
+    receipt = httpx.post(client_d['url']+'/api/lan/transfer/manifest',json={
+        'id':standalone['id'],'kind':'video','output':standalone_work['output']}).json()
+    assert httpx.post(client_d['url']+'/api/lan/transfer/confirm',json=receipt).json() == {'deleted': True}
+    assert httpx.post(client_d['url']+'/api/lan/transfer/confirm',json=receipt).json() == {'deleted': True}
+    assert not Path(standalone_work['local_path']).exists()
     httpx.delete(client_d['url']+'/test/busy').raise_for_status()
     # 新旧作品统一分页，公共 API 原结果不被共享作品合并改写。
     httpx.post(server_url+'/test/legacy',json={'count':251}).raise_for_status()

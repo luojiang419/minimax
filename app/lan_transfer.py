@@ -47,12 +47,17 @@ def install_transfer(app, runtime):
             raise HTTPException(403, '下载确认必须由接收作品的客户端完成')
         if receipt.get('deleted'):
             return {'deleted': True}
+        if receipt.get('retained'):
+            return {'deleted': False, 'retained': True}
         if ack['sha256'] != receipt['sha256'] or ack['size'] != receipt['size']:
             raise HTTPException(409, '本地文件与远程作品不一致，未删除云端作品')
         actual = runtime.media_digest(receipt['output'], headers(request))
         if actual['size'] != receipt['size'] or actual['sha256'] != receipt['sha256']:
             raise HTTPException(409, '远程作品已变化，未删除')
         if receipt['output'].startswith('/api/lan/works/'):
+            if runtime.config.data['server_enabled']:
+                runtime.store.save('transfers', ack['receipt'], {'retained': True, 'actor': receipt['actor']})
+                return {'deleted': False, 'retained': True}
             identifier = receipt['output'].split('/')[-2]
             work = runtime.store.get('works', identifier)
             runtime.cleanup_work_source(work)

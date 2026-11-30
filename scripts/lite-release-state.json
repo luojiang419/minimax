@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "edition": "lite",
+  "version": "0.4.200",
+  "publication_status": "published",
+  "release_branch": "feat/lan-lite",
+  "source_commit": "18786f8511b78958c85769866f96f6b05b1edcb0",
+  "verified_at": "2026-11-30T20:46:59.379035+08:00",
+  "modelscope_repo": "jiangjiang419/minimaxh3",
+  "update_source": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/lite/latest.json",
+  "asset": {
+    "name": "MiniMax-Lite-Setup-0.4.200.exe",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/lite/releases/0.4.200/MiniMax-Lite-Setup-0.4.200.exe",
+    "size": 14466828,
+    "sha256": "799353c73300eedcf2efe2977be88ca81b285a4ced575e56df49a4ac848561f3"
+  },
+  "validation": {
+    "anonymous_installer_full_download_verified": true,
+    "normal_and_uncached_index_match": true,
+    "unpacked_executable_sha256": "ac9216fba8adbc99ac6914761e16455eb3b2087210b6f9dc028945661e423601",
+    "rust_lite_tests": 14,
+    "rust_workbench_tests": 13,
+    "updater_browser_tests": 4,
+    "lan_node_tests": 7,
+    "native_full_flow_passed": true,
+    "native_full_flow_configuration": "debug build with test-only CDP port, identical Lite source/frontend",
+    "embedded_frontend_hashes_verified_in_native_test": 236,
+    "production_executable_started_and_public_source_verified": true,
+    "production_ui_result": "已是最新版本",
+    "isolated_update_handoff_and_data_preservation": true,
+    "handoff_installer": "Inno isolated fixture, simulated 99.0.0 installing actual delivered 0.4.200 executable",
+    "production_installer_install_executed": false
+  },
+  "task_document": "开发任务/367-局域网Lite客户端.md",
+  "receipt": "F:\\app\\minimax\\release\\lite-modelscope-0.4.200\\lite-build-receipt.json",
+  "evidence_directory": "F:/app/minimax/.tmp/lan-lite/update-channel-verification"
+}

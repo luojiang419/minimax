@@ -167,3 +167,11 @@ config/moss-runtime.json
 /data/assistant-models/
 config/local-assistant.json
 config/hardware-profile.json
+
+# 保留主工作区的本地安装、备份及下载产物忽略规则。
+/backup/
+/runtime/
+/MiniMaxH3-启动诊断-*/
+/h3-arm-compat-1.0.0/
+/tools/h3-arm-compat-1.0.0/*.exe
+/tools/h3-arm-compat-1.0.0/*.zip

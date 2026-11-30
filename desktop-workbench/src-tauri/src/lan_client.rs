@@ -767,7 +767,9 @@ fn instance() -> Result<Arc<NativeClient>, String> {
     if let Some(client) = client.as_ref() {
         return Ok(client.clone());
     }
-    let started = NativeClient::start(super::project_root()?, 47863)?;
+    let discovery_port = std::env::var("MINIMAX_LAN_DISCOVERY_PORT")
+        .ok().and_then(|value| value.parse().ok()).unwrap_or(47863);
+    let started = NativeClient::start(super::project_root()?, discovery_port)?;
     *client = Some(started.clone());
     Ok(started)
 }

@@ -125,3 +125,5 @@
 
 - 更新模块验证：Lite 14 项 Rust、完整版 13 项 Rust、更新弹窗 4 项浏览器、局域网 7 项 Node 检查通过；继续正式构建与实际包内客户端验收。
 - 后续 Lite 新功能从本分支累计开发，提升 Lite 版本后运行 `scripts/installer/build_lite.ps1`，包内验收后运行 `scripts/installer/publish_lite.ps1 -OutputPath <目录>`；先公开回下载核验安装器，再更新 Lite 索引。不要更新完整版 `updates/latest.json`，不覆盖已发布版本路径。
+
+- Lite 构建监听 `lite-dist` 全量资源变化，确保只改 Lite 桥接或界面时也会重新嵌入资源。后续版本需同步 `package.json`、`Cargo.toml` 和 `tauri.lite.conf.json`，再构建发布。

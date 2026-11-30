@@ -41,7 +41,7 @@ try {
     }
     $installer = Join-Path $OutputPath "MiniMax-Lite-Setup-$version.exe"
     $sourceHashes = @{}
-    foreach ($relative in @('desktop-workbench/src-tauri/src/updater.rs','desktop-workbench/src-tauri/src/updater_session.rs','desktop-workbench/src-tauri/src/lite.rs','desktop-workbench/src-tauri/tauri.lite.conf.json','desktop-workbench/src-tauri/Cargo.toml','desktop-workbench/scripts/build-lite.mjs','desktop-workbench/lite/bridge.js','desktop-workbench/lite/lite.css','scripts/installer/build_lite.ps1','scripts/installer/lite.iss')) {
+    foreach ($relative in @('desktop-workbench/src-tauri/build.rs','desktop-workbench/src-tauri/src/updater.rs','desktop-workbench/src-tauri/src/updater_session.rs','desktop-workbench/src-tauri/src/lite.rs','desktop-workbench/src-tauri/tauri.lite.conf.json','desktop-workbench/src-tauri/Cargo.toml','desktop-workbench/scripts/build-lite.mjs','desktop-workbench/lite/bridge.js','desktop-workbench/lite/lite.css','scripts/installer/build_lite.ps1','scripts/installer/lite.iss')) {
         $sourceHashes[$relative] = (Get-FileHash (Join-Path $projectRoot $relative) -Algorithm SHA256).Hash.ToLowerInvariant()
     }
     $manifest = [ordered]@{

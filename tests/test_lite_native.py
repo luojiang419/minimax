@@ -94,7 +94,7 @@ def test_lite_native_delivery(tmp_path):
             for name in ['overview','image','workbench','works','settings']:
                 page.locator(f'.dock [data-target="{name}"]').click()
                 page.wait_for_selector(f'[data-page="{name}"].active',timeout=10000)
-            page.locator('[data-setting=update]').click()
+            page.locator('[data-setting=app]').click()
             assert page.locator('[data-setting-pane=update]').is_visible()
             assert page.locator('.update-check').is_visible()
             page.locator('[data-setting=works-storage]').click()

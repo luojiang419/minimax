@@ -19,6 +19,7 @@ fn watch_frontend(path: &Path) {
 fn main() {
     // frontendDist is embedded in the Windows executable. Cargo otherwise does
     // not notice edits under ../src and can silently ship stale UI assets.
-    watch_frontend(Path::new("../src"));
+    let frontend = if std::env::var_os("CARGO_FEATURE_LITE").is_some() { "../lite-dist" } else { "../src" };
+    watch_frontend(Path::new(frontend));
     tauri_build::build()
 }

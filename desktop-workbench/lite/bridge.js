@@ -83,7 +83,7 @@ async function invoke(name,args={}){
   return post('/api/workbench/command/'+encodeURIComponent(name),args);
 }
 const overlay=document.createElement('div');overlay.className='lite-connect';
-overlay.innerHTML='<form><h1>MiniMax Lite</h1><p>连接工作室服务器，继续使用完整工作台。计算与模型由服务器提供，作品保存到本机。</p><p data-discovery-status>正在发现局域网服务器…</p><div data-devices></div><input name="address" aria-label="服务器地址" placeholder="http://192.168.1.10:47864" required><input name="code" aria-label="服务器访问码" type="password" inputmode="numeric" placeholder="服务器访问码" required><button type="submit">连接服务器</button> <button type="button" data-refresh>刷新发现</button><p role="status"></p></form>';
+overlay.innerHTML='<form><h1>MiniMax Lite</h1><p>连接工作室服务器，继续使用完整工作台。计算与模型由服务器提供，作品保存到本机。</p><p data-discovery-status>正在发现局域网服务器…</p><div data-devices></div><input name="address" aria-label="服务器地址" placeholder="http://192.168.1.10:47864" required><input name="code" aria-label="服务器访问码" type="password" inputmode="numeric" placeholder="服务器访问码" required><p role="status"></p><div class="lite-connect-actions"><button type="submit">连接服务器</button><button type="button" data-refresh>刷新发现</button></div></form>';
 document.body.append(overlay);
 const app=document.querySelector('#minimax-plan');app.inert=true;
 function error(message){overlay.hidden=false;app.inert=true;overlay.querySelector('[role=status]').textContent=String(message);}

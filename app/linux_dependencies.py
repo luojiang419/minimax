@@ -39,8 +39,9 @@ def digest(path: Path) -> str:
 
 def runtime_overlay_matches(root: Path, name: str, path: Path, expected: str) -> bool:
     """只接受启动器从已校验快照确定性生成的安全补丁和随应用发布的诊断节点。"""
-    if name == 'custom_nodes/h3_generation_diagnostics/__init__.py':
-        source = root / 'comfy_extensions/h3_generation_diagnostics/__init__.py'
+    if name in {'custom_nodes/h3_generation_diagnostics/__init__.py',
+                'custom_nodes/minimax_external_models/__init__.py'}:
+        source = root / 'comfy_extensions' / Path(name).relative_to('custom_nodes')
         return source.is_file() and path.is_file() and path.read_bytes() == source.read_bytes()
     patches = {
         'comfy/comfy_extras/nodes_string.py': (

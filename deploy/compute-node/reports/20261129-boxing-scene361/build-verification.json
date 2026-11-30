@@ -1,0 +1,36 @@
+{
+  "changed": true,
+  "checks": [
+    {
+      "type": "color",
+      "id": "fighter-A",
+      "value": "#df3548"
+    },
+    {
+      "type": "color",
+      "id": "fighter-B",
+      "value": "#267bc8"
+    }
+  ],
+  "reports": [
+    {
+      "type": "color",
+      "id": "fighter-A",
+      "passed": true
+    },
+    {
+      "type": "color",
+      "id": "fighter-B",
+      "passed": true
+    }
+  ],
+  "logs": [
+    "30秒擂台预演：红方A被压制→绕圈→急推近→扫倒蓝方B→锁双脚→僵持。"
+  ],
+  "execution": {
+    "runtime": "QuickJS",
+    "elapsedMs": 139,
+    "memoryLimitMB": 96
+  },
+  "operations": 25
+}

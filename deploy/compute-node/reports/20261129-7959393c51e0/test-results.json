@@ -1,0 +1,13 @@
+{
+  "initial_linux_node_lora": {"passed": 50, "failed": 0},
+  "supplementary_compute_browser_acceleration": {
+    "passed": 52,
+    "failed": 1,
+    "existing_failure": "tests/test_compute_node_api.py::ComputeNodeApiTests::test_upscale_runs_on_node_and_returns_media_path",
+    "cause": "旧 fake_upscale(name) 夹具不接受现有 _submit_upscale 调用的 root/settings/force 关键字参数；本任务未修改超分代码。"
+  },
+  "final_linux_dependency_update_manifest_browser": {"passed": 46, "failed": 0},
+  "cumulative_feature_groups": 60,
+  "source_commit": "ff7fd89a",
+  "scope": "各套测试可能重叠，不将上述数字累加为唯一用例总数。实际 GPU 及网页验收另见同目录报告。"
+}

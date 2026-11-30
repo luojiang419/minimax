@@ -1,0 +1,20 @@
+{
+  "text": "本地27B已就绪",
+  "seconds": 19.333416152745485,
+  "status": {
+    "phase": "resident",
+    "message": "本地模型已加载，连续对话保持常驻；生成任务提交时自动卸载",
+    "model": "Qwen3.5 27B · 微调 6ebcfe1e · Q4_K_M",
+    "model_id": "public-gguf-aa4278b74b361b0fbce7",
+    "prompt_tokens": 22,
+    "context_tokens": 32768,
+    "gpu_layers": 999,
+    "offloaded_layers": 65,
+    "device_name": "NVIDIA GeForce RTX 4090",
+    "configured_context_tokens": 32768,
+    "load_attempt": 1,
+    "busy": false,
+    "pid": 10391,
+    "loaded": true
+  }
+}

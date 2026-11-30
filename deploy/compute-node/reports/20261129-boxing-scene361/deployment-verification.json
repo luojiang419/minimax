@@ -1,0 +1,22 @@
+{
+  "project_name": "擂台逆转 · 30秒动作预演",
+  "duration": 30,
+  "objects": 14,
+  "shots": 6,
+  "actor_keyframes": {
+    "fighter-A": 300,
+    "fighter-B": 300
+  },
+  "previous_version": {
+    "id": "2b269e8626719d9ad7ec8bb2252239af"
+  },
+  "current_version": {
+    "id": "47d698e52d711a18e59c0282f25b0c7f"
+  },
+  "revision": {
+    "revision": 3
+  },
+  "playback_time_after_2s": 2.23,
+  "page_errors": [],
+  "url": "https://uu1190121-r9xbnmgoqnros5kxjsvybspqpnq25uun-7959393c51e0.westd.seetacloud.com:8443"
+}

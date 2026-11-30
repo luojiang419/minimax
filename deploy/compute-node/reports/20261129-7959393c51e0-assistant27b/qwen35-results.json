@@ -1,0 +1,94 @@
+[
+  {
+    "model": {
+      "id": "qwen35-27b-q4-k-m-public",
+      "name": "Qwen3.5-27B 底座微调 Q4_K_M",
+      "path": "/.autodl-model/data/2d/28/76/2d28763dd20466374449a42072a3c4db"
+    },
+    "command": [
+      "/root/minimax-node/vendor/clone-llama/llama-server",
+      "-m",
+      "/.autodl-model/data/2d/28/76/2d28763dd20466374449a42072a3c4db",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "38869",
+      "--alias",
+      "qwen35-27b-q4-k-m-public",
+      "-c",
+      "8192",
+      "-ngl",
+      "999",
+      "--device",
+      "CUDA0",
+      "--fit",
+      "off",
+      "--parallel",
+      "1",
+      "--threads",
+      "8",
+      "--no-warmup",
+      "--reasoning-budget",
+      "0"
+    ],
+    "runs": [
+      {
+        "repeat": 1,
+        "ttft_seconds": 43.366618517786264,
+        "total_seconds": 49.76541133597493,
+        "usage": {
+          "completion_tokens": 2400,
+          "prompt_tokens": 225,
+          "total_tokens": 2625,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 225,
+          "prompt_ms": 314.5,
+          "prompt_per_token_ms": 1.3977777777777778,
+          "prompt_per_second": 715.4213036565977,
+          "predicted_n": 2400,
+          "predicted_ms": 49439.859,
+          "predicted_per_token_ms": 20.608528136723635,
+          "predicted_per_second": 48.52360116965544
+        },
+        "finish_reason": "length",
+        "output": "/root/minimax-node/outputs/assistant360/qwen35-27b-q4-k-m-public-run1.txt",
+        "characters": 652,
+        "gpu": "16744, 27"
+      },
+      {
+        "repeat": 2,
+        "ttft_seconds": 43.52134680002928,
+        "total_seconds": 49.88188290968537,
+        "usage": {
+          "completion_tokens": 2400,
+          "prompt_tokens": 225,
+          "total_tokens": 2625,
+          "prompt_tokens_details": {
+            "cached_tokens": 221
+          }
+        },
+        "timings": {
+          "cache_n": 221,
+          "prompt_n": 4,
+          "prompt_ms": 147.626,
+          "prompt_per_token_ms": 36.9065,
+          "prompt_per_second": 27.095498082993508,
+          "predicted_n": 2400,
+          "predicted_ms": 49294.075,
+          "predicted_per_token_ms": 20.547759483117964,
+          "predicted_per_second": 48.667106543737766
+        },
+        "finish_reason": "length",
+        "output": "/root/minimax-node/outputs/assistant360/qwen35-27b-q4-k-m-public-run2.txt",
+        "characters": 652,
+        "gpu": "16744, 18"
+      }
+    ],
+    "load_seconds": 21.065091662108898
+  }
+]

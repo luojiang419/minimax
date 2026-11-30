@@ -345,6 +345,9 @@ def _llama_attempt(row, messages, max_tokens, temperature, json_mode, directory,
         command.extend(["--mmproj", row["mmproj"]])
         if gpu_layers == 0:
             command.append("--no-mmproj-offload")
+    if os.name != 'nt':
+        from .linux_assistant import runtime_options
+        command.extend(runtime_options(ROOT_DIR, row['path'], local_assistant_models.gguf_info))
     env = {**os.environ, "LLAMA_ARG_REASONING": "off",
            "PATH": os.pathsep.join([*runtime.get("library_paths", []), os.environ.get("PATH", "")])}
     command.extend(_content_only_options(runtime['path'], Path(runtime['path']).stat().st_mtime_ns,

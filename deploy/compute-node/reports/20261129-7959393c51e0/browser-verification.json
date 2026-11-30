@@ -1,0 +1,22 @@
+{
+  "title": "诗影 AI 工作台",
+  "page_errors": [],
+  "http_errors": [],
+  "pages_checked": [
+    "图片创作",
+    "视频创作",
+    "AI片场",
+    "作品管理",
+    "设置"
+  ],
+  "generation_api_panel_visible": true,
+  "version": {
+    "version": "0.4.198"
+  },
+  "api_categories": [
+    "图片生成",
+    "视频生成",
+    "AI 助手",
+    "全部配置 1"
+  ]
+}

@@ -7,7 +7,7 @@ const invoke = browserPortal ? async (name,args={}) => {
   if(name==='platform_load_login')return JSON.parse(localStorage.getItem('minimax-cloud-browser-login')||'null');
   if(name==='platform_save_login')localStorage.setItem('minimax-cloud-browser-login',JSON.stringify({username:args.username}));
   if(name==='platform_clear_login')localStorage.removeItem('minimax-cloud-browser-login');
-} : (window.__TAURI__?.core?.invoke || window.parent?.__TAURI__?.core?.invoke);
+} : (window.MinimaxLite?.invoke || window.__TAURI__?.core?.invoke || window.parent?.__TAURI__?.core?.invoke);
 const ACCESS_KEY = 'minimax-platform-access';
 const AUTO_KEY = 'minimax-platform-auto-login';
 const USER_KEY = 'minimax-platform-user-id';

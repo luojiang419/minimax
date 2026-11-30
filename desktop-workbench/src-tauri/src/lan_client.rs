@@ -659,6 +659,11 @@ async fn dispatch(rt: Arc<NativeClient>, request: Request) -> Result<Response, S
     let path = request.uri().path().to_string();
     let target = request.uri().path_and_query().unwrap().as_str().to_string();
     let method = request.method().clone();
+    #[cfg(feature = "lite")]
+    if path == "/api/lan/client/media-client.js" {
+        return Ok(Response::builder().header("Content-Type","text/javascript; charset=utf-8")
+            .body(Body::from(include_str!("../../lite/media-client.js"))).map_err(io_error)?);
+    }
     if path.starts_with("/api/lan/local/") || path == "/api/lan/info" {
         if path == "/api/lan/local/works" && method == axum::http::Method::GET {
             return Ok(json_response(
@@ -707,6 +712,11 @@ async fn dispatch(rt: Arc<NativeClient>, request: Request) -> Result<Response, S
         .http
         .request(method.clone(), format!("{base}{target}"))
         .headers(headers);
+    #[cfg(feature = "lite")]
+    if path.starts_with("/api/lan/client/") {
+        // 镜头检测与片场渲染在服务器执行，覆盖这些任务的服务端处理时限。
+        builder = builder.timeout(Duration::from_secs(1200));
+    }
     if method != axum::http::Method::GET && method != axum::http::Method::HEAD {
         if method == axum::http::Method::PUT && path.starts_with("/api/lan/materials/") {
             let bytes = axum::body::to_bytes(request.into_body(), usize::MAX)
@@ -727,6 +737,14 @@ async fn dispatch(rt: Arc<NativeClient>, request: Request) -> Result<Response, S
         }
     }
     let upstream = builder.send().await.map_err(io_error)?;
+    #[cfg(feature = "lite")]
+    if upstream.headers().get("content-type").is_some_and(|value|value.to_str().unwrap_or("").contains("text/html")) {
+        let status = upstream.status();
+        let html = upstream.text().await.map_err(io_error)?;
+        let injection = "<head><script>window.MinimaxLite={apiBase:location.origin};</script><script type=\"module\" src=\"/api/lan/client/media-client.js\"></script>";
+        return Response::builder().status(status).header("Content-Type","text/html; charset=utf-8")
+            .body(Body::from(html.replacen("<head>",injection,1))).map_err(io_error);
+    }
     let status = upstream.status();
     let mut response = Response::builder().status(status);
     for (name, value) in upstream.headers() {

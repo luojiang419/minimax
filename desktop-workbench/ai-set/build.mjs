@@ -20,6 +20,16 @@ for (const file of manifest.files) {
   const contents = (await readFile(resolve(root, 'third_party/three-r160-addons', file.path), 'utf8')).replace(/\r\n/g, '\n');
   if (createHash('sha256').update(contents).digest('hex') !== file.sha256) throw new Error('Three.js 资源校验失败：'+file.path);
 }
+if(process.argv.includes('--lite')){
+  const liteOutput=resolve(root,'../lite/ai-set');
+  await mkdir(liteOutput,{recursive:true});
+  await build({...options,outdir:liteOutput,entryPoints:[{in:'workbench.mjs',out:'lite-workbench'}],plugins:[threePlugin(true)]});
+  for(const name of ['lite-workbench.js','lite-workbench.css']){
+    const path=resolve(liteOutput,name);
+    await writeFile(path,(await readFile(path,'utf8')).replace(/[\t ]+$/gm,''));
+  }
+  process.exit(0);
+}
 await mkdir(output, {recursive:true});
 await build({...options,entryPoints:['workbench.mjs'],plugins:[threePlugin(true)]});
 await build({...options,entryPoints:['shared.mjs'],plugins:[threePlugin(false)]});

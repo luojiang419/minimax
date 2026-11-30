@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {batchNameError} from '../desktop-workbench/src/batch-tasks.js';
 import {validateBatchPlan,parseAssistantJson,checkedBatchPrompt,taskReferenceContext,batchPlanMessages,BatchAssistant} from '../desktop-workbench/src/batch-assistant.js';
+// 被测助手运行在工作台浏览器上下文。
+globalThis.window={MinimaxBrowser:false};
 const images=[{id:'person',name:'1-1.png'},{id:'clothes',name:'1-2.png'},{id:'scene',name:'1-3.png'}];
 const source='需求1：图1使用1-3的背景，图2使用1-1的人物，图3使用1-2的服装，固定机位。';
 const plan=()=>({tasks:[{label:'1',sourceQuote:source,references:[{assetId:'scene',documentAlias:'图1',purpose:'背景'},{assetId:'person',documentAlias:'图2',purpose:'人物身份'},{assetId:'clothes',documentAlias:'图3',purpose:'服装'}]}],unmatchedAssetIds:[],issues:[]});

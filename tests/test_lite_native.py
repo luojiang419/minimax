@@ -27,6 +27,7 @@ def test_lite_native_delivery(tmp_path):
     destination.mkdir()
     LanConfig(server_root).save({'server_enabled': True, 'device_name': 'Lite测试服务器', 'access_code': '0007'})
     LanConfig(client_root).save({'works_directory': str(destination)})
+    (server_root/'config/assistant-settings.json').write_text('{"enabled":false}',encoding='utf-8')
     video = tmp_path / 'sample.mp4'
     subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=0x315641:s=64x64:r=4',
                     '-t', '2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-y', str(video)], check=True)
@@ -34,7 +35,7 @@ def test_lite_native_delivery(tmp_path):
     reference.write_bytes(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='))
     port, cdp = free_port(), int(os.environ.get('MINIMAX_LITE_CDP_PORT', free_port()))
     server_log = (tmp_path / 'server.log').open('w', encoding='utf-8')
-    server = subprocess.Popen([sys.executable, str(ROOT / 'tests/lan_fixture_server.py'), str(server_root), str(port)],
+    server = subprocess.Popen([sys.executable, str(ROOT / 'tests/lite_full_fixture_server.py'), str(server_root), str(port)],
                               env={**os.environ, 'MINIMAX_LAN_TEST_VIDEO': str(video), 'MINIMAX_LAN_PORT': '0'},
                               stdout=server_log, stderr=server_log)
     client = None
@@ -49,52 +50,80 @@ def test_lite_native_delivery(tmp_path):
         with sync_playwright() as pw:
             browser = pw.chromium.connect_over_cdp(f'http://127.0.0.1:{cdp}')
             page = browser.contexts[0].pages[0]
-            page.on('pageerror', lambda error: errors.append(str(error)))
-            page.wait_for_selector('#connectionForm:visible')
-            assert page.title() == 'MiniMax Studio Lite'
-            for command in ['start_service', 'start_aux_service', 'local_assistant', 'chat_assistant_api']:
-                result = page.evaluate('name=>window.__TAURI__.core.invoke(name).then(()=>false,()=>true)', command)
-                assert result, command
-            page.locator('#address').fill('https://8.8.8.8')
-            page.locator('#code').fill('0007')
-            page.locator('#connectionForm button[type=submit]').click()
-            page.wait_for_function("document.querySelector('#notice').textContent.includes('局域网')")
-            page.locator('#address').fill(f'http://127.0.0.1:{port}')
-            page.locator('#connectionForm button[type=submit]').click()
-            page.wait_for_selector('#generate:visible')
-            page.locator('#prompt').fill('Lite 视频测试，直接使用此提示词')
-            page.locator('#files').set_input_files(str(reference))
-            page.locator('#submit').click()
-            page.wait_for_function("document.querySelector('#tasks').textContent.includes('已保存到本机')", timeout=60000)
-            assert list(destination.glob('*.mp4'))
-            assert hashlib.sha256(list(destination.glob('*.mp4'))[0].read_bytes()).digest() == hashlib.sha256(video.read_bytes()).digest()
-            page.locator('[data-kind=image]').click()
-            page.locator('#prompt').fill('Lite 图片测试，不启用优化')
-            page.locator('#submit').click()
-            wait_for(lambda: list(destination.glob('*.png')), seconds=60)
-            page.locator('[data-page=works]').click()
-            page.wait_for_selector('.work img')
-            assert page.locator('.work video').count() == 1
-            page.wait_for_function("document.querySelector('.work img').naturalWidth===1 && document.querySelector('.work video').readyState>=2")
-            page.locator('.work video').evaluate('video=>{window.liteTestVideo=video;video.loop=true;return video.play()}')
-            page.wait_for_timeout(3000)
-            assert page.evaluate("document.querySelector('.work video')===window.liteTestVideo && !window.liteTestVideo.paused")
-            page.screenshot(path=str(tmp_path / 'lite-works.png'), full_page=True)
-            page.locator('[data-page=server]').click()
-            page.screenshot(path=str(tmp_path / 'lite-server.png'), full_page=True)
-            page.locator('#disconnect').click()
-            page.wait_for_function("document.querySelector('#connection').textContent==='未连接服务器'")
-            page.locator('[data-page=works]').click()
-            assert page.locator('.work img').count() == 1
-            page.reload()
-            page.wait_for_selector('#connectionForm:visible')
-            page.locator('[data-page=works]').click()
-            page.wait_for_selector('.work img')
-            assert page.locator('.work video').count() == 1
+            if os.environ.get('MINIMAX_LITE_TEST_SOURCE'):
+                def source_asset(route):
+                    from urllib.parse import urlsplit,unquote
+                    asset=ROOT/'desktop-workbench/lite-dist'/unquote(urlsplit(route.request.url).path.lstrip('/'))
+                    if asset.is_file():route.fulfill(path=str(asset))
+                    else:route.continue_()
+                page.route('http://tauri.localhost/**',source_asset)
+                page.reload()
+            page.on('pageerror', lambda error: (errors.append(str(error)),print('页面异常:',error,flush=True)))
+            page.wait_for_selector('.lite-connect:visible')
+            for command in ['start_service','start_aux_service','local_assistant','chat_assistant_api']:
+                assert page.evaluate('name=>window.__TAURI_INTERNALS__.invoke(name).then(()=>false,()=>true)', command)
+            page.locator('.lite-connect [name=address]').fill(f'http://127.0.0.1:{port}')
+            page.locator('.lite-connect [name=code]').fill('0007')
+            page.locator('.lite-connect [type=submit]').click()
+            page.wait_for_selector('.lite-connect',state='hidden',timeout=45000)
+            page.wait_for_function("Boolean(window.MinimaxLite?.ready)",timeout=45000)
+            assert page.locator('.dock [data-target]').count()==5
+            for name in ['overview','image','workbench','works','settings']:
+                page.locator(f'.dock [data-target="{name}"]').click()
+                page.wait_for_selector(f'[data-page="{name}"].active',timeout=10000)
+            page.locator('[data-setting=works-storage]').click()
+            storage=page.locator('[data-setting-pane=works-storage]')
+            assert storage.locator('[data-pick-storage]').is_visible()
+            assert storage.locator('[data-open-storage]').is_visible()
+            destination=destination/'selected';destination.mkdir()
+            storage.locator('[name=works_directory]').fill(str(destination))
+            storage.locator('[data-save-storage]').click()
+            page.wait_for_function("document.querySelector('[data-setting-pane=works-storage] [role=status]').textContent.includes('保存成功')")
+            assert page.evaluate("window.MinimaxLite.invoke('get_panel_settings').then(s=>s.download_directory)")==str(destination)
+            mirrored=page.evaluate("window.MinimaxLite.invoke('sync_batch_archive',{baseUrl:window.MinimaxLite.apiBase,batchId:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'})")
+            assert Path(mirrored['path']).is_relative_to(destination)
+            assert (Path(mirrored['path'])/'批次信息.json').is_file()
+            page.screenshot(path=str(tmp_path/'lite-storage.png'),full_page=True)
+            page.locator('.dock [data-target=workbench]').click()
+            page.locator('[data-work-mode=keyframes]').click()
+            page.locator('#creation-prompt-editor').fill('完整 Lite 视频测试')
+            page.locator('.generate').click()
+            wait_for(lambda:list(destination.glob('*.mp4')),seconds=60)
+            assert hashlib.sha256(list(destination.glob('*.mp4'))[0].read_bytes()).digest()==hashlib.sha256(video.read_bytes()).digest()
+            page.locator('.dock [data-target=image]').click()
+            image=page.frame_locator('.image-studio-frame')
+            image.locator('#prompt-editor').fill('完整 Lite 图片测试')
+            image.locator('#generate').click()
+            wait_for(lambda:list(destination.glob('*.png')),seconds=60)
+            page.locator('.dock [data-target=workbench]').click()
+            page.locator('.film-toolbox-trigger').hover()
+            page.locator('[data-tool-target=ai-set]').click()
+            scene=page.frame_locator('.ai-set-frame')
+            scene.locator('[data-action=export-video]').wait_for(timeout=45000)
+            page.locator('.dock [data-target=workbench]').click()
+            page.screenshot(path=str(tmp_path/'lite-full-workbench.png'),full_page=True)
+            data=base64.b64encode(video.read_bytes()).decode()
+            result=page.evaluate("""async data=>{
+              const blob=await(await fetch('data:video/mp4;base64,'+data)).blob();
+              const file=new File([blob],'source.mp4',{type:'video/mp4'});
+              window.VideoEncoder=undefined;window.VideoDecoder=undefined;
+              const shots=await window.MinimaxLite.detectShots({file,duration:2},{mode:'fast'});
+              const clip=await window.MinimaxLite.processVideo(file,{start:0,end:2});
+              return {shots,clip:clip.size};
+            }""",data)
+            assert len(result['shots']['shots'])==1 and result['clip']>100
+            page.locator('.dock [data-target=works]').click()
+            page.wait_for_selector('.work-grid article, .works-grid article, .work-card',timeout=30000)
+            page.screenshot(path=str(tmp_path/'lite-full-works.png'),full_page=True)
             assert not list(client_root.glob('runtime/python'))
-            events = httpx.get(f'http://127.0.0.1:{port}/test/events').json()
-            assert not any('assistant' in event['type'] or event['type']=='chat' for event in events)
-            assert not errors, errors
+            assert not errors,errors
+    except Exception:
+        print('页面异常汇总:',errors,flush=True)
+        try:
+            print(page.locator('body').inner_text()[-2500:],flush=True)
+            page.screenshot(path=str(tmp_path/'failure.png'),full_page=True)
+        except Exception:pass
+        raise
     finally:
         if client and client.poll() is None:
             client.terminate()

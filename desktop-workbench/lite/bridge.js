@@ -1,0 +1,117 @@
+// 复用完整版页面；所有运行、模型与辅助处理调用当前绑定的服务器。
+const native={...window.__TAURI__.core};
+const endpoint=await native.invoke('lan_client_endpoint');
+const base=endpoint.web_url;
+let state=await native.invoke('lan_client_state'),boot;
+window.MinimaxLan=state;
+document.documentElement.dataset.lite='true';
+async function request(path,options={}){
+  const response=await fetch(base+path,options);
+  const value=await response.json();
+  if(!response.ok)throw new Error(typeof value.detail==='string'?value.detail:`服务器请求失败 (${response.status})`);
+  return value;
+}
+const post=(path,value)=>request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
+const localCommands=new Set(['lan_client_endpoint','lan_client_state','lan_device_identity','get_panel_settings','set_download_mode','pick_download_directory','pick_works_directory','set_download_directory','set_close_behavior','set_reduce_motion','set_f11_fullscreen_enabled','open_generated_directory','open_data_directory','open_collaboration_path','open_work_video_path','list_local_works','persist_work_ratings','delete_local_image_work','delete_local_video_work','delete_unified_work','download_node_work','sync_batch_archive','remote_archive_delete','persist_workbench_state','upsert_workbench_task','restore_workbench_state','archive_node_work','open_external_url','lite_save_file']);
+async function settings(){const client=await native.invoke('get_panel_settings');return {...client,...boot.settings,download_mode:client.download_mode,download_directory:client.download_directory,generation_engine:'local',compute_node_enabled:false,compute_nodes:[],compute_nodes_configured:true,assistant_providers:[]};}
+async function saveBlob(blob,filename){
+ const data=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.readAsDataURL(blob);});
+ return native.invoke('lite_save_file',{data,filename});
+}
+async function saveResponse(response,filename){
+  if(!response.ok){const error=await response.json();throw new Error(error.detail||'导出失败');}
+  return saveBlob(await response.blob(),filename);
+}
+async function invoke(name,args={}){
+  if(name==='get_panel_settings'||name==='set_generation_engine')return settings();
+  if(name==='pick_download_directory'){
+    const current=await settings();
+    const directory=await native.invoke('pick_works_directory',{current:current.download_directory});
+    if(directory===null)return current;
+    const storage=await request('/api/lan/local/storage');
+    await post('/api/lan/local/storage',{...storage,works_directory:directory});
+    await native.invoke('set_download_directory',{directory});
+    window.dispatchEvent(new Event('lite-storage-changed'));return settings();
+  }
+  if(name==='open_generated_directory'){
+    const storage=await request('/api/lan/local/storage');
+    return storage.works_directory?native.invoke('open_collaboration_path',{path:storage.works_directory}):native.invoke(name,args);
+  }
+  if(name==='service_endpoint')return endpoint;
+  if(name==='service_status'||name==='start_aux_service'){
+    const server=await request('/api/status');
+    const status={running:true,managed:false,backend_running:server.ready===true,web_url:base,native_client:true,message:`已连接 ${window.MinimaxLan?.server?.device_name||'服务器'} · 本机不执行计算`};
+    return name==='start_aux_service'?{status}:status;
+  }
+  if(['service_runtime_available','aux_runtime_available'].includes(name))return true;
+  if(name==='cloud_clone_capabilities')return {native_materials:false};
+  if(name==='cloud_h3_configured')return false;
+  if(name==='platform_load_refresh_token'||name==='platform_load_login')return null;
+  if(name==='get_update_settings')return {policy:'manual',networkMode:'direct',manualProxyUrl:''};
+  if(name==='install_directory_status')return {path:'服务器托管',source:'server'};
+  if(name==='reference_image_cache_status')return {buckets:[]};
+  if(name==='storage_paths')return {project:'Lite 客户端数据',output:'本机作品目录',models:'服务器托管',runtime:'服务器托管'};
+  if(name==='copyable_addresses')return [base];
+  if(name==='companion_integration')return {providers:[],videoStudio:false,audio:false};
+  if(name==='open_workbench'){document.querySelector('.dock [data-target="workbench"]').click();return;}
+  if(name==='download_work')return native.invoke('download_node_work',{baseUrl:base,output:'/outputs/'+encodeURIComponent(args.sourceFilename),suggestedFilename:args.suggestedFilename||args.sourceFilename});
+  if(name==='cloud_h3_download'){
+    const saved=await saveResponse(await fetch(new URL(args.url,base)),args.filename||'作品.mp4');return saved.path;
+  }
+  if(name==='upscale_video'){
+    const task=await post('/api/upscale',{filename:args.sourceFilename});
+    for(;;){const result=await request('/api/upscale/'+encodeURIComponent(task.task_id||task.id));
+      if(['failed','error'].includes(result.status))throw new Error(result.error||'服务器超分失败');
+      if(result.status==='done')return result;
+      await new Promise(resolve=>setTimeout(resolve,1500));}
+  }
+  if(name==='export_clone_comparison'){
+    const body=new FormData();body.append('options',JSON.stringify(args));
+    if(args.resultVideo&&!args.resultVideo.startsWith('/')){
+      const url=/^https?:/.test(args.resultVideo)?args.resultVideo:native.convertFileSrc(args.resultVideo);
+      body.append('result',await(await fetch(url)).blob(),'generated.mp4');
+    }
+    return saveResponse(await fetch(base+'/api/lan/client/comparison',{method:'POST',body}),`对比视频-${args.taskId}.mp4`);
+  }
+  if(name==='cloud_h3_clip_video'||name==='cloud_h3_transcode_video'){
+    const file=new File([await(await fetch(args.dataUrl)).blob()],'source.mp4',{type:'video/mp4'});
+    const blob=await window.MinimaxLite.processVideo(file,args);
+    const data=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsDataURL(blob);});
+    return {data_url:data,size:blob.size};
+  }
+  if(localCommands.has(name))return native.invoke(name,args);
+  return post('/api/workbench/command/'+encodeURIComponent(name),args);
+}
+const overlay=document.createElement('div');overlay.className='lite-connect';
+overlay.innerHTML='<form><h1>MiniMax Lite</h1><p>连接工作室服务器，继续使用完整工作台。计算与模型由服务器提供，作品保存到本机。</p><div data-devices></div><input name="address" aria-label="服务器地址" placeholder="http://192.168.1.10:7860" required><input name="code" aria-label="服务器访问码" type="password" inputmode="numeric" placeholder="服务器访问码" required><button type="submit">连接服务器</button> <button type="button" data-refresh>刷新发现</button><p role="status"></p></form>';
+document.body.append(overlay);
+const app=document.querySelector('#minimax-plan');app.inert=true;
+function error(message){overlay.hidden=false;app.inert=true;overlay.querySelector('[role=status]').textContent=String(message);}
+async function devices(){state=await native.invoke('lan_client_state');const list=overlay.querySelector('[data-devices]');list.replaceChildren();
+  for(const device of state.devices.filter(d=>d.server_enabled)){const button=document.createElement('button');button.type='button';button.className='lite-device';button.textContent=device.device_name+' · '+device.base_url;button.onclick=()=>{overlay.querySelector('[name=address]').value=device.base_url;overlay.querySelector('[name=code]').focus();};list.append(button);}}
+overlay.querySelector('[data-refresh]').onclick=()=>devices().catch(error);
+overlay.querySelector('form').onsubmit=async event=>{event.preventDefault();try{
+  await post('/api/lan/local/connect',{base_url:overlay.querySelector('[name=address]').value.trim(),access_code:overlay.querySelector('[name=code]').value});location.reload();
+}catch(cause){error(cause.message);}};
+window.MinimaxLite={apiBase:base,saveBlob,serverId:state.server?.device_id,
+  restoreArchive(saved){const identity=state.server.device_id;return {...saved,remoteTasks:(saved.remoteTasks||[]).map(row=>row.archiveKey.startsWith(identity+'|')?{...row,sourceBase:base,externalUrl:row.output?base+row.output:''}:row),nodeSources:[{id:base,since:Date.now()/1000}]};}};
+await import('./media-client.js');
+if(!state.server){await devices();}else{
+  try{
+    boot=await request('/api/workbench/bootstrap');
+    if(boot.liteClientVersion!==1)throw new Error('请先在服务器安装本版 Lite 服务端适配，再连接使用完整工作台。');
+    window.MinimaxLite.invoke=invoke;
+    window.MinimaxLan=state;
+    await import('../demo-runtime.js');
+    window.MinimaxLite.ready=true;overlay.hidden=true;app.inert=false;
+    window.addEventListener('lan-assistant-state',()=>{if(!window.MinimaxLan?.server)location.reload();});
+  }catch(cause){error(cause.message);}
+}
+
+window.addEventListener('message',async event=>{
+ if(event.data?.type!=='lite-save-file')return;
+ const frame=[...document.querySelectorAll('iframe[src]')].find(frame=>frame.contentWindow===event.source&&new URL(frame.src).origin===event.origin);
+ if(!frame)return;
+ try{const saved=await saveBlob(event.data.blob,event.data.filename);event.source.postMessage({type:'lite-save-result',nonce:event.data.nonce,saved},event.origin);}
+ catch(error){event.source.postMessage({type:'lite-save-result',nonce:event.data.nonce,error:String(error)},event.origin);}
+});

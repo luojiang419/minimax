@@ -56,7 +56,7 @@ async function cloudVideoDataUrl(file, maxBytes = CLOUD_MEDIA_LIMITS.video) {
   }
   const dataUrl = await fileDataUrl(file);
   if (file.size <= maxBytes) return dataUrl;
-  const invoke = window.__TAURI__?.core?.invoke;
+  const invoke = window.MinimaxLite?.invoke || window.__TAURI__?.core?.invoke;
   if (!invoke) throw new Error('优云参考视频转码需要桌面工作台');
   const compact = await invoke('cloud_h3_transcode_video', {dataUrl,maxBytes});
   if (!compact.size || compact.size > maxBytes) throw new Error(`${file.name} 转码后仍超过本次请求的容量预算`);

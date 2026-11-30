@@ -72,7 +72,7 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
         version = read_json(root / 'web/studio/version.json', {'version':'0.4.131'}).get('version','0.4.131')
         upscale = load_upscale_settings(root)
         from .linux_update_api import supported
-        return {'settings':panel_settings(),'providers':providers,'canManage':can_manage,'version':version,
+        return {'liteClientVersion':1,'settings':panel_settings(),'providers':providers,'canManage':can_manage,'version':version,
                 'serviceControl':bool(getattr(app.state,'managed_service',None)),
                 'serverUpdates':{'supported':supported(root),'version':read_json(root/'linux-version.json',{'version':'0.0.0'})['version']},
                 **({'publicRelease':{'enabled':True}} if public_edition else {}),

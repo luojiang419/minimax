@@ -145,3 +145,10 @@ test('下载完成的旧快照只补充文件，不覆盖最新任务状态，�
   assert.equal(archive.rows()[0].status,'done');assert.equal(archive.rows()[0].message,'完成并已保存');
   assert.equal(archive.rows()[0].downloadPath,'D:/downloads/node.mp4');
 });
+
+test('LAN 图片批次只归档图片，批次汇总不按视频重复保存',async()=>{
+  storage();const calls=[];
+  const archive=new RemoteTaskArchive(async(name,args)=>{calls.push(name);return args.task;},async()=>({}));
+  await archive.remember('http://127.0.0.1:13001','image-job',{id:'batch',status:'completed',lan:true,output:'/api/lan/works/abcd/file'});
+  await tick();assert.equal(calls.includes('archive_node_work'),false);
+});

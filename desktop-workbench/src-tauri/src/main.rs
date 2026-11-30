@@ -1830,6 +1830,18 @@ fn pick_download_directory(
     update_settings(settings, |next| next.download_directory = text)
 }
 
+#[tauri::command]
+fn pick_works_directory(current: Option<String>) -> Option<String> {
+    let mut dialog = rfd::FileDialog::new().set_title("选择本机作品保存目录");
+    if let Some(path) = current.filter(|value|!value.is_empty()) { dialog = dialog.set_directory(path); }
+    dialog.pick_folder().map(|path|path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+fn set_download_directory(directory: String, settings: tauri::State<SettingsState>) -> Result<PanelSettings,String> {
+    update_settings(settings, |next| { next.download_directory=directory; next.download_mode=DOWNLOAD_QUICK.into(); })
+}
+
 fn available_download_path(directory: &Path, filename: &str) -> PathBuf {
     let requested = directory.join(filename);
     if !requested.exists() {
@@ -2903,6 +2915,8 @@ fn main() {
             storage_paths,
             set_download_mode,
             pick_download_directory,
+            pick_works_directory,
+            set_download_directory,
             download_work,
             export_clone_comparison,
             download_node_work,

@@ -62,7 +62,7 @@ export class RemoteTaskArchive {
     if(!raw?.id)return;
     base=nodeSource(base);
     if(raw.cluster){const existing=[...this.tasks.values()].find(row=>row.id===raw.id&&row.kind===kind&&(row.cluster||row.requestId===raw.id));if(existing)base=existing.sourceBase;}
-    const archiveKey=`${sourceIdentity || base}|${kind}|${raw.id}`;
+    const archiveKey=`${sourceIdentity || this.sourceIdentity?.(base) || base}|${kind}|${raw.id}`;
     const previous=this.tasks.get(archiveKey)||{};
     const status=({completed:'done',succeeded:'done',failed:'failed',blocked:'failed',cancelled:'canceled'})[raw.status]||raw.status||previous.status||'queued';
     const terminal=['done','failed','error','canceled'];
@@ -108,6 +108,8 @@ export class RemoteTaskArchive {
     this.schedule(row);return row;
   }
   schedule(row){
+    if(row.kind==='image-job')return;
+    if(this.acceptSource&&!this.acceptSource(row))return;
     if(row.sourceBase===this.getLocalBase?.())return;
     if(row.historyHidden||row.status!=='done'||!row.output||row.localPath&&row.downloadPath&&!row.remoteCleanupPending||row.archivedDeleted)return;
     this.queue.add(row.archiveKey,async()=>{

@@ -8,7 +8,7 @@ export function createNativeLanBridge(nativeInvoke,{browser=false,fetcher=(...ar
     if(state?.native_client)applyState(state);
     return state;
   }).catch(error=>{console.debug('Native LAN bootstrap:',error);return null;});
-  const active=()=>Boolean(currentLanState()?.native_client&&currentLanState()?.server);
+  const active=()=>!window.MinimaxLite&&Boolean(currentLanState()?.native_client&&currentLanState()?.server);
   const handles=name=>active()&&(READ_COMMANDS.has(name)||SERVICE_COMMANDS.has(name));
   async function endpoint(){return nativeInvoke('lan_client_endpoint');}
   async function invoke(name,args={}){

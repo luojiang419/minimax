@@ -1,40 +1,56 @@
-# 367 局域网 Lite 客户端
+# 367 局域网完整 Lite 客户端
 
 [CODEX_LONG_TASK_CONTINUE_V3]
 
-- 当前状态：已完成，独立 Lite 安装器和免安装 EXE 已交付到 `F:/app/minimax/release/lite/`。
-- 下一步：在目标局域网安装客户端并连接已启用服务器模式的完整版工作台。
-- TODO：本轮无实现遗留；真实 GPU 推理与跨物理机器验收未执行。
-- 最近验证：17 项 Node 归档/LAN 检查通过；真实 WebView2/Tauri IPC 联调通过（18.13 秒）：仅局域网连接、禁用命令不注册、图片/视频自动本机保存、离线作品和状态恢复。安装器解包仅含 EXE 与说明，EXE 哈希一致。
-- 分支：`feat/lan-lite`；工作区：`F:/app/minimax/.tmp/lan-lite/source`。
-- 基线：`af04e594`，包含累计 0.4.200；主工作区已有改动保持原样。
-- Git：当天同步标记已为 2026-11-30，本轮仅本地提交。
+- 当前状态：已完成完整版 Lite、命名调整和作品目录选择；客户端与服务器适配包已验收交付。
+- 下一步：服务器应用配套适配包并准备渲染依赖，客户端安装 MiniMax Lite 后连接服务器。
+- TODO：本轮无实现遗留；实际 GPU 模型推理与跨物理机器部署验证未执行。
+- 最近验证：20 项 Node 检查、17 项后端回归通过；独立服务器进程完成 PNG 分镜、H.264 白模和 QuickJS 执行。完整真实桌面联调（源码资源迭代检查）42.10 秒通过，覆盖 5 个底部页面、片场、图片/视频归档、保存目录、无客户端编码器的服务器检测/转码。
+- 分支：`feat/lan-lite`；隔离工作区：`F:/app/minimax/.tmp/lan-lite/source`。
+- 基线：`af04e594`，包含累计 0.4.200；原工作区用户改动始终保留。
+- Git：当天同步标记为 2026-11-30，本轮只本地提交，不推送。
+- 阻塞：无；未执行真实 GPU 模型推理和跨物理机器验收。
 
-## 验收范围
+## 用户确认的最终范围
 
-独立名称 MiniMax Studio Lite；无 Python、ComfyUI、模型、AI 助手、API 配置和生成设置。所有生成经局域网服务器执行，客户端仅做素材上传、状态显示和作品落盘。保留创建时的画幅、时长等参数，运行配置由服务器维护。原生 IPC 仅注册连接、作品和文件命令。配置与作品默认位于 `%LOCALAPPDATA%/MiniMax Studio Lite`，不复用完整版数据。服务器沿用完整依赖管理流程。
+1. 保留完整版全部底部导航与页面：概览、图片创作、视频创作、作品管理、设置，以及影视工具箱和原有克隆/片场功能。连接服务器后按原有创作方式使用。
+2. 客户端不包含 Python、ComfyUI、模型或 FFmpeg；模型生成、助手、裁切转码、镜头检测、对比导出、片场分镜/白模渲染及场景程序执行使用服务器。
+3. 客户端不显示本机 AI 助手、API 和生成环境配置；使用服务器配置。原生只承担通信、文件保存、目录选择和应用偏好。
+4. 名称统一为 `MiniMax Lite`，删除显示名称中的 Studio。为兼容已有数据，应用标识和 `%LOCALAPPDATA%/MiniMax Studio Lite` 目录保持原样。
+5. 作品保存页有“选择文件夹”“打开目录”“保存位置”。选目录后自动保存，也支持手动输入；自动归档、手动下载和导出统一使用选定的本机目录。取消选择保持原路径。
 
-不覆盖现有安装、不修改正式版本号、不发布公网更新。
+## 实现
 
-## 实现与验证说明
+- `desktop-workbench/scripts/build-lite.mjs` 直接复用完整 `src/` 页面，不再使用错误的三页简化界面。Lite 原生入口不注册本机服务启动/安装/计算命令。
+- `desktop-workbench/lite/bridge.js` 对完整工作台提供服务器桥接；完整窗口标题、左上角、安装器和快捷方式均使用 MiniMax Lite。HTTP 嵌入页同样接入服务器处理客户端。
+- `app/lite_client_api.py` 提供服务端转码、快/精准镜头检测、对比和片场任务；`scripts/lite_scene_worker.py` 用服务器独立浏览器进程渲染与执行程序，私有 Playwright 依赖放在 `runtime/lite-render`，不替换原 H3 Python 快照。
+- AI 片场使用单独的 `lite-workbench.js`，保留原固定依赖及校验。不能直接改写魔塔快照内的标准 workbench.js，否则创作资源补齐程序会恢复旧版本。处理记录见 `避坑指南/Lite片场独立入口避免资源回退.md`。
+- 作品库合并服务器作品和本机归档，避免服务器确认清理后本机作品不可见。图片批次汇总不会误按视频再次下载；任务按稳定服务器 ID 归档，代理端口变化不重复保存。
+- `pick_works_directory` 打开原生目录选择器；本机 LAN 存储配置与下载设置同步。全局下载路径选择和快捷打开目录也使用同一配置。
+- 浏览器资源按桌面唯一源重新同步，包含 Lite 新资产，原有版本/副本差异只在隔离分支生成，主工作区不受影响。
 
-- 原生使用 `lite` feature 和独立配置，入口只注册 LAN、作品归档与文件操作；不进入完整版服务监控、升级恢复或本机计算启动路径。完整版本的默认构建仍走原入口。
-- 前端源码在 `desktop-workbench/lite/`，`npm run build:lite` 仅复制 8 项轻量资源到 `lite-dist` 并嵌入 EXE；`scripts/installer/build_lite.ps1` 构建独立 AppId 的安装器，不更新公开通道。
-- 归档复用原有大小/SHA 校验与确认清理流程；任务以稳定服务器 ID 记录，避免原生代理端口变化导致重复归档。公共归档模块新增可选身份参数，默认行为不变，Web 副本和对应 manifest 项同步。
-- `tests/test_lite_native.py` 需要 `MINIMAX_LITE_TEST_EXE` 指向 Lite 测试包；测试配置仅在 `tauri.lite.conf.json` 的窗口增加 `additionalBrowserArgs=--remote-debugging-port=59378`，并设置 `MINIMAX_LITE_CDP_PORT=59378`。生产包不包含该调试端口。测试配置临时生成，不提交。
-- 联调使用同机真实 Rust 客户端和隔离 Python 服务器，计算只复制 CPU 生成的样片；不调用真实模型、不连接实际算力账号。截图位于 `F:/app/minimax/.tmp/lan-lite/verification2/`。
-- 通用 Web 同步检查发现基线自带的旧副本差异（vendor、工作流图、clone-center/app.js、reference-image.js、版本/镜头清单等），未把无关文件混入本任务。本次公共归档文件单独同步并更新其 manifest 哈希。
+## 验证与交付边界
 
-## 最终验收与交付
+- Python 测试使用隔离 LAN 服务器，生成执行器只复制 CPU 样片；FFmpeg、镜头检测、服务器 Edge 渲染和 QuickJS 执行均实际运行。未调用付费服务或真实模型，不连接实际算力账号。
+- `tests/test_lite_native.py` 用真实 Tauri/WebView2、Rust HTTP 和原生文件归档联调。测试配置只增加 CDP 端口；生产配置不含调试端口。
+- 服务器需应用配套适配包并运行 `scripts/setup_lite_render.py`，随后按原完整工作台入口启动，继续执行既有依赖检查。客户端无需安装服务器依赖。
+- 不覆盖完整版、不公开发布、不修改正式版本号或累计发布状态。
 
-- 最终真实 WebView2/Tauri/Rust HTTP 联调 1 项通过（22.54 秒）：禁止公网地址、禁用服务与助手命令、参考图上传复用、图片/视频调度、本机归档、H.264 播放、轮询 3 秒期间同一播放器持续播放、断开后离线查看、页面重载恢复；服务器记录没有助手调用。
-- 17 项 Node LAN/归档回归通过，包含稳定服务器身份与代理端口变化用例；JS 语法检查、相关 Web 副本和 manifest 哈希、Git diff 检查通过。
-- 测试夹具补充生产中已有的参考素材读取路由，以覆盖带参考图的图片创作。第一次扩展检查的图片排队超时源于夹具缺此路由，补齐后上述完整检查通过。
-- 修复 Lite 作品库每次任务轮询重建播放器的问题：仅在作品内容/路径变化时重建作品卡片，播放不再被轮询重置。
-- 最终生产程序不包含测试调试端口，Release 构建通过。安装器重新解包只有 EXE 与说明，EXE 与构建产物逐字节一致；包内程序启动检查标题为 MiniMax Studio Lite；客户端隔离目录无 Python/ComfyUI 运行时。
-- EXE：8,422,912 字节，SHA-256 `7434f30d24f1358302af9ca8b0756cdfbbb8828db2117ee5e7bc2b2dde8fc2a0`。
-- 安装器：4,989,021 字节，SHA-256 `208b924c238081df5f693d2b51d27d48d5ca426e25f3e318073739db631b6c61`。
-- 最终截图与样片在 `F:/app/minimax/.tmp/lan-lite/verification4/`；实际安装器解包在 `F:/app/minimax/.tmp/lan-lite/unpacked-final/`。测试包已移至 `.tmp/lan-lite/artifacts/`，交付目录只保留正式 Lite 产物。
-- 未覆盖原工作台、未发布公网、未修改正式版本号或累计发布状态；按当天规则仅本地提交，不推送。
+## 已作废的初版
 
-- 功能源码提交：`a6de1f0c8e7cf2ec152b959c8725c733fbf303f7`。构建与验收凭据：`F:/app/minimax/release/lite/lite-build-receipt.json`；后续文档提交不改变此构建源码点。
+`a6de1f0c` / `43ac23b5` 的三页 Lite 曾交付到 `release/lite`，用户已明确否定。后续交付以完整工作台适配实现为准；旧包保留到临时归档，不作为本轮验收结果。
+
+## 最终验收
+
+- 正式 Release 构建通过，测试端口不进入生产配置。程序文件属性、包内启动窗口和前端左上角名称均为 MiniMax Lite。
+- 真实 Tauri/WebView2/Rust 客户端整包联调通过（40.23 秒），没有替换源码资源：5 个底部页面、片场入口、原生服务命令不可调用、作品目录按钮、目录持久化、批量归档目录、图片/视频自动本机保存、作品库本地结果、服务端检测/裁切（禁用客户端 VideoEncoder/VideoDecoder）。
+- 目录输入保存后，原生下载设置与 LAN 存储配置一致；普通作品及批次实际落入选择的本机目录。选择文件夹使用原生 RFD 对话框，取消不修改路径；本轮自动联调验证了按钮和目录保存链路，未自动操作系统目录选择对话框。
+- 20 项 Node LAN/归档检查通过；新增图片批次不按视频重复归档后 13 项归档检查通过；5 项批量助手检查通过。批量 Node 用例原先缺少 window，在未修改主工作区复现同样失败后，为测试补齐浏览器上下文，没有给产品添加环境兜底。
+- 17 项 Python 辅助处理/浏览器 API/片场回归通过。服务端隔离进程调整后，4 项实际媒体/场景检查再次通过（14.30 秒），包含 PNG、H.264、QuickJS 与参考视频处理。
+- 浏览器资源同步、相关完整 manifest、JS/Python 语法和 Git diff 检查通过。
+- 实际安装器解包只有 Lite EXE 与说明，EXE 与构建产物逐字节相同；服务器适配包 317 项载荷全部 SHA 校验通过，不含 config、模型、ComfyUI 或 Python 运行时。
+- 客户端 EXE：19,021,312 字节，SHA-256 `a2116f4fde4813c6f6303658f820513c242c9df0074f39034002e02570c4efd4`。
+- 安装器：14,405,274 字节，SHA-256 `9799fc4d2ac6b985a7dfa208a2ee160f56725af7c79e83fdeba0f3216bb6f923`。
+- 服务器适配 ZIP：16,669,636 字节，SHA-256 `336b82f0adc63b280761d3ae956ff0f3f00fc713987033d9368198cccdcd5d5a`。
+- 交付目录 `F:/app/minimax/release/lite/`；截图与联调结果 `F:/app/minimax/.tmp/lan-lite/final-native-verification3/`；安装包解包 `F:/app/minimax/.tmp/lan-lite/full-final-unpacked2/`。
+- 旧三页包已移至 `F:/app/minimax/.tmp/lan-lite/rejected-three-page-delivery/`；未覆盖原工作台、未公开发布、未推送。

@@ -83,14 +83,14 @@ async function imageData(file) {
   }finally{bitmap.close?.();revoke?.();}
 }
 export class BatchAssistant {
-  constructor(invoke=(...args)=>globalThis.__TAURI__.core.invoke(...args)){
+  constructor(invoke=(...args)=>(globalThis.MinimaxLite?.invoke||globalThis.__TAURI__.core.invoke)(...args)){
     this.invoke=(name,args)=>!window.MinimaxBrowser&&(args?.request?.baseUrl==='local://assistant'||args?.request?.providerId==='local-assistant')
       ?localAssistantCommand(invoke,name,args):invoke(name,args);
   }
   async providers(){
     const settings=await this.invoke('get_assistant_settings');
     if(settings.enabled===false)throw new Error('请先在设置中启用 AI 助手；批量匹配不会退回硬编码规则。');
-    let saved=lanAssistantProviders(location.origin);if(!saved){try{saved=JSON.parse(localStorage.getItem('minimax-assistant-providers')||'[]');}catch{saved=[];}}
+    let saved=lanAssistantProviders(window.MinimaxLite?.apiBase||location.origin);if(!saved){try{saved=JSON.parse(localStorage.getItem('minimax-assistant-providers')||'[]');}catch{saved=[];}}
     const providers=Array.isArray(saved)?assistantModeProviders(saved).filter(p=>p&&p.enabled!==false&&p.defaultModel&&p.baseUrl):[];
     if(!providers.length)throw new Error('请先在设置中添加并启用 AI 助手接口，再进行智能匹配。');
     return providers;

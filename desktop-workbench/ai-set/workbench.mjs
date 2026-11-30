@@ -320,9 +320,10 @@ function setPlacement(kind,{preserveLibrary=false}={}){
 function saveCurrentScene(p){if(currentScene){const s=p.scenes.find(s=>s.id===currentScene);if(s)s.snapshot=sceneSnapshot(p);}}
 function viewAction(fn){if(busy)throw new Error('当前正在处理，请稍候');fn();}
 function requestHost(type,payload){if(parent===window)return Promise.reject(new Error('请从 MiniMax H3 工作台打开 AI片场'));const requestId=uid();return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{pending.delete(requestId);reject(new Error('工作台响应超时，请重试'));},180000);pending.set(requestId,{resolve,reject,timer});parent.postMessage({type,payload,requestId},location.origin);});}
-function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+function download(blob,name){if(globalThis.MinimaxLite){globalThis.MinimaxLite.saveBlob(blob,name).catch(error=>status(error.message,true));return;}const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}
 const dimensions=()=>$('#resolution').value.split('x').map(Number);
 async function sendMedia(blob,name,{signal,...extra}={}){
+  if(globalThis.MinimaxLite)await globalThis.MinimaxLite.saveBlob(blob,name);
   if(blob.type==='video/mp4'&&parent!==window){
     const metadata=new URLSearchParams({name,width:extra.width,height:extra.height,duration:extra.duration});
     const response=await studioFetch('/api/ai-set/whitebox?'+metadata,{method:'POST',body:blob,signal});
@@ -337,7 +338,7 @@ async function sendMedia(blob,name,{signal,...extra}={}){
   }
   download(blob,name);
 }
-async function captureShot(s,index){let t=cameraSlots(project)[index]?.start||0;const [width,height]=dimensions();const blob=await viewport.capture({width,height,time:t,shot:!!s,cameraId:s?.id||''});return {blob,fileName:`${project.name}-${s?.name||'当前机位'}.png`,prompt:s?.prompt||'',shotId:s?.id||'',width,height};}
+async function captureShot(s,index){let t=cameraSlots(project)[index]?.start||0;const [width,height]=dimensions();const blob=globalThis.MinimaxLite ? await globalThis.MinimaxLite.renderScene({projects:[project],width,height,frame:t,cameraId:s?.id||''}) : await viewport.capture({width,height,time:t,shot:!!s,cameraId:s?.id||''});return {blob,fileName:`${project.name}-${s?.name||'当前机位'}.png`,prompt:s?.prompt||'',shotId:s?.id||'',width,height};}
 async function exportFrames(generation=false){
   assertEditable();
   const slots=enabledCameraSlots(project);
@@ -355,16 +356,22 @@ async function exportFrames(generation=false){
     status(`已准备 ${slots.length} 个机位`);
   }finally{setBusy(false);}
 }
+async function renderSceneMedia(projects,{width,height,cameraId='',burn=false,frame=null},{signal=new AbortController().signal}={}){
+  const controller={signal},originalProject=projects[0],allScenes=projects.length>1,duration=projects.reduce((n,p)=>n+p.duration,0);
+  if(frame!==null){viewport.setProject(projects[0]);return viewport.capture({width,height,cameraId,time:frame,shot:true});}
+    for(const scene of projects){viewport.setProject(scene);await viewport.settled();controller.signal.throwIfAborted();}viewport.setProject(originalProject);
+    return await viewport.capture({width,height,cameraId,video:async()=>{const output=document.createElement('canvas');output.width=width;output.height=height;const ctx=output.getContext('2d',{alpha:false});let active=-1;
+      return recordVideo({canvas:output,durationSeconds:duration,renderFrame:t=>{let offset=0,index=projects.length-1;for(let i=0;i<projects.length;i++){if(t<offset+projects[i].duration){index=i;break;}offset+=projects[i].duration;}const scene=projects[index],local=t-offset;if(index!==active){viewport.setProject(scene);active=index;}viewport.render(local,{shot:true,clean:true});ctx.drawImage(viewport.renderer.domElement,0,0,width,height);
+        if(burn){const lines=scene.script.filter(l=>local>=l.time&&local<l.time+l.duration);ctx.font=`500 ${Math.round(height*.033)}px Microsoft YaHei, sans-serif`;ctx.textAlign='center';ctx.lineWidth=4;ctx.strokeStyle='rgba(0,0,0,.85)';ctx.fillStyle='#fff';lines.forEach((line,i)=>{const text=`${line.who}：${line.text}`,y=height*.9-i*height*.05;ctx.strokeText(text,width/2,y,width*.9);ctx.fillText(text,width/2,y,width*.9);});}
+      }},{signal:controller.signal,onProgress:p=>status(`正在导出${allScenes?'全片':'白模视频'} ${p}%`)});
+    }});
+}
 async function exportVideo(allScenes=false,cameraId='',attachReference=true){
   assertEditable();if(cameraId&&!cameraEnabled(project,cameraId))throw new Error('该摄影机轨道已禁用');const projects=allScenes?project.scenes.map(s=>({...clone(s.snapshot),scenes:[]})):[project];if(!projects.length||projects.some(p=>!enabledCameraSlots(p).length))throw new Error('请为每个待导出场次记录至少一个机位');const duration=projects.reduce((n,p)=>n+p.duration,0);if(duration>300)throw new Error('全片超过300秒，请分段导出');
   playing=false;const controller=new AbortController();job=controller;setBusy(true);const [width,height]=dimensions(),originalProject=project,originalView=viewport.view(),burn=$('#burn-subtitles').checked;
   try{
-    for(const scene of projects){viewport.setProject(scene);await viewport.settled();controller.signal.throwIfAborted();}viewport.setProject(originalProject);
-    const blob=await viewport.capture({width,height,cameraId,video:async()=>{const output=document.createElement('canvas');output.width=width;output.height=height;const ctx=output.getContext('2d',{alpha:false});let active=-1;
-      return recordVideo({canvas:output,durationSeconds:duration,renderFrame:t=>{let offset=0,index=projects.length-1;for(let i=0;i<projects.length;i++){if(t<offset+projects[i].duration){index=i;break;}offset+=projects[i].duration;}const scene=projects[index],local=t-offset;if(index!==active){viewport.setProject(scene);active=index;}viewport.render(local,{shot:true,clean:true});ctx.drawImage(viewport.renderer.domElement,0,0,width,height);
-        if(burn){const lines=scene.script.filter(l=>local>=l.time&&local<l.time+l.duration);ctx.font=`500 ${Math.round(height*.033)}px Microsoft YaHei, sans-serif`;ctx.textAlign='center';ctx.lineWidth=4;ctx.strokeStyle='rgba(0,0,0,.85)';ctx.fillStyle='#fff';lines.forEach((line,i)=>{const text=`${line.who}：${line.text}`,y=height*.9-i*height*.05;ctx.strokeText(text,width/2,y,width*.9);ctx.fillText(text,width/2,y,width*.9);});}
-      }},{signal:controller.signal,onProgress:p=>status(`正在导出${allScenes?'全片':'白模视频'} ${p}%`)});
-    }});controller.signal.throwIfAborted();status('视频编码完成，正在保存…');const sent=await sendMedia(blob,`${originalProject.name}${cameraId?'-'+(originalProject.shots.find(s=>s.id===cameraId)?.name||'机位')+'-全时段':allScenes?'-全片':''}.mp4`,{width,height,duration,attachReference,signal:controller.signal});if(sent!==false)status(`${allScenes?'全片':'白模视频'}已保存 · ${duration.toFixed(1)}秒`);
+    const payload={projects,width,height,cameraId,burn};
+    const blob=globalThis.MinimaxLite ? await globalThis.MinimaxLite.renderScene(payload,{signal:controller.signal}) : await renderSceneMedia(projects,payload,{signal:controller.signal});controller.signal.throwIfAborted();status('视频编码完成，正在保存…');const sent=await sendMedia(blob,`${originalProject.name}${cameraId?'-'+(originalProject.shots.find(s=>s.id===cameraId)?.name||'机位')+'-全时段':allScenes?'-全片':''}.mp4`,{width,height,duration,attachReference,signal:controller.signal});if(sent!==false)status(`${allScenes?'全片':'白模视频'}已保存 · ${duration.toFixed(1)}秒`);
   }finally{viewport.setProject(originalProject);viewport.setView(originalView);viewport.render(time);job=null;setBusy(false);}
 }
 async function exportAllCameras(){assertEditable();const ids=enabledCameraSlots(project).map(s=>s.shot.id);if(!ids.length)throw new Error('请先启用至少一个摄影机轨道');for(const id of ids)await exportVideo(false,id,false);status(`已导出${ids.length}个机位，均使用同一全局场景时间。`);}
@@ -500,3 +507,10 @@ construction=mountConstruction({project:()=>project,viewport,assertEditable,stat
 document.addEventListener('visibilitychange',refreshActivity);
 update();
 if(parent===window){void extensions.load();void loadProviders();refreshActivity();}
+
+if(new URLSearchParams(location.search).has('liteRender'))window.LiteSceneRenderer=async options=>{
+ setBusy(true);
+ try{if(options.operation==='program'){viewport.setProject(options.project);await viewport.settled();return await programExecutor.run(options.project,options.code,options.selectionIds||[],undefined,options.story);}
+ const blob=await renderSceneMedia(options.projects,options);return await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsDataURL(blob);});}
+ finally{setBusy(false);}
+};

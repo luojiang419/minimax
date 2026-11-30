@@ -4,7 +4,7 @@ const ACTIVE=new Set(['running','paused','stopping']);
 
 export class BatchExecution {
   constructor(editor,changed,status,history){Object.assign(this,{editor,changed,status,history,receipt:null,epoch:0,nodeBases:new Set(),mirroring:new Set()});}
-  invoke(...args){return globalThis.__TAURI__.core.invoke(...args);}
+  invoke(...args){return (globalThis.MinimaxLite?.invoke||globalThis.__TAURI__.core.invoke)(...args);}
   async endpoint(start=false){
     const supplied=this.editor.options.getBatchEndpoint?.()||{apiBase:location.origin,endpointMode:'local'};
     let base=normalizeApiBase(supplied.apiBase);
@@ -38,7 +38,7 @@ export class BatchExecution {
   async open(identifier,base){
     const token=++this.epoch;clearTimeout(this.timer);base ||= await this.endpoint();
     const batch=await this.request(base,'/api/batch-tasks/'+encodeURIComponent(identifier));if(token!==this.epoch)return;
-    this.receipt={id:batch.id,base,node:this.nodeBases.has(base)};this.acceptDraft(batch);localStorage.setItem(this.storage(base),batch.id);this.deliver(batch,base);this.watch();return batch;
+    this.receipt={id:batch.id,base,node:this.nodeBases.has(base)||Boolean(window.MinimaxLite)};this.acceptDraft(batch);localStorage.setItem(this.storage(base),batch.id);this.deliver(batch,base);this.watch();return batch;
   }
   acceptDraft(batch){this.revision=batch.revision||0;this.assetIds=new Set(batch.assets.map(a=>a.id));this.savedBatch=batch;}
   async saveDraft(data,start=false){
@@ -62,7 +62,7 @@ export class BatchExecution {
       if(!batch)throw error;
     }
     this.acceptDraft(batch);localStorage.removeItem(this.pending(base));
-    if(creating){this.receipt={id:batch.id,base,node:this.nodeBases.has(base)};localStorage.setItem(this.storage(base),batch.id);}
+    if(creating){this.receipt={id:batch.id,base,node:this.nodeBases.has(base)||Boolean(window.MinimaxLite)};localStorage.setItem(this.storage(base),batch.id);}
     this.deliver(batch,base);this.watch();return batch;
   }
   async enqueueVersions(keys,requestId){
@@ -120,6 +120,7 @@ export class BatchExecution {
   async download(){
     if(!this.receipt)throw new Error('请先提交或选择已保存的批次');this.status('正在打包批次文件…');
     const response=await fetch(this.url('/archive.zip'));if(!response.ok)throw new Error('批次打包失败，请稍后重试');
+    if(window.MinimaxLite){await window.MinimaxLite.saveBlob(await response.blob(),(this.folder||'批量任务')+'.zip');this.status('批次文件已保存到本机。');return;}
     const url=URL.createObjectURL(await response.blob()),link=document.createElement('a');link.href=url;link.download=(this.folder||'批量任务')+'.zip';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);this.status('批次文件已打包，正在保存。');
   }
 }

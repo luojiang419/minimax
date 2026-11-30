@@ -123,6 +123,8 @@ def outputs(root: Path = ROOT) -> dict[Path, bytes]:
         raise ValueError('桌面页面启动入口变化，请更新浏览器同步规则')
     document = re.sub(r'  <script type="module" src="\./updater-ui\.js(?:\?[^"<>]*)?"></script>','',document)
     data[web / 'index.html'] = document.encode('utf-8')
+    for path in (root/'desktop-workbench/lite/ai-set').glob('*'):
+        if path.is_file():data[web/'lite/ai-set'/path.name]=path.read_bytes()
     manifest = {str(path.relative_to(web)).replace('\\', '/'): hashlib.sha256(content).hexdigest()
                 for path, content in sorted(data.items())}
     data[web / 'studio/manifest.json'] = (json.dumps(manifest, indent=2) + '\n').encode()

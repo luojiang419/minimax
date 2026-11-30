@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "MiniMax Studio Lite",
+  "productName": "MiniMax Lite",
   "version": "0.4.200",
   "identifier": "local.minimax.studio.lite",
   "build": {
@@ -10,7 +10,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "MiniMax Studio Lite · v0.4.200",
+        "title": "MiniMax Lite · v0.4.200",
         "width": 1280,
         "height": 820,
         "minWidth": 560,

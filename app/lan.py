@@ -808,6 +808,8 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
             runtime.store.delete('works', identifier)
             return {'deleted': True}
 
+    from .lite_client_api import install_client_routes
+    install_client_routes(router, runtime)
     app.include_router(router)
     from .lan_transfer import install_transfer
     install_transfer(app, runtime)

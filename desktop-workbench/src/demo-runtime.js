@@ -48,7 +48,7 @@ const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
 const resolutionControls = bindResolutionSelectors(qs('.resolution-select'), qs('.aspect-select'), qs('.resolution-size-select'));
-const nativeInvoke = window.__TAURI__.core.invoke;
+const nativeInvoke = window.MinimaxLite?.invoke || window.__TAURI__.core.invoke;
 const nativeLan=createNativeLanBridge(nativeInvoke,{browser:Boolean(window.MinimaxBrowser)});
 const invoke = async (name,args) => {
   await nativeLan.ready;
@@ -99,7 +99,7 @@ let computePoolUI;
 const clusterSettingsUI = bindClusterSettings(root,()=>API,{pool:window.MinimaxBrowser ? null : computePool});
 function sendLanContext(){
   const state=window.MinimaxLan;
-  const shared={server:state?.server?{device_id:state.server.device_id,device_name:state.server.device_name}:null,
+  const shared={lite:Boolean(window.MinimaxLite),apiBase:LOCAL_API,server:state?.server?{device_id:state.server.device_id,device_name:state.server.device_name}:null,
     server_enabled:Boolean(state?.server_enabled),device_name:state?.device_name,assistant:state?.assistant};
   for(const frame of qsa('.image-studio-frame,.clone-center-frame'))if(frame.hasAttribute('src'))frame.contentWindow?.postMessage({type:'workbench-lan-state',state:shared},new URL(frame.src).origin);
 }
@@ -174,6 +174,7 @@ const SETTINGS_GROUP_PANES = {
   diagnostics: ['about'],
 };
 function showSettingsGroup(group, target) {
+  if(window.MinimaxLite&&!['lan','files','works-storage','upload-cache','app','diagnostics'].includes(group)){notifyError('生成环境与助手由服务器统一配置，请在服务器端调整。');group='lan';}
   if (root.dataset.publicEdition === 'video-clone' && group === 'qwen-api') return;
   const panes = SETTINGS_GROUP_PANES[group];
   if (!panes) return;
@@ -668,6 +669,7 @@ function showPage(name) {
   qs('.film-toolbox-trigger').classList.toggle('active',name==='ai-set');
   localStorage.setItem("minimax-page", name);
   if (name === 'settings') {
+    if(window.MinimaxLite){queueMicrotask(()=>showSettingsGroup('lan'));}
     upscaleSettingsUI.load();
     queueMicrotask(() => generationApiSettings.refreshCards());
   }
@@ -718,7 +720,7 @@ async function connectImageStudio() {
 window.addEventListener('message',async event=>{
   const frames=[qs('.clone-center-frame'),qs('.image-studio-frame')];
   if(!frames.some(frame=>frame?.hasAttribute('src')&&event.source===frame.contentWindow&&event.origin===new URL(frame.src).origin)||window.MinimaxBrowser||event.data?.type!=='node-task-submitted')return;
-  try{const base=event.data.apiBase;if(!remoteArchive.sources.has(base)&&(!isNode()||base!==API))return;await remoteArchive.watch(base);await remoteArchive.remember(base,event.data.kind,event.data.task);renderCachedTasks();}catch(error){notifyError(error);}
+  try{const base=event.data.apiBase;if(!remoteArchive.sources.has(base)&&(!isNode()&&!window.MinimaxLite||base!==API))return;await remoteArchive.watch(base);await remoteArchive.remember(base,event.data.kind,event.data.task);renderCachedTasks();}catch(error){notifyError(error);}
 });
 window.addEventListener('message', async event => {
   const frame = qs('.image-studio-frame');
@@ -1873,7 +1875,7 @@ async function executeSubmission(draft, context) {
     job = await uploadJson(draft.apiBase + '/api/generate-upload', {body,onProgress:context.progress});
     if(draft.remoteNode) {await remoteArchive.watch(draft.apiBase);job=await remoteArchive.remember(draft.apiBase,'video',{...job,requestId:context.requestId,source_name:job.source_name||computePool.label(draft.apiBase)});}
   }
-  if(job.cloud||draft.remoteNode)await saveComparisonSources(draft.apiBase||API,job.id,draft.references||[]).catch(error=>notifyError('原片快照保存失败：'+error.message));
+  if(job.cloud||draft.remoteNode||window.MinimaxLite)await saveComparisonSources(draft.apiBase||API,job.id,draft.references||[]).catch(error=>notifyError('原片快照保存失败：'+error.message));
   return job;
 }
 const submissionQueue = new SubmissionQueue('desktop', executeSubmission, () => {
@@ -1982,11 +1984,13 @@ const remoteArchive = new RemoteTaskArchive(invoke, async (base,path) => {
   runtime.taskSignature='';renderCachedTasks();
   if(runtime.page==='works')loadWorks({force:true,background:true}).catch(()=>{});
 }, resultSaves);
-remoteArchive.getLocalBase=()=>lanNativeIdentity?LOCAL_API:'';
-remoteArchive.getSelfDeviceId=()=>lanNativeIdentity||window.MinimaxLan?.device_id||'';
+remoteArchive.getLocalBase=()=>window.MinimaxLite?'':lanNativeIdentity?LOCAL_API:'';
+remoteArchive.sourceIdentity=()=>window.MinimaxLite?.serverId||'';
+remoteArchive.acceptSource=row=>!window.MinimaxLite||row.archiveKey.startsWith(window.MinimaxLite.serverId+'|');
+remoteArchive.getSelfDeviceId=()=>window.MinimaxLite?'':lanNativeIdentity||window.MinimaxLan?.device_id||'';
 window.addEventListener('task-persistence-error', event => {qs('.workbench-subtitle').textContent=`任务记录保存失败：${event.detail}。请暂时保持工作台运行。`;});
 function cachedTaskItems(){
-  const rows=[...visiblePendingTasks().filter(row=>!row.clone&&(!isPlatform()||row.cloud)),...savedCloudTasks(true),...(!isPlatform()?[...remoteArchive.rows().filter(row=>row.kind!=='image'),...(runtime.visibleLocalTasks||[])]:[])];
+  const rows=[...visiblePendingTasks().filter(row=>!row.clone&&(!isPlatform()||row.cloud)),...savedCloudTasks(true),...(!isPlatform()?[...remoteArchive.rows().filter(row=>!['image','image-job'].includes(row.kind)),...(runtime.visibleLocalTasks||[])]:[])];
   // 兼容旧服务和已保存的远端历史：超分文件只作为原任务的可选版本。
   const tasks=rows.filter(row=>!row.isUpscaleVariant && !(String(row.id).startsWith('file:')&&isUpscaleVideo(taskVideoName(row))));
   return [...new Map(tasks.map(row=>[taskKey(row),row])).values()].sort((a,b)=>(b.created_at||0)-(a.created_at||0)).slice(0,100);
@@ -2097,7 +2101,7 @@ async function loadTasks() {
     }
     if (!localItems) localItems = [];
     if (historyGeneration !== taskHistoryGeneration || source !== API || engine !== runtime.settings?.generation_engine) return;
-    runtime.visibleLocalTasks = localItems.filter(row=>!isNode() || !remoteArchive.rows(true).some(saved=>saved.id===row.id&&(saved.sourceBase===API||row.cluster&&saved.cluster)))
+    runtime.visibleLocalTasks = localItems.filter(row=>!isNode()&&!window.MinimaxLite || !remoteArchive.rows(true).some(saved=>saved.id===row.id&&(saved.sourceBase===API||row.cluster&&saved.cluster)))
       .map(row=>isNode()?{...row,sourceBase:API,archiveKey:`${API}|video|${row.id}`} : row);
     data = {items:cachedTaskItems()};
   } finally {
@@ -3273,7 +3277,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
     const whitebox = mediaType === 'whitebox';
     const service = whitebox || isNode() ? runtime.serviceStatus : await invoke("service_status").catch(() => runtime.serviceStatus);
     const offline = !whitebox && !window.MinimaxBrowser && (isPlatform() || isNode() || service?.running === false);
-    const readPage = () => connectedLan()&&runtime.worksMine&&!window.MinimaxBrowser
+    const readPage = () => connectedLan()&&(runtime.worksMine||window.MinimaxLite)&&!window.MinimaxBrowser
       ? lanMyWorks(params,{api,invoke,signal}) : whitebox
       ? listWhitebox(params, signal)
       : offline
@@ -4621,7 +4625,7 @@ qs('.preview-copy-error').addEventListener('click',async event=>{
 async function restoreSavedVideoState() {
   try {
     const saved = await invoke('restore_workbench_state');
-    remoteArchive.restore(saved);
+    remoteArchive.restore(window.MinimaxLite ? window.MinimaxLite.restoreArchive(saved) : saved);
     for (const [kind,key,id] of [['cloud-tasks',window.MinimaxBrowser ? 'minimax-browser-cloud-h3-tasks' : 'minimax-cloud-h3-tasks','id'],['upscales','minimax-upscale-records','sourceId']]) {
       const disk = saved[kind === 'cloud-tasks' ? 'cloudTasks' : 'upscales'] || [];
       let local = [];
@@ -4703,8 +4707,9 @@ if (window.MinimaxSegmentDemo) taskStartup.then(async()=>{
 const overviewPoller = createPoller(refreshOverview, () => runtime.page === "overview" ? 5000 : 15000);
 const tasksPoller = createPoller(async()=>{
   if(!taskStateReady)return;
+  if(window.MinimaxLite)await remoteArchive.watch(API);
   if(isNode())await Promise.all(computePool.nodes.filter(n=>n.enabled).map(n=>remoteArchive.watch(n.address))).catch(notifyError);
-  remoteArchive.sync({selfDeviceId:window.MinimaxLan?.device_id||'',localBase:LOCAL_API}).catch(()=>{});
+  remoteArchive.sync({selfDeviceId:window.MinimaxLite?'':window.MinimaxLan?.device_id||'',localBase:window.MinimaxLite?'':LOCAL_API}).catch(()=>{});
   await loadTasks();
 }, () => runtime.activeJobIds.size || runtime.autoUpscalesPending ? 3000 : 15000, () => true);
 const previewPoller=createPoller(refreshNodeTaskPreview,()=>3000,()=>!document.hidden&&runtime.page==='workbench'&&isNode());
@@ -4886,3 +4891,5 @@ async function downloadWork(work) {
     await invoke('download_work', {sourceFilename,suggestedFilename});
   }
 }
+
+window.addEventListener('lite-storage-changed',async()=>renderDownloadSettings(await invoke('get_panel_settings')));

@@ -121,6 +121,7 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
     $('#route-title').textContent = connected ? `已连接 · ${state.server.device_name}` : state.server_enabled ? `服务器模式 · ${state.device_name}` : '自主计算 · 空闲算力自动协作';
     $('#route-description').textContent = connected ? '所有任务由服务器调度；客户机只使用服务器助手，提示词优化由服务器分配给节点助手。' : state.server_enabled ? '统一接收团队任务，生成与助手优化分别分配负载，超出算力容量自动排队。' : '本机任务优先，多个任务自动分配给局域网内的空闲设备。';
     $('#route-badge').textContent = state.server_enabled ? '本机 + 集群节点' : '本机参与计算';
+    if(window.MinimaxLite){$('#server-toggle').disabled=true;$('#compute-toggle').disabled=true;$('#route-badge').textContent='服务器算力';$('#route-description').textContent='所有创作及辅助处理使用服务器，本机只负责界面、传输与作品保存。';}
     $('#disconnect').hidden = !connected;
     $('#shared-works').hidden = !(connected || state.server_enabled);
     $('#works-path').textContent = (connected ? state.server.shared_directory : state.shared_directory) || '尚未配置共享访问路径';
@@ -190,11 +191,34 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
   window.addEventListener('pagehide',()=>clearInterval(timer),{once:true});
 
   const storage=root.querySelector('[data-setting-pane="works-storage"]');
-  storage.innerHTML='<h2>作品保存位置</h2><p class="subtitle">支持本地硬盘、网络驱动器和局域网共享目录。服务器作品统一保存在此。</p><label class="setting"><span>本机保存目录</span><input name="works_directory" placeholder="D:\\作品 或 \\\\192.168.1.10\\团队作品"></label><label class="setting"><span>其他设备访问路径</span><input name="shared_directory" placeholder="\\\\192.168.1.10\\团队作品"></label><p class="subtitle">服务器本机盘符与客户端共享路径可分别设置。客户端打开路径时使用共享访问路径。</p><button class="primary" data-save-storage>保存位置</button><p role="status"></p>';
-  storage.querySelector('[data-save-storage]').onclick=async()=>{
-    try {await post('/api/lan/local/storage',Object.fromEntries([...storage.querySelectorAll('input')].map(input=>[input.name,input.value])));storage.querySelector('[role=status]').textContent='保存成功，后续作品使用新目录';await load();}
-    catch(error){storage.querySelector('[role=status]').textContent=error.message;}
-  };
+  storage.innerHTML='<h2>作品保存位置</h2><p class="subtitle">支持本地硬盘、网络驱动器和局域网共享目录。服务器作品统一保存在此。</p><label class="setting"><span>本机保存目录</span><input name="works_directory" placeholder="D:\\作品 或 \\\\192.168.1.10\\团队作品"></label><label class="setting"><span>其他设备访问路径</span><input name="shared_directory" placeholder="\\\\192.168.1.10\\团队作品"></label><p class="subtitle">服务器本机盘符与客户端共享路径可分别设置。客户端打开路径时使用共享访问路径。</p><div class="inline"><button class="secondary" data-pick-storage>选择文件夹</button><button class="secondary" data-open-storage>打开目录</button><button class="primary" data-save-storage>保存位置</button></div><p role="status"></p>';
+  if(window.MinimaxLite){
+    storage.querySelector('.subtitle').textContent='生成结果和导出文件保存到这台电脑，支持本地硬盘、映射盘及可写的共享文件夹。';
+    storage.querySelector('input[name="shared_directory"]').closest('label').hidden=true;
+    storage.querySelectorAll('.subtitle')[1].textContent='选择文件夹后自动保存；也可以填写完整路径，再点击保存位置。';
+  }
+  async function saveStorage(){
+    const values=Object.fromEntries([...storage.querySelectorAll('input')].map(input=>[input.name,input.value]));
+    await post('/api/lan/local/storage',values);
+    if(window.MinimaxLite){await invoke('set_download_directory',{directory:values.works_directory});window.dispatchEvent(new Event('lite-storage-changed'));}
+    storage.querySelector('[role=status]').textContent='保存成功，后续作品和导出文件使用此目录';
+    await load();
+  }
+  const storageAction=run=>async()=>{try{await run();}catch(error){storage.querySelector('[role=status]').textContent=String(error.message||error);}};
+  storage.querySelector('[data-save-storage]').onclick=storageAction(saveStorage);
+  storage.querySelector('[data-pick-storage]').hidden=Boolean(window.MinimaxBrowser);
+  storage.querySelector('[data-pick-storage]').onclick=storageAction(async()=>{
+    const input=storage.querySelector('[name="works_directory"]');
+    const path=await invoke('pick_works_directory',{current:input.value});
+    if(path===null)return;
+    input.value=path;await saveStorage();
+  });
+  storage.querySelector('[data-open-storage]').hidden=Boolean(window.MinimaxBrowser);
+  storage.querySelector('[data-open-storage]').onclick=storageAction(async()=>{
+    const values=await request('/api/lan/local/storage');
+    if(values.works_directory)await invoke('open_collaboration_path',{path:values.works_directory});
+    else await invoke('open_generated_directory');
+  });
   const cache=root.querySelector('[data-setting-pane="upload-cache"]');
   cache.innerHTML='<h2>缓存管理</h2><p class="subtitle">管理本机为上传服务器准备的素材缓存。</p><p data-cache-info></p><button class="secondary" data-cache-refresh>刷新</button> <button class="secondary" data-cache-clear>清理上传缓存</button><p class="subtitle">清理范围仅为工作台的上传缓存目录，原始素材和已保存作品保留。</p><p role="status"></p>';
   async function loadStorage(){const values=await request('/api/lan/local/storage');for(const input of storage.querySelectorAll('input'))input.value=values[input.name]||'';}

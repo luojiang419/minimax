@@ -64,7 +64,15 @@ fn synchronize(root:&Path,base:&str,id:&str)->Result<Value,String>{
     let batch:Value=agent.get(&format!("{origin}/api/batch-tasks/{id}")).call().map_err(|e|e.to_string())?.into_json().map_err(|e|e.to_string())?;
     if batch["id"].as_str()!=Some(id){return Err("节点返回了不同批次".into());}
     let name=component(batch["folder"].as_str().ok_or("批次目录缺失")?)?;
-    let directory=root.join("outputs").join("批量任务");fs::create_dir_all(&directory).map_err(|e|e.to_string())?;
+    #[cfg(feature="lite")]
+    let directory={
+        let saved=fs::read(root.join("config/lan-collaboration.json")).ok().and_then(|bytes|serde_json::from_slice::<Value>(&bytes).ok());
+        saved.as_ref().and_then(|value|value["works_directory"].as_str()).filter(|path|!path.is_empty())
+            .map(PathBuf::from).unwrap_or_else(||root.join("outputs/web")).join("批量任务")
+    };
+    #[cfg(not(feature="lite"))]
+    let directory=root.join("outputs").join("批量任务");
+    fs::create_dir_all(&directory).map_err(|e|e.to_string())?;
     let mut folder=directory.join(name);
     if folder.exists(){
         let previous=fs::read(folder.join("批次信息.json")).ok().and_then(|b|serde_json::from_slice::<Value>(&b).ok());

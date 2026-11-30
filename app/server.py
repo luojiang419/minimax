@@ -1471,6 +1471,10 @@ if not public_release_enabled():
     from .qwen_keys import check_management_request
 
     async def ai_set_owner(request: Request) -> str:
+        lan = getattr(app.state, 'lan', None)
+        session = lan.session(request) if lan else None
+        if session:
+            return 'lan-' + session['device_id']
         check_management_request(request)
         return "workbench"
 

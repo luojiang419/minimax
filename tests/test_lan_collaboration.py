@@ -159,7 +159,8 @@ def test_isolated_clients_server_workers_and_assistant_balance(devices):
         assert all('apiKey' not in call['request'] and 'providerId' not in call['request']
                    for call in calls if call['type'] == 'assistant')
     assert httpx.get(client_a['url'] + '/test/events').json() == []
-    # 真实 HTTP 提交三笔任务，执行器只是写入固定媒体头，不执行模型。
+    # 协调服务器忙碌时通过真实 HTTP 提交四笔任务，固定让算力节点执行样片。
+    httpx.post(server_url+'/test/busy').raise_for_status()
     ids = []
     for index in range(4):
         response = httpx.post(client_a['url'] + '/api/generate', json={'prompt': 'fixture-' + str(index)}, timeout=15)
@@ -171,6 +172,7 @@ def test_isolated_clients_server_workers_and_assistant_balance(devices):
         rows = [httpx.get(client_a['url'] + '/api/jobs/' + identifier).json() for identifier in ids]
         return rows if all(row['status'] == 'done' for row in rows) else None
     rows = wait_for(completed, seconds=40)
+    httpx.delete(server_url+'/test/busy').raise_for_status()
     works = httpx.get(client_a['url'] + '/api/works/page?media_type=all&mine=true').json()['items']
     assert len(works) == 4
     assert all(Path(work['local_path']).is_file() and file_digest(work['local_path']) == work['sha256'] for work in works)

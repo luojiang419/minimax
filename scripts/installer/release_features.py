@@ -466,6 +466,25 @@ FEATURES.update({
         'desktop-workbench/src/index.html': ('film-toolbox-trigger', 'data-tool-target="ai-set"'),
         'web/index.html': ('film-toolbox-trigger', 'data-tool-target="ai-set"'),
     },
+    'lan-video-state-and-archive-recovery': {
+        'app/jobs.py': ('def _mark_canceled(', 'cancel_prompt(prompt_id)'),
+        'app/lan.py': ("path == '/api/job-history/failed'", 'runtime.storage.work_file(work)'),
+        'app/lan_storage.py': ('def local_video_source(', 'def save_checked_copy('),
+        'app/lan_tasks.py': ('def clear_abnormal_videos(', "'acceleration_mode'"),
+        **{f'{prefix}/remote-tasks.js': ('acceleration_mode:raw.acceleration_mode',)
+           for prefix in ('desktop-workbench/src', 'web/studio')},
+    },
+    'lan-video-upscale-and-linked-deletion': {
+        'app/lan.py': ('def upscale_source(', 'include_upscale: bool = False', 'resume_upscale=False'),
+        'app/lan_tasks.py': ('def worker_status(self, identifier, *, resume_upscale=True)',),
+        **{f'{prefix}/demo-runtime.js': ('function lanVideoWorkId(', 'request_id:record.requestId', 'include_upscale=true')
+           for prefix in ('desktop-workbench/src', 'web/studio')},
+    },
+    'versioned-startup-dependency-validation': {
+        'app/h3_dependencies.py': ('h3-startup-check.json', 'h3-startup-check.lock'),
+        **{f'{prefix}/demo-runtime.js': ('const sharedVideo = lanVideoWorkId(work)',)
+           for prefix in ('desktop-workbench/src', 'web/studio')},
+    },
 })
 # 累计能力保留原检查；整体移植时可用同等能力的原版实现验收。
 FEATURE_ALTERNATIVES = {

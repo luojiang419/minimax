@@ -63,7 +63,7 @@ const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
-const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.201-video-upscale-delete";
+const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.202-video-recovery-20261201";
 
 struct ManagedService {
     child: Option<Child>,

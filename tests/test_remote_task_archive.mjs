@@ -5,6 +5,17 @@ import {CLOUD_ERROR_CATALOG,cloudErrorText,taskFailureText} from '../desktop-wor
 import {abnormalTask} from '../desktop-workbench/src/task-cleanup.js';
 const tick=()=>new Promise(setImmediate);
 
+test('Lite 使用稳定服务器身份，原生代理端口变化后不重复归档',async()=>{
+  storage();
+  const archive=new RemoteTaskArchive(async(_,args)=>args.task,async()=>({}),()=>{},{add(){}});
+  await archive.remember('http://127.0.0.1:10001','video',{id:'a',status:'running'},'server-a');
+  await archive.remember('http://127.0.0.1:10002','video',{id:'a',status:'done',output:'/outputs/a.mp4'},'server-a');
+  assert.equal(archive.rows().length,1);
+  assert.equal(archive.rows()[0].sourceBase,'http://127.0.0.1:10002');
+  await archive.remember('http://127.0.0.1:10002','video',{id:'a',status:'queued'},'server-b');
+  assert.equal(archive.rows().length,2);
+});
+
 test('集群多个入口返回同一任务时只保留一条归档并保留来源代号',async()=>{
   storage();
   const invoke=async(command,args)=>args.task;

@@ -175,3 +175,6 @@ config/hardware-profile.json
 /h3-arm-compat-1.0.0/
 /tools/h3-arm-compat-1.0.0/*.exe
 /tools/h3-arm-compat-1.0.0/*.zip
+
+# Lite 构建资源由源码生成。
+/desktop-workbench/lite-dist/

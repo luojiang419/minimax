@@ -98,6 +98,11 @@ def generation_config():
             'acceleration_mode':'standard'}
 
 
+@app.get('/api/reference-input/{relative:path}')
+def reference_input(relative):
+    return FileResponse(root/'input'/relative)
+
+
 @app.post('/api/upscale')
 def upscale(payload:dict):
     identifier=uuid.uuid4().hex

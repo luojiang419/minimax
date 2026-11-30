@@ -291,5 +291,6 @@
   "workflow-guide-assets/zimage.webp": "1a72a78b3245f815bd7665c011c0c724171e1115c7e8f93b46a2c07fd144f3e4",
   "workflow-guides.js": "44cea0f035e2f031248774fb32ace6105158c53480de342f3b76ba7ce22fe66b",
   "workflow-picker.css": "9440c9fda6799c40b0a571fc7b542fcb028e01665e79bf3eb9bbb558ba4ca518",
-  "workflow-picker.js": "f8b7127a9d28344a07ec85454ab70b5ddffce3d608babb8125c9841be74e25cc"
+  "workflow-picker.js": "f8b7127a9d28344a07ec85454ab70b5ddffce3d608babb8125c9841be74e25cc",
+  "remote-tasks.js": "4739ff83029b91fa7dcfa73f037c22ea0cb85df7706f9cb8c356c7686463779e"
 }

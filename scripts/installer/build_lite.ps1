@@ -1,0 +1,41 @@
+param([string]$OutputPath = '')
+$ErrorActionPreference = 'Stop'
+$projectRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+if (-not $OutputPath) { $OutputPath = Join-Path $projectRoot 'release/lite' }
+$OutputPath = [IO.Path]::GetFullPath($OutputPath)
+$target = Join-Path $projectRoot '.tmp/lite-target'
+$oldTarget = $env:CARGO_TARGET_DIR
+try {
+    $env:CARGO_TARGET_DIR = $target
+    Push-Location (Join-Path $projectRoot 'desktop-workbench')
+    try {
+        if (-not (Test-Path node_modules/.bin/tauri.cmd)) {
+            & npm.cmd ci
+            if ($LASTEXITCODE -ne 0) { throw 'Lite 构建工具安装失败' }
+        }
+        & npm.cmd run build:lite
+        if ($LASTEXITCODE -ne 0) { throw 'Lite 构建失败' }
+    } finally { Pop-Location }
+    New-Item -ItemType Directory -Force $OutputPath | Out-Null
+    $binary = Join-Path $OutputPath 'MiniMax-Studio-Lite.exe'
+    Copy-Item -LiteralPath (Join-Path $target 'release/minimax-h3-workbench.exe') -Destination $binary -Force
+    $version = (Get-Content (Join-Path $projectRoot 'desktop-workbench/package.json') -Raw | ConvertFrom-Json).version
+    $compiler = (Get-Command ISCC.exe).Source
+    & $compiler /Q ("/DWorkbenchExe=$binary") ("/DOutputPath=$OutputPath") ("/DSetupVersion=$version") (Join-Path $PSScriptRoot 'lite.iss')
+    if ($LASTEXITCODE -ne 0) { throw 'Lite 安装器构建失败' }
+    $files = @{}
+    Get-ChildItem -LiteralPath (Join-Path $projectRoot 'desktop-workbench/lite-dist') -File | ForEach-Object {
+        $files[$_.Name] = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+    $installer = Join-Path $OutputPath "MiniMax-Studio-Lite-Setup-$version.exe"
+    $receipt = [ordered]@{
+        edition = 'lite'; version = $version
+        source = (& git -C $projectRoot rev-parse HEAD)
+        frontend = $files
+        executable_sha256 = (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash.ToLowerInvariant()
+        installer_sha256 = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+        installer_size = (Get-Item -LiteralPath $installer).Length
+    }
+    $receipt | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $OutputPath 'lite-build-receipt.json') -Encoding utf8
+    Get-FileHash -LiteralPath $binary,$installer -Algorithm SHA256
+} finally { $env:CARGO_TARGET_DIR = $oldTarget }

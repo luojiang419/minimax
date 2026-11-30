@@ -1,3 +1,4 @@
+#![cfg_attr(feature = "lite", allow(dead_code, unused_imports))]
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod assistant;
@@ -1751,6 +1752,14 @@ fn format_bytes(bytes: u64) -> String {
     }
 }
 
+#[cfg(feature = "lite")]
+fn project_root() -> Result<PathBuf, String> {
+    let root = PathBuf::from(std::env::var_os("MINIMAX_LITE_ROOT").or_else(|| std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("MiniMax Studio Lite").into_os_string())).ok_or("无法定位 Lite 数据目录")?);
+    fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+    Ok(root)
+}
+
+#[cfg(not(feature = "lite"))]
 fn project_root() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|err| format!("读取程序路径失败：{err}"))?;
     if let Some(directory) = exe.parent() {
@@ -2787,6 +2796,11 @@ fn open_target(target: &str) -> Result<(), String> {
     }
 }
 
+#[cfg(feature = "lite")]
+mod lite;
+#[cfg(feature = "lite")]
+fn main() { lite::run(); }
+#[cfg(not(feature = "lite"))]
 fn main() {
     if updater_session::run_from_args() {
         return;

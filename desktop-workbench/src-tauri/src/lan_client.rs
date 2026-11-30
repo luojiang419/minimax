@@ -516,6 +516,14 @@ async fn local_request(
                 .trim_end_matches('/')
                 .to_string();
             super::node_work_url(&base, "/outputs/probe.mp4")?;
+            #[cfg(feature = "lite")]
+            {
+                let host = url::Url::parse(&base).map_err(io_error)?.host_str().unwrap_or("").to_string();
+                let address: Ipv4Addr = host.parse().map_err(|_| "Lite 请输入局域网 IPv4 地址")?;
+                if !(address.is_private() || address.is_loopback() || address.is_link_local()) {
+                    return Err("Lite 仅连接局域网服务器".into());
+                }
+            }
             let cfg = rt.config()?;
             let reply=rt.http.post(format!("{base}/api/lan/session")).json(&json!({"device_id":cfg["device_id"],"device_name":cfg["device_name"],"user_name":cfg["user_name"],"access_code":payload["access_code"]})).send().await.map_err(io_error)?;
             let status = reply.status();

@@ -58,11 +58,11 @@ export class RemoteTaskArchive {
     }
     this.cache();this.changed();return removed;
   }
-  async remember(base, kind, raw) {
+  async remember(base, kind, raw, sourceIdentity = '') {
     if(!raw?.id)return;
     base=nodeSource(base);
     if(raw.cluster){const existing=[...this.tasks.values()].find(row=>row.id===raw.id&&row.kind===kind&&(row.cluster||row.requestId===raw.id));if(existing)base=existing.sourceBase;}
-    const archiveKey=`${base}|${kind}|${raw.id}`;
+    const archiveKey=`${sourceIdentity || base}|${kind}|${raw.id}`;
     const previous=this.tasks.get(archiveKey)||{};
     const status=({completed:'done',succeeded:'done',failed:'failed',blocked:'failed',cancelled:'canceled'})[raw.status]||raw.status||previous.status||'queued';
     const terminal=['done','failed','error','canceled'];

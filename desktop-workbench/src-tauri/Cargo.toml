@@ -5,6 +5,9 @@ description = "MiniMax H3 integrated desktop workbench"
 authors = ["MiniMax H3"]
 edition = "2021"
 
+[features]
+lite = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

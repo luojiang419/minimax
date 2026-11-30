@@ -5,11 +5,11 @@ from types import SimpleNamespace
 from app import linux_assistant as linux, local_assistant_models as models
 
 
-def gguf(path, template):
+def gguf(path, template, *, architecture='qwen35', name='Qwen3.5 27B', size_label='27B'):
     def string(value):
         raw=value.encode();return struct.pack('<Q',len(raw))+raw
-    values=[('general.architecture',8,string('qwen35')),('general.name',8,string('Qwen3.5 27B')),
-            ('general.size_label',8,string('27B')),
+    values=[('general.architecture',8,string(architecture)),('general.name',8,string(name)),
+            ('general.size_label',8,string(size_label)),
             ('tokenizer.ggml.tokens',9,struct.pack('<IQ',8,3)+string('a')+string('b')+string('c')),
             ('general.file_type',4,struct.pack('<I',15)),
             ('tokenizer.chat_template',8,string(template))]
@@ -36,6 +36,28 @@ def test_public_hashed_model_is_used_without_copying_and_cached(tmp_path,monkeyp
     assert linux.models(root,models.gguf_info)[0]['recommended']
     model.unlink()
     assert linux.models(root,models.gguf_info)==[]
+
+
+def test_public_mmproj_hash_is_paired_and_old_cache_migrates(tmp_path,monkeypatch):
+    library=tmp_path/'public';library.mkdir();root=tmp_path/'node'
+    model=gguf(library/'model-hash','template',name='Qwen3.8-27B')
+    with model.open('ab') as f:f.write(b'\0'*(2*1024**2))
+    projector=gguf(library/'projector-hash','',architecture='clip',name='Qwen3.8-27B',size_label='461M')
+    gguf(library/'other-projector','',architecture='clip',name='Qwen3.5-9B',size_label='461M')
+    monkeypatch.setattr(linux,'PUBLIC_ROOT',library)
+    monkeypatch.setattr(linux,'MIN_MODEL_BYTES',2*1024**2)
+    cache=root/'outputs/runtime/linux-assistant-models.json';cache.parent.mkdir(parents=True)
+    cache.write_text(json.dumps({'models':[]}))
+    row,=linux.models(root,models.gguf_info)
+    assert row['path']==str(model) and row['mmproj']==str(projector)
+    assert row['supports_vision'] and row['vision_ready']
+    assert models.vision_projector(row)==str(projector)
+    assert len(json.loads(cache.read_text(encoding='utf-8'))['projectors'])==2
+    assert not list(root.rglob('*.gguf'))
+    monkeypatch.setattr(linux,'discover',lambda *args:(_ for _ in ()).throw(AssertionError('缓存不应重新扫描')))
+    assert linux.models(root,models.gguf_info)[0]['mmproj']==str(projector)
+    projector.unlink()
+    assert not linux.models(root,models.gguf_info)[0]['vision_ready']
 
 
 def test_quantization_after_tokenizer_and_forced_thinking_template(tmp_path):

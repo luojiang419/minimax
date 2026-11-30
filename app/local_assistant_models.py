@@ -508,7 +508,9 @@ def _vision_identity(info, path):
 
 
 def vision_projector(row):
-    """只从模型目录及已登记目录寻找身份匹配的投影器，不改动共享文件。"""
+    """引用公共目录已匹配的投影器，或搜索模型及已登记目录；不改动共享文件。"""
+    if row.get('mmproj') and Path(row['mmproj']).is_file():
+        return row['mmproj']
     path = Path(row["path"])
     spec = ASSETS.get(row.get("id"), {})
     for dependency in spec.get("dependencies", []):

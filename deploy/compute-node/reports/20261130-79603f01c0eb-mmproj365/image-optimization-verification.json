@@ -1,0 +1,375 @@
+{
+  "reference_image": {
+    "source_id": "0a598155b4c344e6916e41033cc159e7",
+    "sha256": "95482f72b556ff7f3bd3dcdea71bf0986af15d1b8ef3b1310ae11da7d9d74040",
+    "bytes": 209256
+  },
+  "cases": {
+    "text_to_image": {
+      "request": {
+        "workflow_id": "qwen-default",
+        "prompt": "一只黄色橡胶小鸭放在浅蓝色瓷盘上，柔和自然光，干净背景，不要文字。",
+        "size": "512x512",
+        "steps": 8,
+        "seed": 365,
+        "optimize_prompt": true
+      },
+      "reference_count": 0,
+      "id": "0e4990fe04de4b6da3702d9b10e26191",
+      "runtime_samples": [
+        {
+          "phase": "loading",
+          "busy": true,
+          "offloaded_layers": null,
+          "projector": "/.autodl-model/data/ec/0c/95/ec0c952a301360e74b722248258abcaf"
+        },
+        {
+          "phase": "analysing",
+          "busy": true,
+          "offloaded_layers": 66,
+          "projector": "/.autodl-model/data/ec/0c/95/ec0c952a301360e74b722248258abcaf"
+        }
+      ],
+      "job": {
+        "id": "0e4990fe04de4b6da3702d9b10e26191",
+        "status": "completed",
+        "phase": "completed",
+        "message": "图片已完成，可用作视频首帧",
+        "prompt": "一只黄色橡胶小鸭放在浅蓝色瓷盘上，柔和自然光，干净背景，不要文字。",
+        "model": "qwen-image-2.1",
+        "requested_model": "qwen_image_2.1_int8_convrot.safetensors",
+        "workflow": {
+          "id": "qwen-default",
+          "name": "Qwen 2.1 图片生成",
+          "family": "qwen21",
+          "steps": 8,
+          "cfg": 4
+        },
+        "workflow_settings": {
+          "path": "",
+          "components": {
+            "model": "/root/minimax-comfy/models/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+            "clip": "/root/minimax-comfy/models/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+            "vae": "/root/minimax-comfy/models/vae/qwen_image_2.1_vae_bf16.safetensors"
+          },
+          "loras": [],
+          "workflow_id": "qwen-default",
+          "workflow_name": "Qwen 2.1 图片生成",
+          "workflow_steps": 8,
+          "workflow_cfg": 4,
+          "workflow_route": null
+        },
+        "loras": [],
+        "raw_prompt": "一只黄色橡胶小鸭放在浅蓝色瓷盘上，柔和自然光，干净背景，不要文字。",
+        "wildcard_plan": [],
+        "optimize_prompt": true,
+        "prompt_optimizer": {
+          "source": "assistant",
+          "status": "completed",
+          "id": "local-assistant-linux",
+          "name": "Linux 公共库 Qwen3.8 27B",
+          "model": "public-gguf-eff5bcf40531d77ad3e0",
+          "task": "t2i",
+          "vision": false,
+          "rule_version": "qwen-image-2.1-official-pe-v1",
+          "official_revision": "ab96caa944157ca28a4f36b695c3047549f48f98",
+          "wh_ratio": "1:1",
+          "ratio_follow": "",
+          "attempts": 1,
+          "elapsed_seconds": 18.878884689998813
+        },
+        "size": "512x512",
+        "steps": 8,
+        "sampling": {},
+        "seed": 365,
+        "total": 1,
+        "completed": 1,
+        "images": [
+          {
+            "id": "26775965a7db4237be2381ee4165aa10",
+            "job_id": "0e4990fe04de4b6da3702d9b10e26191",
+            "model": "qwen-image-2.1",
+            "workflow": {
+              "id": "qwen-default",
+              "name": "Qwen 2.1 图片生成",
+              "family": "qwen21",
+              "steps": 8,
+              "cfg": 4
+            },
+            "requested_model": "qwen_image_2.1_int8_convrot.safetensors",
+            "sampling": {},
+            "loras": [],
+            "prompt": "一只黄色橡胶小鸭放在浅蓝色瓷盘上，柔和自然光，干净背景，不要文字。",
+            "raw_prompt": "一只黄色橡胶小鸭放在浅蓝色瓷盘上，柔和自然光，干净背景，不要文字。",
+            "optimized_prompt": "The image is a square minimalist still-life photograph of a single yellow rubber duck resting on a light blue ceramic plate, set against a clean, neutral background. The background is a smooth, matte off-white surface that extends uniformly across the entire frame, providing a bright and uncluttered backdrop that isolates the central subjects. In the center of the frame, a glossy light blue ceramic plate sits flat on the surface, its circular rim clearly defined and reflecting the ambient light with a subtle sheen. Resting directly on the center of the plate is a bright yellow rubber duck, positioned in a three-quarter view facing slightly toward the left side of the frame. The duck has a smooth, matte rubber texture with a rounded body, a short neck, and a distinct orange beak that is slightly open. Its eyes are small, black, and glossy, giving the toy a friendly and alert expression. The duck's wings are molded into the sides of its body, appearing as simple, flat protrusions that follow the curve of the torso. The lighting is soft and diffused natural light, likely coming from a window on the left, which creates gentle highlights on the upper left curve of the duck's head and the rim of the plate. Soft, elongated shadows fall to the right of the duck and the plate, grounding the objects on the surface and adding depth to the composition. The overall composition is balanced and symmetrical, with the bright yellow and light blue colors contrasting pleasantly against the neutral white background, creating a calm and cheerful mood.",
+            "generation_prompt": "The image is a square minimalist still-life photograph of a single yellow rubber duck resting on a light blue ceramic plate, set against a clean, neutral background. The background is a smooth, matte off-white surface that extends uniformly across the entire frame, providing a bright and uncluttered backdrop that isolates the central subjects. In the center of the frame, a glossy light blue ceramic plate sits flat on the surface, its circular rim clearly defined and reflecting the ambient light with a subtle sheen. Resting directly on the center of the plate is a bright yellow rubber duck, positioned in a three-quarter view facing slightly toward the left side of the frame. The duck has a smooth, matte rubber texture with a rounded body, a short neck, and a distinct orange beak that is slightly open. Its eyes are small, black, and glossy, giving the toy a friendly and alert expression. The duck's wings are molded into the sides of its body, appearing as simple, flat protrusions that follow the curve of the torso. The lighting is soft and diffused natural light, likely coming from a window on the left, which creates gentle highlights on the upper left curve of the duck's head and the rim of the plate. Soft, elongated shadows fall to the right of the duck and the plate, grounding the objects on the surface and adding depth to the composition. The overall composition is balanced and symmetrical, with the bright yellow and light blue colors contrasting pleasantly against the neutral white background, creating a calm and cheerful mood.",
+            "prompt_optimizer": {
+              "source": "assistant",
+              "status": "completed",
+              "id": "local-assistant-linux",
+              "name": "Linux 公共库 Qwen3.8 27B",
+              "model": "public-gguf-eff5bcf40531d77ad3e0",
+              "task": "t2i",
+              "vision": false,
+              "rule_version": "qwen-image-2.1-official-pe-v1",
+              "official_revision": "ab96caa944157ca28a4f36b695c3047549f48f98",
+              "wh_ratio": "1:1",
+              "ratio_follow": "",
+              "attempts": 1,
+              "elapsed_seconds": 18.878884689998813
+            },
+            "width": 512,
+            "height": 512,
+            "steps": 8,
+            "elapsed_seconds": 25.716360807418823,
+            "seed": 365,
+            "created_at": 1796005485.3479981,
+            "sampling_size": "512x512",
+            "native_resolution": true,
+            "url": "/api/image-studio/images/26775965a7db4237be2381ee4165aa10/file",
+            "prompt_id": "2363aa8a-61df-434f-adc5-6543ac3663e4",
+            "backend_url": "http://127.0.0.1:8188",
+            "filename": "26775965a7db4237be2381ee4165aa10.png",
+            "favorite": false,
+            "batch_index": 1,
+            "transparent": false,
+            "masked": false,
+            "key_id": null,
+            "key_name": null
+          }
+        ],
+        "created_at": 1796005439.7499788,
+        "reference_count": 0,
+        "generation_mode": "文本生成",
+        "references": [],
+        "atlas_internal": false,
+        "mask": false,
+        "transparent": false,
+        "key_id": null,
+        "key_name": null,
+        "optimized_prompt": "The image is a square minimalist still-life photograph of a single yellow rubber duck resting on a light blue ceramic plate, set against a clean, neutral background. The background is a smooth, matte off-white surface that extends uniformly across the entire frame, providing a bright and uncluttered backdrop that isolates the central subjects. In the center of the frame, a glossy light blue ceramic plate sits flat on the surface, its circular rim clearly defined and reflecting the ambient light with a subtle sheen. Resting directly on the center of the plate is a bright yellow rubber duck, positioned in a three-quarter view facing slightly toward the left side of the frame. The duck has a smooth, matte rubber texture with a rounded body, a short neck, and a distinct orange beak that is slightly open. Its eyes are small, black, and glossy, giving the toy a friendly and alert expression. The duck's wings are molded into the sides of its body, appearing as simple, flat protrusions that follow the curve of the torso. The lighting is soft and diffused natural light, likely coming from a window on the left, which creates gentle highlights on the upper left curve of the duck's head and the rim of the plate. Soft, elongated shadows fall to the right of the duck and the plate, grounding the objects on the surface and adding depth to the composition. The overall composition is balanced and symmetrical, with the bright yellow and light blue colors contrasting pleasantly against the neutral white background, creating a calm and cheerful mood.",
+        "prompt_reference_map": [],
+        "started_at": 1796005459.6059554,
+        "generation_prompt": "The image is a square minimalist still-life photograph of a single yellow rubber duck resting on a light blue ceramic plate, set against a clean, neutral background. The background is a smooth, matte off-white surface that extends uniformly across the entire frame, providing a bright and uncluttered backdrop that isolates the central subjects. In the center of the frame, a glossy light blue ceramic plate sits flat on the surface, its circular rim clearly defined and reflecting the ambient light with a subtle sheen. Resting directly on the center of the plate is a bright yellow rubber duck, positioned in a three-quarter view facing slightly toward the left side of the frame. The duck has a smooth, matte rubber texture with a rounded body, a short neck, and a distinct orange beak that is slightly open. Its eyes are small, black, and glossy, giving the toy a friendly and alert expression. The duck's wings are molded into the sides of its body, appearing as simple, flat protrusions that follow the curve of the torso. The lighting is soft and diffused natural light, likely coming from a window on the left, which creates gentle highlights on the upper left curve of the duck's head and the rim of the plate. Soft, elongated shadows fall to the right of the duck and the plate, grounding the objects on the surface and adding depth to the composition. The overall composition is balanced and symmetrical, with the bright yellow and light blue colors contrasting pleasantly against the neutral white background, creating a calm and cheerful mood.",
+        "prompt_id": "2363aa8a-61df-434f-adc5-6543ac3663e4",
+        "sample_step": null,
+        "sample_total": null,
+        "finished_at": 1796005485.4467435
+      },
+      "elapsed_seconds": 45.69676470756531,
+      "decoded": {
+        "width": 512,
+        "height": 512,
+        "mode": "RGBA",
+        "bytes": 172479,
+        "sha256": "33fd87b35d34d3ef112ebdbb69b47f7963f016f376d6a31c3df903457e284502"
+      },
+      "assistant_after_generation": {
+        "phase": "idle",
+        "message": "本地模型已卸载，资源已释放",
+        "model": "Qwen3.8-27B · Q4_K_M",
+        "model_id": "public-gguf-eff5bcf40531d77ad3e0",
+        "prompt_tokens": null,
+        "context_tokens": 32768,
+        "gpu_layers": 999,
+        "offloaded_layers": 66,
+        "device_name": "NVIDIA GeForce RTX 4090",
+        "configured_context_tokens": 32768,
+        "load_attempt": 1,
+        "last_pid": 18010,
+        "last_exit_code": 1,
+        "busy": false,
+        "pid": null,
+        "loaded": false
+      }
+    },
+    "reference_edit": {
+      "request": {
+        "workflow_id": "qwen-default",
+        "prompt": "保留参考图里的红色茶壶、木桌和主体构图，将背景改为柔和的浅蓝色摄影棚背景，不要文字。",
+        "size": "512x512",
+        "steps": 8,
+        "seed": 366,
+        "optimize_prompt": true
+      },
+      "reference_count": 1,
+      "id": "5e3c0972d2244024a51c015398efa48e",
+      "runtime_samples": [
+        {
+          "phase": "loading",
+          "busy": true,
+          "offloaded_layers": null,
+          "projector": "/.autodl-model/data/ec/0c/95/ec0c952a301360e74b722248258abcaf"
+        },
+        {
+          "phase": "analysing",
+          "busy": true,
+          "offloaded_layers": 66,
+          "projector": "/.autodl-model/data/ec/0c/95/ec0c952a301360e74b722248258abcaf"
+        }
+      ],
+      "job": {
+        "id": "5e3c0972d2244024a51c015398efa48e",
+        "status": "completed",
+        "phase": "completed",
+        "message": "图片已完成，可用作视频首帧",
+        "prompt": "保留参考图里的红色茶壶、木桌和主体构图，将背景改为柔和的浅蓝色摄影棚背景，不要文字。",
+        "model": "qwen-image-2.1",
+        "requested_model": "qwen_image_2.1_int8_convrot.safetensors",
+        "workflow": {
+          "id": "qwen-default",
+          "name": "Qwen 2.1 图片生成",
+          "family": "qwen21",
+          "steps": 8,
+          "cfg": 4
+        },
+        "workflow_settings": {
+          "path": "",
+          "components": {
+            "model": "/root/minimax-comfy/models/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+            "clip": "/root/minimax-comfy/models/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+            "vae": "/root/minimax-comfy/models/vae/qwen_image_2.1_vae_bf16.safetensors"
+          },
+          "loras": [],
+          "workflow_id": "qwen-default",
+          "workflow_name": "Qwen 2.1 图片生成",
+          "workflow_steps": 8,
+          "workflow_cfg": 4,
+          "workflow_route": null
+        },
+        "loras": [],
+        "raw_prompt": "保留参考图里的红色茶壶、木桌和主体构图，将背景改为柔和的浅蓝色摄影棚背景，不要文字。",
+        "wildcard_plan": [],
+        "optimize_prompt": true,
+        "prompt_optimizer": {
+          "source": "assistant",
+          "status": "completed",
+          "id": "local-assistant-linux",
+          "name": "Linux 公共库 Qwen3.8 27B",
+          "model": "public-gguf-eff5bcf40531d77ad3e0",
+          "task": "edit",
+          "vision": true,
+          "rule_version": "qwen-image-2.1-official-pe-v1",
+          "official_revision": "ab96caa944157ca28a4f36b695c3047549f48f98",
+          "wh_ratio": "1:1",
+          "ratio_follow": "",
+          "attempts": 1,
+          "elapsed_seconds": 15.606448189995717
+        },
+        "size": "512x512",
+        "steps": 8,
+        "sampling": {},
+        "seed": 366,
+        "total": 1,
+        "completed": 1,
+        "images": [
+          {
+            "id": "1b573386db0f41408cab3310add9d6e2",
+            "job_id": "5e3c0972d2244024a51c015398efa48e",
+            "model": "qwen-image-2.1",
+            "workflow": {
+              "id": "qwen-default",
+              "name": "Qwen 2.1 图片生成",
+              "family": "qwen21",
+              "steps": 8,
+              "cfg": 4
+            },
+            "requested_model": "qwen_image_2.1_int8_convrot.safetensors",
+            "sampling": {},
+            "loras": [],
+            "prompt": "保留参考图里的红色茶壶、木桌和主体构图，将背景改为柔和的浅蓝色摄影棚背景，不要文字。",
+            "raw_prompt": "保留参考图里的红色茶壶、木桌和主体构图，将背景改为柔和的浅蓝色摄影棚背景，不要文字。",
+            "optimized_prompt": "保留参考图中的红色茶壶、木桌和主体构图，保持茶壶的红色、形状、位置、大小、朝向以及木桌的材质、纹理、颜色、位置和光影效果不变，保持画面整体构图和主体位置不变。将背景从模糊的窗户和室外景色替换为柔和的浅蓝色摄影棚背景，背景应纯净、均匀、无杂物，呈现柔和的渐变或纯色效果，与前景茶壶和木桌自然融合。不要添加任何文字、水印或标识。",
+            "generation_prompt": "保留参考图中的红色茶壶、木桌和主体构图，保持茶壶的红色、形状、位置、大小、朝向以及木桌的材质、纹理、颜色、位置和光影效果不变，保持画面整体构图和主体位置不变。将背景从模糊的窗户和室外景色替换为柔和的浅蓝色摄影棚背景，背景应纯净、均匀、无杂物，呈现柔和的渐变或纯色效果，与前景茶壶和木桌自然融合。不要添加任何文字、水印或标识。",
+            "prompt_optimizer": {
+              "source": "assistant",
+              "status": "completed",
+              "id": "local-assistant-linux",
+              "name": "Linux 公共库 Qwen3.8 27B",
+              "model": "public-gguf-eff5bcf40531d77ad3e0",
+              "task": "edit",
+              "vision": true,
+              "rule_version": "qwen-image-2.1-official-pe-v1",
+              "official_revision": "ab96caa944157ca28a4f36b695c3047549f48f98",
+              "wh_ratio": "1:1",
+              "ratio_follow": "",
+              "attempts": 1,
+              "elapsed_seconds": 15.606448189995717
+            },
+            "width": 512,
+            "height": 512,
+            "steps": 8,
+            "elapsed_seconds": 27.808944940567017,
+            "seed": 366,
+            "created_at": 1796005572.438284,
+            "sampling_size": "512x512",
+            "native_resolution": true,
+            "url": "/api/image-studio/images/1b573386db0f41408cab3310add9d6e2/file",
+            "prompt_id": "ebf82372-bd55-4972-aae9-7987073b62b6",
+            "backend_url": "http://127.0.0.1:8188",
+            "filename": "1b573386db0f41408cab3310add9d6e2.png",
+            "favorite": false,
+            "batch_index": 1,
+            "transparent": false,
+            "masked": false,
+            "key_id": null,
+            "key_name": null
+          }
+        ],
+        "created_at": 1796005528.0013604,
+        "reference_count": 1,
+        "generation_mode": "参考图生成",
+        "references": [
+          {
+            "name": "参考图 1.png",
+            "url": "/api/image-studio/jobs/5e3c0972d2244024a51c015398efa48e/references/0"
+          }
+        ],
+        "atlas_internal": false,
+        "mask": false,
+        "transparent": false,
+        "key_id": null,
+        "key_name": null,
+        "optimized_prompt": "保留参考图中的红色茶壶、木桌和主体构图，保持茶壶的红色、形状、位置、大小、朝向以及木桌的材质、纹理、颜色、位置和光影效果不变，保持画面整体构图和主体位置不变。将背景从模糊的窗户和室外景色替换为柔和的浅蓝色摄影棚背景，背景应纯净、均匀、无杂物，呈现柔和的渐变或纯色效果，与前景茶壶和木桌自然融合。不要添加任何文字、水印或标识。",
+        "prompt_reference_map": [
+          {
+            "original": 1,
+            "image": "<image1>"
+          }
+        ],
+        "started_at": 1796005544.494741,
+        "generation_prompt": "保留参考图中的红色茶壶、木桌和主体构图，保持茶壶的红色、形状、位置、大小、朝向以及木桌的材质、纹理、颜色、位置和光影效果不变，保持画面整体构图和主体位置不变。将背景从模糊的窗户和室外景色替换为柔和的浅蓝色摄影棚背景，背景应纯净、均匀、无杂物，呈现柔和的渐变或纯色效果，与前景茶壶和木桌自然融合。不要添加任何文字、水印或标识。",
+        "prompt_id": "ebf82372-bd55-4972-aae9-7987073b62b6",
+        "sample_step": null,
+        "sample_total": null,
+        "finished_at": 1796005572.54331
+      },
+      "elapsed_seconds": 44.54194951057434,
+      "decoded": {
+        "width": 512,
+        "height": 512,
+        "mode": "RGBA",
+        "bytes": 211914,
+        "sha256": "a7e6edd378d357ac52c3e38961a86492de72ee0a81881bfd16a8a1b4af2360ac"
+      },
+      "assistant_after_generation": {
+        "phase": "idle",
+        "message": "本地模型已卸载，资源已释放",
+        "model": "Qwen3.8-27B · Q4_K_M",
+        "model_id": "public-gguf-eff5bcf40531d77ad3e0",
+        "prompt_tokens": null,
+        "context_tokens": 32768,
+        "gpu_layers": 999,
+        "offloaded_layers": 66,
+        "device_name": "NVIDIA GeForce RTX 4090",
+        "configured_context_tokens": 32768,
+        "load_attempt": 1,
+        "last_pid": 18010,
+        "last_exit_code": 1,
+        "busy": false,
+        "pid": null,
+        "loaded": false
+      }
+    }
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "verified_at": "2026-11-30T10:26:41.034381+08:00",
+  "version": {
+    "version": "0.1.32",
+    "platform": "linux_x86_64",
+    "updater_protocol": 1
+  },
+  "source_commit": "84c521279b6e3583af23296947018c880795e760",
+  "payload_count": 717,
+  "payload_mismatches": [],
+  "web_manifest_count": 285,
+  "web_mismatches": [],
+  "dependencies_missing": {},
+  "selected_model": {
+    "id": "public-gguf-eff5bcf40531d77ad3e0",
+    "name": "Qwen3.8-27B · Q4_K_M",
+    "path": "/.autodl-model/data/8c/4d/cb/8c4dcbef6f69b16a2ca5bc1970067fa9",
+    "mmproj": "/.autodl-model/data/ec/0c/95/ec0c952a301360e74b722248258abcaf",
+    "supports_vision": true,
+    "vision_ready": true
+  },
+  "services": [
+    "cache-janitor                    RUNNING   pid 3447, uptime 0:52:12",
+    "gpu-runtime-watchdog             RUNNING   pid 17166, uptime 0:05:20",
+    "linux-updater                    RUNNING   pid 17163, uptime 0:05:22",
+    "minimax-api                      RUNNING   pid 16943, uptime 0:05:31",
+    "minimax-comfy                    RUNNING   pid 4101, uptime 0:51:57",
+    "minimax-gateway                  RUNNING   pid 4476, uptime 0:51:42"
+  ],
+  "optimization_cases": {
+    "text_to_image": {
+      "id": "0e4990fe04de4b6da3702d9b10e26191",
+      "optimizer": {
+        "source": "assistant",
+        "status": "completed",
+        "id": "local-assistant-linux",
+        "name": "Linux 公共库 Qwen3.8 27B",
+        "model": "public-gguf-eff5bcf40531d77ad3e0",
+        "task": "t2i",
+        "vision": false,
+        "rule_version": "qwen-image-2.1-official-pe-v1",
+        "official_revision": "ab96caa944157ca28a4f36b695c3047549f48f98",
+        "wh_ratio": "1:1",
+        "ratio_follow": "",
+        "attempts": 1,
+        "elapsed_seconds": 18.878884689998813
+      },
+      "decoded": {
+        "width": 512,
+        "height": 512,
+        "mode": "RGBA",
+        "bytes": 172479,
+        "sha256": "33fd87b35d34d3ef112ebdbb69b47f7963f016f376d6a31c3df903457e284502"
+      },
+      "assistant_unloaded_for_generation": true
+    },
+    "reference_edit": {
+      "id": "5e3c0972d2244024a51c015398efa48e",
+      "optimizer": {
+        "source": "assistant",
+        "status": "completed",
+        "id": "local-assistant-linux",
+        "name": "Linux 公共库 Qwen3.8 27B",
+        "model": "public-gguf-eff5bcf40531d77ad3e0",
+        "task": "edit",
+        "vision": true,
+        "rule_version": "qwen-image-2.1-official-pe-v1",
+        "official_revision": "ab96caa944157ca28a4f36b695c3047549f48f98",
+        "wh_ratio": "1:1",
+        "ratio_follow": "",
+        "attempts": 1,
+        "elapsed_seconds": 15.606448189995717
+      },
+      "decoded": {
+        "width": 512,
+        "height": 512,
+        "mode": "RGBA",
+        "bytes": 211914,
+        "sha256": "a7e6edd378d357ac52c3e38961a86492de72ee0a81881bfd16a8a1b4af2360ac"
+      },
+      "assistant_unloaded_for_generation": true
+    }
+  }
+}

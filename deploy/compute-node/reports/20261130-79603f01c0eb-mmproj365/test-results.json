@@ -1,0 +1,10 @@
+{
+  "assistant_and_optimizer_regression": {"passed":78,"failed":0},
+  "update_build_image_api_regression": {"passed":44,"failed":0},
+  "cumulative_feature_groups":61,
+  "live_optimized_image_cases":2,
+  "live_reference_vision":true,
+  "browser_page_errors":0,
+  "source_commit":"84c521279b6e3583af23296947018c880795e760",
+  "scope":"套件可能重叠，不累加为唯一用例总数。实际优化、图像解码和CUDA参数见同目录详细凭据。"
+}

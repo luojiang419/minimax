@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "platform": "linux_x86_64",
+  "channel": "linux",
+  "version": "0.1.32",
+  "updater_protocol": 1,
+  "edition": "full",
+  "python": "3.12",
+  "notes": "修复公共27B助手mmproj发现和匹配，更新旧缓存并恢复参考图提示词优化。",
+  "asset": {
+    "name": "minimax-server-linux-0.1.32.zip",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/linux/releases/0.1.32/minimax-server-linux-0.1.32.zip",
+    "size": 25323005,
+    "sha256": "546d418dd22c34a5da238c2634e22952ee3744d04a505b3b5b8146530c7f3798"
+  }
+}

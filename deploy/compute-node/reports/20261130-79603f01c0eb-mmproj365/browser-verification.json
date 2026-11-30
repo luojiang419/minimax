@@ -1,0 +1,26 @@
+{
+  "page_errors": [],
+  "cases": {
+    "text_to_image": {
+      "image_id": "26775965a7db4237be2381ee4165aa10",
+      "info": "Linux 公共库 Qwen3.8 27B · public-gguf-eff5bcf40531d77ad3e0 · Qwen2.1 官方文生图规范 · 优化耗时 18 秒",
+      "raw_prompt_matches": true,
+      "optimized_prompt_matches": true,
+      "reference_vision": false
+    },
+    "reference_edit": {
+      "image_id": "1b573386db0f41408cab3310add9d6e2",
+      "info": "Linux 公共库 Qwen3.8 27B · public-gguf-eff5bcf40531d77ad3e0 · Qwen2.1 官方编辑规范 · 优化耗时 15 秒",
+      "raw_prompt_matches": true,
+      "optimized_prompt_matches": true,
+      "reference_vision": true
+    }
+  },
+  "model_vision_ready": true,
+  "model_supports_vision": true,
+  "model_name": "Qwen3.8-27B · Q4_K_M",
+  "version": {
+    "version": "0.1.32",
+    "platform": "linux_x86_64"
+  }
+}

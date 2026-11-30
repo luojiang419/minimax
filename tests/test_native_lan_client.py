@@ -86,8 +86,8 @@ def test_native_discovery_forwarding_and_collaboration(native_devices):
     configs.raise_for_status()
     blocked=httpx.post(a['url']+'/api/workbench/command/save_assistant_providers',json={})
     assert blocked.status_code==403
-    with ThreadPoolExecutor(6) as pool:
-        optimized=list(pool.map(lambda i:httpx.post(clients[i%2]['url']+'/api/lan/assistant/optimize',
+    with httpx.Client(trust_env=False) as assistant_client, ThreadPoolExecutor(6) as pool:
+        optimized=list(pool.map(lambda i:assistant_client.post(clients[i%2]['url']+'/api/lan/assistant/optimize',
             json={'prompt':'native-'+str(i),'providerId':'forbidden-local','apiKey':'local-secret'},timeout=20).json(),range(6)))
     models=[item['optimizer']['model'] for item in optimized]
     assert set(models)=={'worker-b','worker-c'} and abs(models.count('worker-b')-models.count('worker-c'))<=1

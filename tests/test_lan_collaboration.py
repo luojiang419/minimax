@@ -145,10 +145,11 @@ def test_isolated_clients_server_workers_and_assistant_balance(devices):
     assert all(value is None for value in forwarded.values())
     def optimize(index):
         node = client_a if index % 2 else client_d
-        return httpx.post(node['url'] + '/api/lan/assistant/optimize',
+        return assistant_client.post(node['url'] + '/api/lan/assistant/optimize',
                           json={'prompt': 'request-' + str(index), 'providerId': 'client-local',
                                 'apiKey': 'must-not-forward', 'model': 'client-local'}, timeout=20).json()
-    with ThreadPoolExecutor(6) as pool:
+    # 先建立共享HTTP客户端，避免六个客户端各自初始化连接设置耗时，变成多波次请求。
+    with httpx.Client(trust_env=False) as assistant_client, ThreadPoolExecutor(6) as pool:
         optimized = list(pool.map(optimize, range(6)))
     models = [item['optimizer']['model'] for item in optimized]
     assert set(models) == {'worker-b', 'worker-c'}

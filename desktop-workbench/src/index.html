@@ -11,6 +11,20 @@
     .companion-contact img{display:block;width:100%;max-height:55vh;object-fit:contain;margin-block:12px}
     @media(max-width:600px){.companion-software>span{display:none}}
 
+    #minimax-plan .film-toolbox{position:relative;flex-shrink:0;white-space:nowrap}
+    #minimax-plan .film-toolbox[hidden],#minimax-plan .film-toolbox-menu[hidden]{display:none}
+    #minimax-plan .film-toolbox-trigger{display:flex;align-items:center;gap:7px;padding:8px 11px;font-size:12px}
+    #minimax-plan .film-toolbox-trigger svg{width:12px;height:12px}
+    #minimax-plan .film-toolbox-trigger.active{color:var(--mm-green);border-color:var(--mm-green)}
+    #minimax-plan .film-toolbox-menu{position:absolute;right:0;top:100%;z-index:1100;min-width:180px;padding-top:7px}
+    #minimax-plan .film-toolbox-items{padding:5px;border:1px solid var(--mm-line);border-radius:9px;background:var(--mm-surface);box-shadow:0 10px 28px #0005}
+    #minimax-plan .film-toolbox-items button{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:0;border-radius:5px;text-align:left;background:transparent;color:var(--mm-text);font-size:12px;cursor:pointer}
+    #minimax-plan .film-toolbox-items button:hover,#minimax-plan .film-toolbox-items button:focus-visible{background:color-mix(in srgb,var(--mm-green) 12%,transparent);color:var(--mm-green)}
+    #minimax-plan .film-toolbox-items svg{width:18px;height:18px;flex-shrink:0}
+    @media(max-width:600px){#minimax-plan .film-toolbox-menu{left:0;right:auto}}
+    </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="./external-model-settings.css?v=20261021"><link rel="stylesheet" href="./workflow-center.css?v=20261031"><link rel="stylesheet" href="./works-batch.css?v=20261029"><link rel="stylesheet" href="./cluster-settings.css"><link rel="stylesheet" href="./compute-pool.css"></head><body>
+<div id="minimax-plan" aria-label="MiniMax H3 一体化工作台">
+  <style>
     #minimax-plan.reduce-motion *,
     #minimax-plan.reduce-motion *:before,
     #minimax-plan.reduce-motion *:after {
@@ -2954,7 +2968,12 @@
       </div>
       <div class="title-actions">
         <div class="editor-mode-slot" hidden></div>
-        <div class="companion-software" hidden></div>
+        <div class="film-toolbox" hidden>
+          <button class="film-toolbox-trigger secondary" type="button" aria-expanded="false" aria-controls="film-toolbox-menu">影视工具箱<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
+          <div class="film-toolbox-menu" id="film-toolbox-menu" hidden><div class="film-toolbox-items" aria-label="影视工具">
+            <button type="button" data-tool-target="ai-set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 10h16v10H4zM4 10 3 6l16-4 1 4-16 4Zm3-5 3 3m3-5 3 3m-6 7 5 2.5-5 2.5Z"/></svg>AI片场</button>
+          </div></div>
+        </div>
         <div class="platform-run-switch" role="group" aria-label="运行模式">
           <span class="badge cloud-points" hidden title="当前可用积分">积分 --</span>
           <div class="platform-run-options">

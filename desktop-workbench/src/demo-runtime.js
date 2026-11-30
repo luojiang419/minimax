@@ -603,6 +603,7 @@ function showPage(name) {
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", String(active));
   });
+  qs('.film-toolbox-trigger').classList.toggle('active',name==='ai-set');
   localStorage.setItem("minimax-page", name);
   if (name === 'settings') {
     upscaleSettingsUI.load();
@@ -963,6 +964,19 @@ window.addEventListener('message', async event => {
   } catch (error) { event.source.postMessage({type:'clone-cloud-submit-result',nonce,error:String(error)}, '*'); }
 });
 function bindInterface() {
+  const toolbox=qs('.film-toolbox'),toolboxTrigger=qs('.film-toolbox-trigger'),toolboxMenu=qs('.film-toolbox-menu');
+  const showToolbox=open=>{toolboxMenu.hidden=!open;toolboxTrigger.setAttribute('aria-expanded',String(open));};
+  toolbox.hidden=!aiSetAvailable();
+  toolbox.addEventListener('pointerenter',event=>{if(event.pointerType==='mouse')showToolbox(true);});
+  toolbox.addEventListener('pointerleave',()=>{if(!toolbox.contains(document.activeElement))showToolbox(false);});
+  toolboxTrigger.addEventListener('click',()=>showToolbox(toolboxMenu.hidden));
+  toolbox.addEventListener('focusout',event=>{if(!toolbox.contains(event.relatedTarget))showToolbox(false);});
+  toolbox.addEventListener('keydown',event=>{
+    if(event.key==='Escape'){showToolbox(false);toolboxTrigger.focus();event.preventDefault();}
+    if(event.key==='ArrowDown'){showToolbox(true);toolboxMenu.querySelector('button').focus();event.preventDefault();}
+  });
+  document.addEventListener('pointerdown',event=>{if(!toolbox.contains(event.target))showToolbox(false);});
+  qsa('[data-tool-target]').forEach(button=>button.addEventListener('click',()=>{showToolbox(false);showPage(button.dataset.toolTarget);}));
   qs('.clone-service-retry')?.addEventListener('click', () => connectCloneFrame().catch(notifyError));
   qs('.open-clone-settings')?.addEventListener('click', () => {
     const frame=qs('.clone-center-frame');const loaded=frame.hasAttribute('src');
@@ -970,7 +984,6 @@ function bindInterface() {
     showPage('clone');if(loaded)frame.contentWindow.postMessage({type:'clone-settings'},'*');
   });
   if (!aiSetAvailable()) {
-    qs('.dock [data-target="ai-set"]').style.display = 'none';
     qs('[data-works-type="whitebox"]').style.display = 'none';
   }
   qsa(".dock button[data-target]").forEach((button) => button.addEventListener("click", () => showPage(button.dataset.target)));
@@ -4027,7 +4040,6 @@ async function refreshCompanions() {
   try {
     const state = await invoke('companion_integration');
     companionProviders = state.providers;
-    displayCompanionSoftware(state);
     renderCompanionProviders();
     updateCompiledState();
   } catch (error) {

@@ -97,3 +97,5 @@
 - 卡片使用图标、名称、在线/忙闲状态、独立地址行与选中高亮。按设备 ID 复用 DOM，服务器自动刷新不再重建正在操作的卡片。
 - 新安装器 `release/lite/lan-download/MiniMax-Lite-Setup-0.4.200-Server-Cards.exe`，14,409,878 字节，SHA-256 `1b0917e4da9c7f21562351ec5ae3a689d12b4918e06584301f18973ea4bbdf85`。
 - 新 EXE 19,023,872 字节，SHA-256 `72ebffcb45dcda51050d2001442b0f9ee9dc7afa3c52707797a2ba6c008c40a0`；Release 构建与实际安装器解包逐字节核对通过。服务端和发现协议未修改，无需重装服务器适配。
+
+- 服务器卡片源码提交：`dd528e216059e9adc3020445ae6fa1ea37aaa893`；`lite-build-receipt.json` 已更新。本轮仅本地提交，未推送。

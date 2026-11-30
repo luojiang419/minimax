@@ -16,7 +16,12 @@ from app.lan_storage import CollaborationStore
 from tests.test_lan_collaboration import free_port, wait_for
 
 ROOT=Path(__file__).resolve().parents[1]
-TARGET=ROOT.parent/'native-target'
+TARGET=Path(os.environ.get('CARGO_TARGET_DIR',str(ROOT.parent/'native-target')))
+
+
+@pytest.fixture(autouse=True)
+def direct_lan_http(monkeypatch):
+    monkeypatch.setenv('NO_PROXY','*');monkeypatch.setenv('no_proxy','*')
 
 
 @pytest.fixture

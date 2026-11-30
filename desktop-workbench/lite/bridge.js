@@ -83,12 +83,14 @@ async function invoke(name,args={}){
   return post('/api/workbench/command/'+encodeURIComponent(name),args);
 }
 const overlay=document.createElement('div');overlay.className='lite-connect';
-overlay.innerHTML='<form><h1>MiniMax Lite</h1><p>连接工作室服务器，继续使用完整工作台。计算与模型由服务器提供，作品保存到本机。</p><div data-devices></div><input name="address" aria-label="服务器地址" placeholder="http://192.168.1.10:7860" required><input name="code" aria-label="服务器访问码" type="password" inputmode="numeric" placeholder="服务器访问码" required><button type="submit">连接服务器</button> <button type="button" data-refresh>刷新发现</button><p role="status"></p></form>';
+overlay.innerHTML='<form><h1>MiniMax Lite</h1><p>连接工作室服务器，继续使用完整工作台。计算与模型由服务器提供，作品保存到本机。</p><p data-discovery-status>正在发现局域网服务器…</p><div data-devices></div><input name="address" aria-label="服务器地址" placeholder="http://192.168.1.10:47864" required><input name="code" aria-label="服务器访问码" type="password" inputmode="numeric" placeholder="服务器访问码" required><button type="submit">连接服务器</button> <button type="button" data-refresh>刷新发现</button><p role="status"></p></form>';
 document.body.append(overlay);
 const app=document.querySelector('#minimax-plan');app.inert=true;
 function error(message){overlay.hidden=false;app.inert=true;overlay.querySelector('[role=status]').textContent=String(message);}
 async function devices(){state=await native.invoke('lan_client_state');const list=overlay.querySelector('[data-devices]');list.replaceChildren();
-  for(const device of state.devices.filter(d=>d.server_enabled)){const button=document.createElement('button');button.type='button';button.className='lite-device';button.textContent=device.device_name+' · '+device.base_url;button.onclick=()=>{overlay.querySelector('[name=address]').value=device.base_url;overlay.querySelector('[name=code]').focus();};list.append(button);}}
+  const servers=state.devices.filter(d=>d.server_enabled);
+  overlay.querySelector('[data-discovery-status]').textContent=state.discovery_error|| (servers.length?`已发现 ${servers.length} 台服务器`:'正在等待服务器广播，也可填写服务器地址连接。');
+  for(const device of servers){const button=document.createElement('button');button.type='button';button.className='lite-device';button.textContent=device.device_name+' · '+device.base_url;button.onclick=()=>{overlay.querySelector('[name=address]').value=device.base_url;overlay.querySelector('[name=code]').focus();};list.append(button);}}
 overlay.querySelector('[data-refresh]').onclick=()=>devices().catch(error);
 overlay.querySelector('form').onsubmit=async event=>{event.preventDefault();try{
   await post('/api/lan/local/connect',{base_url:overlay.querySelector('[name=address]').value.trim(),access_code:overlay.querySelector('[name=code]').value});location.reload();
@@ -96,7 +98,7 @@ overlay.querySelector('form').onsubmit=async event=>{event.preventDefault();try{
 window.MinimaxLite={apiBase:base,saveBlob,serverId:state.server?.device_id,
   restoreArchive(saved){const identity=state.server.device_id;return {...saved,remoteTasks:(saved.remoteTasks||[]).map(row=>row.archiveKey.startsWith(identity+'|')?{...row,sourceBase:base,externalUrl:row.output?base+row.output:''}:row),nodeSources:[{id:base,since:Date.now()/1000}]};}};
 await import('./media-client.js');
-if(!state.server){await devices();}else{
+if(state.server){
   try{
     boot=await request('/api/workbench/bootstrap');
     if(boot.liteClientVersion!==1)throw new Error('请先在服务器安装本版 Lite 服务端适配，再连接使用完整工作台。');
@@ -115,3 +117,11 @@ window.addEventListener('message',async event=>{
  try{const saved=await saveBlob(event.data.blob,event.data.filename);event.source.postMessage({type:'lite-save-result',nonce:event.data.nonce,saved},event.origin);}
  catch(error){event.source.postMessage({type:'lite-save-result',nonce:event.data.nonce,error:String(error)},event.origin);}
 });
+
+let discoveryTimer;
+async function pollDiscovery(){
+  try{await devices();}catch(cause){overlay.querySelector('[data-discovery-status]').textContent=String(cause.message||cause);}
+  if(!overlay.hidden)discoveryTimer=setTimeout(pollDiscovery,2000);
+}
+if(!overlay.hidden)void pollDiscovery();
+window.addEventListener('pagehide',()=>clearTimeout(discoveryTimer),{once:true});

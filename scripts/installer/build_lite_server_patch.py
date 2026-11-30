@@ -9,7 +9,7 @@ ROOT=Path(__file__).resolve().parents[2]
 
 
 def build(output):
-    files=[ROOT/name for name in ('app/browser_workbench.py','app/lan.py','app/server.py','app/lite_client_api.py',
+    files=[ROOT/name for name in ('app/browser_workbench.py','app/lan_config.py','app/lan.py','app/server.py','app/lite_client_api.py',
                                   'requirements-lite-server.txt','scripts/setup_lite_render.py','scripts/lite_scene_worker.py')]
     files.extend(path for path in (ROOT/'web').rglob('*') if path.is_file() and '__pycache__' not in path.parts)
     files.extend([ROOT/'scripts/installer/lite-server-使用说明.txt'])

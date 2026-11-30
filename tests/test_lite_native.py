@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import socket
 import sys
 import base64
 
@@ -25,7 +26,7 @@ def test_lite_native_delivery(tmp_path):
     client_root = tmp_path / 'client'
     destination = tmp_path / 'saved'
     destination.mkdir()
-    LanConfig(server_root).save({'server_enabled': True, 'device_name': 'Lite测试服务器', 'access_code': '0007'})
+    LanConfig(server_root).save({'server_enabled': False, 'device_name': 'Lite测试服务器', 'access_code': '0007'})
     LanConfig(client_root).save({'works_directory': str(destination)})
     (server_root/'config/assistant-settings.json').write_text('{"enabled":false}',encoding='utf-8')
     video = tmp_path / 'sample.mp4'
@@ -34,15 +35,16 @@ def test_lite_native_delivery(tmp_path):
     reference = tmp_path / 'reference.png'
     reference.write_bytes(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='))
     port, cdp = free_port(), int(os.environ.get('MINIMAX_LITE_CDP_PORT', free_port()))
+    discovery=free_port(socket.SOCK_DGRAM)
     server_log = (tmp_path / 'server.log').open('w', encoding='utf-8')
     server = subprocess.Popen([sys.executable, str(ROOT / 'tests/lite_full_fixture_server.py'), str(server_root), str(port)],
-                              env={**os.environ, 'MINIMAX_LAN_TEST_VIDEO': str(video), 'MINIMAX_LAN_PORT': '0'},
+                              env={**os.environ, 'MINIMAX_LAN_TEST_VIDEO': str(video), 'MINIMAX_LAN_PORT': '0','MINIMAX_LAN_DISCOVERY_PORT':str(discovery)},
                               stdout=server_log, stderr=server_log)
     client = None
     errors = []
     try:
         wait_for(lambda: httpx.get(f'http://127.0.0.1:{port}/api/lan/info').status_code == 200)
-        env = {**os.environ, 'MINIMAX_LITE_ROOT': str(client_root),
+        env = {**os.environ, 'MINIMAX_LITE_ROOT': str(client_root),'MINIMAX_LAN_DISCOVERY_PORT':str(discovery),
                'WEBVIEW2_USER_DATA_FOLDER': str(tmp_path / 'webview'),
                'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS': f'--remote-debugging-port={cdp}'}
         client = subprocess.Popen([executable], env=env)
@@ -60,14 +62,30 @@ def test_lite_native_delivery(tmp_path):
                 page.reload()
             page.on('pageerror', lambda error: (errors.append(str(error)),print('页面异常:',error,flush=True)))
             page.wait_for_selector('.lite-connect:visible')
+            assert page.locator('.lite-device').filter(has_text='Lite测试服务器').count()==0
+            httpx.post(f'http://127.0.0.1:{port}/api/lan/local/settings',json={'server_enabled':True}).raise_for_status()
+            page.locator('.lite-device').filter(has_text='Lite测试服务器').wait_for(timeout=15000)
             for command in ['start_service','start_aux_service','local_assistant','chat_assistant_api']:
                 assert page.evaluate('name=>window.__TAURI_INTERNALS__.invoke(name).then(()=>false,()=>true)', command)
-            page.locator('.lite-connect [name=address]').fill(f'http://127.0.0.1:{port}')
+            page.screenshot(path=str(tmp_path/'lite-discovery-found.png'),full_page=True)
+            page.locator('.lite-device').filter(has_text='Lite测试服务器').click()
+            assert page.locator('.lite-connect [name=address]').input_value().startswith('http://')
             page.locator('.lite-connect [name=code]').fill('0007')
             page.locator('.lite-connect [type=submit]').click()
             page.wait_for_selector('.lite-connect',state='hidden',timeout=45000)
-            page.wait_for_function("Boolean(window.MinimaxLite?.ready)",timeout=45000)
+            try:
+                page.wait_for_function("Boolean(window.MinimaxLite?.ready)",timeout=45000)
+            except Exception:
+                print('连接窗口状态:',page.locator('.lite-connect').inner_text(),flush=True)
+                print('当前原生状态:',page.evaluate("window.__TAURI__.core.invoke('lan_client_state').then(s=>({error:s.server_error,discovery:s.discovery_error,server:s.server}))"),flush=True)
+                page.screenshot(path=str(tmp_path/'connection-failure.png'),full_page=True)
+                raise
             assert page.locator('.dock [data-target]').count()==5
+            if os.environ.get('MINIMAX_LITE_DISCOVERY_ONLY'):
+                assert page.evaluate("window.MinimaxLan.server.device_name")=='Lite测试服务器'
+                page.screenshot(path=str(tmp_path/'lite-discovery-connected.png'),full_page=True)
+                assert not errors,errors
+                return
             for name in ['overview','image','workbench','works','settings']:
                 page.locator(f'.dock [data-target="{name}"]').click()
                 page.wait_for_selector(f'[data-page="{name}"].active',timeout=10000)
@@ -75,6 +93,7 @@ def test_lite_native_delivery(tmp_path):
             storage=page.locator('[data-setting-pane=works-storage]')
             assert storage.locator('[data-pick-storage]').is_visible()
             assert storage.locator('[data-open-storage]').is_visible()
+            page.wait_for_function("expected=>document.querySelector('[data-setting-pane=works-storage] [name=works_directory]').value===expected",arg=str(destination))
             destination=destination/'selected';destination.mkdir()
             storage.locator('[name=works_directory]').fill(str(destination))
             storage.locator('[data-save-storage]').click()

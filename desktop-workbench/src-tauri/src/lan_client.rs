@@ -110,6 +110,10 @@ impl NativeClient {
 
     fn config(&self) -> Result<Value, String> {
         let _lock = self.config_lock.lock().map_err(io_error)?;
+        self.load_config()
+    }
+
+    fn load_config(&self) -> Result<Value, String> {
         let path = self.config_path();
         if path.is_file() {
             return serde_json::from_slice(&fs::read(path).map_err(io_error)?).map_err(io_error);
@@ -141,8 +145,8 @@ impl NativeClient {
     }
 
     fn save(&self, changes: Value) -> Result<Value, String> {
-        let mut cfg = self.config()?;
         let _lock = self.config_lock.lock().map_err(io_error)?;
+        let mut cfg = self.load_config()?;
         for (key, value) in changes.as_object().ok_or("配置必须是对象")? {
             cfg[key] = value.clone();
         }
@@ -200,13 +204,14 @@ impl NativeClient {
     }
 
     fn refresh_server(&self) -> Result<Value, String> {
-        let mut cfg = self.config()?;
+        let _lock = self.config_lock.lock().map_err(io_error)?;
+        let mut cfg = self.load_config()?;
         if let Some(peer) = self.devices().iter().find(|peer| {
             peer["device_id"] == cfg["server"]["device_id"] && !cfg["server"].is_null()
         }) {
             if cfg["server"]["base_url"] != peer["base_url"] {
                 cfg["server"]["base_url"] = peer["base_url"].clone();
-                cfg = self.save(json!({"server":cfg["server"]}))?;
+                self.write_config(&cfg)?;
             }
         }
         Ok(cfg)
@@ -308,9 +313,10 @@ impl NativeClient {
             .bind(&SocketAddr::from(([0, 0, 0, 0], self.discovery_port)).into())
             .map_err(io_error)?;
         let socket: UdpSocket = socket.into();
-        socket
-            .join_multicast_v4(&GROUP, &Ipv4Addr::UNSPECIFIED)
-            .map_err(io_error)?;
+        super::lan_interfaces::configure_socket(&socket)?;
+        let interfaces=super::lan_interfaces::interfaces()?;
+        for interface in &interfaces { socket.join_multicast_v4(&GROUP,&interface.address).map_err(io_error)?; }
+        socket.set_broadcast(true).map_err(io_error)?;
         socket.set_multicast_ttl_v4(1).map_err(io_error)?;
         socket
             .set_read_timeout(Some(Duration::from_millis(400)))
@@ -331,12 +337,13 @@ impl NativeClient {
                 if !python.is_some_and(|info| info["device_id"] == own["device_id"]) {
                     let mut value = own;
                     value["protocol"] = json!("minimax-lan-v1");
-                    socket
-                        .send_to(
-                            &serde_json::to_vec(&value).map_err(io_error)?,
-                            (GROUP, self.discovery_port),
-                        )
-                        .map_err(io_error)?;
+                    value["discovery_query"]=json!(true);
+                    let bytes=serde_json::to_vec(&value).map_err(io_error)?;
+                    for interface in &interfaces {
+                        socket2::SockRef::from(&socket).set_multicast_if_v4(&interface.address).map_err(io_error)?;
+                        socket.send_to(&bytes,(GROUP,self.discovery_port)).map_err(io_error)?;
+                        if let Some(address)=interface.broadcast {socket.send_to(&bytes,(address,self.discovery_port)).map_err(io_error)?;}
+                    }
                 }
                 sent = Instant::now();
             }
@@ -738,7 +745,8 @@ async fn dispatch(rt: Arc<NativeClient>, request: Request) -> Result<Response, S
     }
     let upstream = builder.send().await.map_err(io_error)?;
     #[cfg(feature = "lite")]
-    if upstream.headers().get("content-type").is_some_and(|value|value.to_str().unwrap_or("").contains("text/html")) {
+    if ["/clone-center/","/image-studio/","/ai-set/"].iter().any(|part|path.contains(*part))
+        && upstream.headers().get("content-type").is_some_and(|value|value.to_str().unwrap_or("").contains("text/html")) {
         let status = upstream.status();
         let html = upstream.text().await.map_err(io_error)?;
         let injection = "<head><script>window.MinimaxLite={apiBase:location.origin};</script><script type=\"module\" src=\"/api/lan/client/media-client.js\"></script>";
@@ -840,6 +848,23 @@ mod tests {
             .local_addr()
             .unwrap()
             .port()
+    }
+
+    #[test]
+    fn concurrent_settings_updates_preserve_other_fields() {
+        let directory=root("parallel-settings");
+        let client=NativeClient::start(directory,port()).unwrap();
+        let workers=(0..16).map(|index|{
+            let client=client.clone();
+            std::thread::spawn(move ||{
+                let mut change=json!({});change[format!("test-setting-{index}")]=json!(index);
+                client.save(change).unwrap();
+            })
+        }).collect::<Vec<_>>();
+        for worker in workers {worker.join().unwrap();}
+        let saved=client.config().unwrap();
+        for index in 0..16 {assert_eq!(saved[format!("test-setting-{index}")],json!(index));}
+        client.stop();
     }
 
     #[test]

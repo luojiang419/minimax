@@ -27,6 +27,7 @@ mod service_upgrade;
 mod canvas;
 mod service_control;
 mod lan_client;
+mod lan_interfaces;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

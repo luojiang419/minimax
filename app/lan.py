@@ -75,8 +75,8 @@ class LanRuntime:
                 'address': address,
                 'port': self.port, 'busy': self.busy(), 'assistant_available': self.local_assistant_info()['enabled'],
                 'assistant_running': self.assistant_active, 'assistant_local': uses_local_model(self.root),
-                'compute_enabled': data['compute_enabled'] and not bool(data['server']),
-                'shared_directory': data['shared_directory']}
+                'compute_enabled': data['compute_enabled'] and not (data['server'] or self.config.cluster_only),
+                'shared_directory': data['shared_directory'], 'cluster_only': self.config.cluster_only}
 
     def busy(self):
         return bool(self.assistant_active) or self.generation_busy()
@@ -124,17 +124,27 @@ class LanRuntime:
 
     def execution_nodes(self):
         own = {'base_url': '', 'device_name': self.config.data['device_name']}
-        peers = self.configured_nodes() if self.config.data['server_enabled'] else [
-            peer for peer in self.discovery.devices() if peer.get('compute_enabled')]
-        return [own, *peers]
+        if self.config.data['server_enabled']:
+            nodes = self.configured_nodes()
+            return nodes if self.config.cluster_only else [*nodes, own]
+        return [own, *(peer for peer in self.discovery.devices() if peer.get('compute_enabled'))]
 
     def node_info(self, node):
         if not node['base_url']:
-            return {**self.info(), 'compute_enabled': True}
+            return {**self.info(), 'compute_enabled': not self.config.cluster_only}
         try:
-            info = self.rpc(node, '/api/lan/info', method='GET', timeout=3)
+            try:
+                info = self.rpc(node, '/api/lan/info', method='GET', timeout=3)
+            except HTTPException as exc:
+                if exc.status_code != 404 or not node.get('configured'):
+                    raise
+                status = self.rpc(node, '/api/status', method='GET', timeout=3)
+                queue = status.get('queue') or {}
+                return {'compute_enabled': status.get('ready') is True,
+                        'busy': bool(queue.get('running_count') or queue.get('queued_count')),
+                        'generation_api': True}
             # 手动添加的原计算 API 保持原有接单能力；LAN 发现端口遵守共享开关。
-            if node.get('configured') and (urlsplit(node['base_url']).port or 80) != info['port']:
+            if node.get('configured') and not info.get('cluster_only') and (urlsplit(node['base_url']).port or 80) != info['port']:
                 info['compute_enabled'] = True
             return info
         except (HTTPException, OSError, ValueError):
@@ -497,11 +507,12 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
     def save_settings(payload: dict, request: Request):
         local(request)
         allowed = {key: value for key, value in payload.items()
-                   if key in {'device_name', 'user_name', 'access_code', 'compute_enabled', 'server_enabled'}}
+                   if key in {'device_name', 'user_name', 'access_code', 'compute_enabled', 'server_enabled', 'cluster_only'}}
         if runtime.config.data['server'] and any(key in allowed for key in ('device_name', 'user_name')):
             runtime.rpc(runtime.config.data['server'], '/api/lan/session/identity',
                         {**runtime.owner(), **{key: allowed[key] for key in ('device_name', 'user_name') if key in allowed}})
-        runtime.config.save(allowed)
+        with runtime.execution_lock:
+            runtime.config.save(allowed)
         if runtime.config.data['compute_enabled'] or runtime.config.data['server_enabled']:
             runtime.start_listener(app)
         return state(request)
@@ -551,7 +562,11 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
         info = runtime.local_assistant_info()
         from .assistant_settings import load_assistant_settings
         enabled = load_assistant_settings(runtime.root / 'config/assistant-settings.json')['enabled']
-        info['optimization_enabled'] = enabled and (info['enabled'] or bool(runtime.configured_nodes()) if runtime.config.data['server_enabled'] else info['enabled'])
+        if runtime.config.cluster_only:
+            info['providers'] = []
+            info['enabled'] = enabled and bool(runtime.assistants.candidates())
+        info['optimization_enabled'] = enabled and (info['enabled'] or not runtime.config.cluster_only and
+            runtime.config.data['server_enabled'] and bool(runtime.configured_nodes()))
         if runtime.config.data['server_enabled']:
             info['enabled'] = info['optimization_enabled']
         return info
@@ -963,8 +978,22 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
                         raise HTTPException(403, '客户机只使用服务器配置，不能修改服务器助手')
                 request.scope['client'] = ('127.0.0.1', request.client.port)
             own = owner or runtime.owner()
-            # 公共 API Key 的生成、计费和作品隔离继续由原接口负责。
+            if runtime.config.cluster_only and method == 'POST' and (
+                owner is not None and path in {'/api/comfy/start', '/api/comfy/restart'}
+                or path in {'/api/image-studio/atlas/jobs', '/api/clone/tasks/depth', '/api/clone/tasks/segment',
+                            '/api/clone/openjutsu/tasks', '/api/clone/queue', '/api/clone/interval-batches'}
+                or path.startswith('/api/image-studio/atlas/jobs/') and path.endswith(('/run', '/retry'))
+                or path.startswith('/api/clone/openjutsu/tasks/') and path.endswith('/upscale')
+                or path.startswith('/api/clone/interval-batches/') and path.endswith('/retry')
+            ):
+                raise HTTPException(409, '仅使用集群算力节点模式下，此操作无法在服务器本机执行')
+            # 公共 API Key 的计费和作品隔离由原接口负责。
             if request.headers.get('authorization') and owner is None:
+                if runtime.config.cluster_only and method == 'POST' and path in {
+                    '/api/generate', '/api/generate-upload', '/api/image-studio/jobs',
+                    '/api/image-studio/local-edits', '/v1/images/generations', '/v1/images/edits'
+                }:
+                    raise HTTPException(409, '请通过工作台或局域网协作提交集群生成任务')
                 return await call_next(request)
             if method == 'DELETE' and path == '/api/job-history/failed':
                 deleted = await asyncio.to_thread(runtime.broker.clear_abnormal_videos, owner and owner['device_id'])
@@ -1014,6 +1043,8 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
                 kind = 'upscale' if path == '/api/upscale' else 'image-edit' if path.endswith('local-edits') else 'image' if 'image-studio' in path else 'clone' if '/clone/' in path else 'video'
                 # 旧深度/区域克隆引用服务器本机的中间任务，继续由原流程执行，保持这些接口和资源关联。
                 if kind == 'clone' and payload.get('input_mode') != 'materials':
+                    if runtime.config.cluster_only:
+                        raise HTTPException(409, '请使用素材参考模式，将克隆任务交给集群算力节点')
                     return await original_task('clone')
                 if path.endswith('generate-prepared'):
                     payload['prepare_prompt'] = True

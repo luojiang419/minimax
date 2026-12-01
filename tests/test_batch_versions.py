@@ -134,3 +134,56 @@ def test_completed_results_survive_earlier_metadata_only_revision_changes(tmp_pa
         view=service.get(batch['id']);assert view['items'][0]['status']=='pending' and len(view['items'][0]['versions'])==1
         assert view['items'][0]['versions'][0]['artifacts']==done['items'][0]['versions'][0]['artifacts']
     finally:service.close()
+
+
+
+
+def test_versioned_batch_uses_lan_queue_and_archives_or_cancels(tmp_path):
+    from app.lan import LanRuntime
+
+    jobs = FakeJobs(tmp_path / 'generated', auto=False)
+    runtime = LanRuntime(tmp_path, jobs, input_dir=tmp_path / 'input', output_dir=jobs.output)
+    runtime.config.save({'server_enabled': True, 'cluster_only': True})
+    owner = {'device_id': 'client', 'device_name': '客户机', 'user_name': '测试用户'}
+
+    def unexpected_local_start():
+        pytest.fail('局域网版本任务不应启动本机后端')
+
+    service = VersionedBatchTasks(jobs, root=tmp_path, output_dir=jobs.output, input_dir=tmp_path / 'input',
+                                  optimize=optimize, poll_seconds=.01, ensure_backend=unexpected_local_start,
+                                  lan_runtime=lambda: runtime)
+    try:
+        data, files = draft()
+        batch = service.create(data, files, lan_owner=owner)
+        keys = [item['key'] for item in batch['items']]
+        enqueue(service, batch, keys)
+        until(lambda: bool(runtime.store.rows('tasks')))
+        queued = runtime.store.rows('tasks')[0]
+        assert queued['owner_id'] == owner['device_id'] and queued['status'] == 'queued'
+        assert queued['payload']['assistant_prepared']
+        assert not jobs.calls
+
+        # 模拟执行节点完成并归档，版本结果从协作作品读取实际文件。
+        source = tmp_path / 'worker-result.mp4'
+        content = b'from-cluster'
+        source.write_bytes(content)
+        work = runtime.storage.publish(source, {
+            'id': uuid.uuid4().hex, 'job_id': queued['id'], 'task_kind': 'video', 'media_type': 'video',
+            'source_filename': source.name, 'source_node': 'http://cluster-node',
+            'owner_id': owner['device_id'], 'device_name': owner['device_name'], 'user_name': owner['user_name'],
+            'created_at': queued['created_at'],
+        })
+        runtime.store.save('tasks', queued['id'], {**queued, 'status': 'done', 'works': [work], 'output': work['output']})
+        until(lambda: len(runtime.store.rows('tasks')) == 2)
+        current = service.get(batch['id'])
+        version = current['items'][0]['versions'][0]
+        assert version['status'] == 'completed'
+        assert (Path(current['directory']) / version['artifacts']['video']).read_bytes() == content
+
+        service.control(batch['id'], 'stop')
+        until(lambda: service.get(batch['id'])['items'][1]['versions'][0]['status'] == 'canceled')
+        second = next(row for row in runtime.store.rows('tasks') if row['id'] != queued['id'])
+        assert second['status'] == 'canceled' and not jobs.calls
+    finally:
+        service.close()
+        runtime.broker.stop()

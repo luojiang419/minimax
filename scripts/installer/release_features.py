@@ -480,6 +480,13 @@ FEATURES.update({
         **{f'{prefix}/demo-runtime.js': ('function lanVideoWorkId(', 'request_id:record.requestId', 'include_upscale=true')
            for prefix in ('desktop-workbench/src', 'web/studio')},
     },
+    'lan-cluster-priority-and-cluster-only': {
+        'app/lan_config.py': ("'cluster_only': False", 'def cluster_only(self):'),
+        'app/lan.py': ('return nodes if self.config.cluster_only else [*nodes, own]', "'generation_api': True"),
+        'app/lan_tasks.py': ('def allocate(self, rows):', 'def generation_api_task(self, row):', 'runtime.config.cluster_only'),
+        **{f'{prefix}/lan-settings.js': ("$('#cluster-only-toggle')", 'cluster_only:!state.cluster_only')
+           for prefix in ('desktop-workbench/src', 'web/studio')},
+    },
     'versioned-startup-dependency-validation': {
         'app/h3_dependencies.py': ('h3-startup-check.json', 'h3-startup-check.lock'),
         **{f'{prefix}/demo-runtime.js': ('const sharedVideo = lanVideoWorkId(work)',)

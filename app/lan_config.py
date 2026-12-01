@@ -60,12 +60,17 @@ class LanConfig:
         self.lock = threading.RLock()
         self.data = {'device_id': uuid.uuid4().hex, 'device_name': socket.gethostname(),
                      'user_name': getpass.getuser(), 'access_code': str(secrets.randbelow(900000) + 100000),
-                     'compute_enabled': False, 'server_enabled': False, 'server': None,
+                     'compute_enabled': False, 'server_enabled': False, 'cluster_only': False, 'server': None,
                      'works_directory': '', 'shared_directory': ''}
         if self.path.exists():
             self.data.update(json.loads(self.path.read_text(encoding='utf-8')))
         else:
             self.save({})
+
+    @property
+    def cluster_only(self):
+        data = self.data
+        return data['server_enabled'] and data['cluster_only']
 
     def save(self, changes: dict):
         with self.lock:
@@ -76,7 +81,7 @@ class LanConfig:
                                             or not changes['access_code'].isascii()
                                             or not changes['access_code'].isdigit()):
                 raise ValueError('访问码请输入数字，可保留前导零')
-            for key in ('compute_enabled', 'server_enabled'):
+            for key in ('compute_enabled', 'server_enabled', 'cluster_only'):
                 if key in changes and type(changes[key]) is not bool:
                     raise ValueError('角色开关必须为布尔值')
             value = {**self.data, **changes}

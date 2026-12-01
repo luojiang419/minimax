@@ -59,13 +59,13 @@ def local_execution():
 def route_prompt(request):
     if _runtime is None or _executing.get():
         return None
-    if _runtime.config.data['server'] or (_runtime.config.data['server_enabled'] and _runtime.configured_nodes()):
+    if _runtime.config.data['server'] or (_runtime.config.data['server_enabled'] and (_runtime.configured_nodes() or _runtime.config.cluster_only)):
         return _runtime.assistants.optimize(request)
     return None
 
 
 def route_image(prompt, references, **options):
-    if _runtime is None or _executing.get() or not _runtime.config.data['server_enabled'] or not _runtime.configured_nodes():
+    if _runtime is None or _executing.get() or not _runtime.config.data['server_enabled'] or not (_runtime.configured_nodes() or _runtime.config.cluster_only):
         return None
     from .assistant_settings import load_assistant_settings
     if not load_assistant_settings(_runtime.root / 'config/assistant-settings.json')['enabled']:
@@ -74,7 +74,7 @@ def route_image(prompt, references, **options):
 
 
 def optimization_available():
-    if _runtime is None or not _runtime.config.data['server_enabled'] or not _runtime.configured_nodes():
+    if _runtime is None or not _runtime.config.data['server_enabled'] or not (_runtime.configured_nodes() or _runtime.config.cluster_only):
         return None
     from .assistant_settings import load_assistant_settings
     return load_assistant_settings(_runtime.root / 'config/assistant-settings.json')['enabled'] and bool(_runtime.assistants.candidates())
@@ -96,7 +96,7 @@ class AssistantBalancer:
                 # 旧版节点不报告助手类型时按本地模型处理，只会更保守地串行。
                 candidates.append({**node, 'info': info, 'local': info.get('assistant_local', True) is not False})
         # 算力节点配置了助手时优先交给节点；无节点助手才使用服务器自己的配置。
-        if not candidates and runtime.local_assistant_info()['enabled']:
+        if not candidates and not runtime.config.cluster_only and runtime.local_assistant_info()['enabled']:
             candidates.append({'base_url': '', 'device_name': runtime.config.data['device_name'], 'info': {},
                                'local': uses_local_model(runtime.root)})
         if any(node['local'] for node in candidates):
@@ -145,7 +145,7 @@ class AssistantBalancer:
             if not node['base_url']:
                 # 与 worker_submit 共用执行锁：检查空闲与登记优化是原子的，生成任务不会在其间接单。
                 with runtime.execution_lock:
-                    if gated and node['local'] and runtime.busy():
+                    if runtime.config.cluster_only or gated and node['local'] and runtime.busy():
                         return None
                     runtime.assistant_active += 1
             self.turn += 1

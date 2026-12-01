@@ -78,6 +78,11 @@ def test_config_access_code_and_role_persistence(tmp_path):
     assert restored.data['access_code'] == '0000000000009'
     assert restored.data['device_id'] == config.data['device_id']
     assert restored.data['compute_enabled'] is True
+    assert restored.cluster_only is False
+    restored.save({'cluster_only': True})
+    assert LanConfig(tmp_path).cluster_only is True
+    restored.save({'server_enabled': False})
+    assert restored.cluster_only is False
     with pytest.raises(ValueError):
         restored.save({'access_code': 'abc'})
 
@@ -460,3 +465,143 @@ def test_manual_upscale_recovers_and_can_be_deleted_while_running(devices):
         assert not canceled['output'] and not canceled.get('works')
         assert not list((server['root'] / 'outputs/web').glob('lan-upscale-input-*.mp4'))
         assert client.get('/api/works/page').json()['items'] == []
+
+
+
+def test_cluster_priority_and_cluster_only_for_host_and_clients(devices):
+    server, worker_b, worker_c, client_a, client_d = devices
+    host = server['url']
+    worker = worker_b['url']
+    secondary = worker_c['url']
+    offline = f'http://127.0.0.1:{free_port()}'
+    panel_path = server['root'] / 'config/control-panel-settings.json'
+
+    def configure(addresses):
+        panel_path.write_text(json.dumps({'compute_nodes': [
+            {'address': address, 'name': name, 'enabled': True} for name, address in addresses
+        ]}), encoding='utf-8')
+
+    def submit(client, prompt):
+        return session.post(client['url'] + '/api/generate', json={'prompt': prompt}).raise_for_status().json()
+
+    def read(task):
+        return session.get(host + '/api/jobs/' + task['id']).raise_for_status().json()
+
+    def wait_done(task):
+        return wait_for(lambda: (lambda row: row if row['status'] == 'done' else None)(read(task)))
+
+    def local_generations():
+        return [event for event in session.get(host + '/test/events').json() if event['type'] == 'generate']
+
+    with httpx.Client(trust_env=False, timeout=10) as session:
+        for client in (client_a, client_d):
+            session.post(client['url'] + '/api/lan/local/connect',
+                         json={'base_url': host, 'access_code': '0007'}).raise_for_status()
+
+        configure([('cloud-priority', worker), ('offline', offline)])
+        state = session.get(host + '/api/lan/local/state').raise_for_status().json()
+        assert state['server_enabled'] and not state['cluster_only']
+        assert state['self']['compute_enabled']
+        first = wait_done(submit(server, '默认模式集群优先'))
+        assert first['execution_device'] == 'cloud-priority' and first['owner_id'] == state['device_id']
+        assert local_generations() == []
+
+        session.post(worker + '/test/busy').raise_for_status()
+        fallback = wait_done(submit(client_a, '集群忙碌时用本机'))
+        assert fallback['execution_device'] == server['name']
+        assert fallback['device_name'] == client_a['name']
+        assert [event['id'] for event in local_generations()] == [fallback['id']]
+
+        # 通过实际页面保存开关，刷新后仍显示正确模式。客户机隐藏服务器设置。
+        from playwright.sync_api import expect, sync_playwright
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True, channel='chrome')
+            page = browser.new_page()
+            page.goto(host + '/test/layout')
+            page.wait_for_function('window.ready===true')
+            toggle = page.get_by_role('switch', name='仅使用集群算力节点')
+            expect(toggle).to_have_attribute('aria-checked', 'false')
+            toggle.click()
+            expect(toggle).to_have_attribute('aria-checked', 'true')
+            page.reload()
+            page.wait_for_function('window.ready===true')
+            expect(toggle).to_have_attribute('aria-checked', 'true')
+            page.goto(client_a['url'] + '/test/layout')
+            page.wait_for_function('window.ready===true')
+            expect(toggle).to_be_hidden()
+            browser.close()
+
+        state = session.get(host + '/api/lan/local/state').raise_for_status().json()
+        assert state['cluster_only'] and not state['self']['compute_enabled']
+        assert LanConfig(server['root']).cluster_only
+        strict = [(node, submit(node, '仅集群：' + node['name'])) for node in (server, client_a, client_d)]
+
+        # 已添加的节点一个繁忙、一个离线，另一台自动发现的空闲节点没有加入集群。
+        time.sleep(2.5)
+        for node, task in strict:
+            waiting = read(task)
+            assert waiting['status'] == 'queued'
+            assert waiting['device_name'] == node['name']
+            assert not waiting.get('execution_device')
+            assert '集群' in waiting['message']
+        assert [event['id'] for event in local_generations()] == [fallback['id']]
+        assert not any(event['type'] == 'generate' for event in session.get(secondary + '/test/events').json())
+
+        assert session.post(client_d['url'] + '/api/comfy/start').status_code == 409
+        rejected = session.post(host + '/api/lan/worker/submit', json={
+            'id': 'foreign', 'kind': 'video', 'owner_id': 'foreign', 'payload': {'prompt': '保持本机空闲'},
+        })
+        assert rejected.status_code == 409
+        assert not any(event['type'] == 'comfy-start' for event in session.get(host + '/test/events').json())
+
+        configure([('cloud-priority', worker), ('cluster-secondary', secondary)])
+        session.delete(worker + '/test/busy').raise_for_status()
+        done = [wait_done(task) for _, task in strict]
+        assert {row['execution_device'] for row in done} == {'cloud-priority', 'cluster-secondary'}
+        assert {row['device_name'] for row in done} == {server['name'], client_a['name'], client_d['name']}
+        for row in done:
+            assert file_digest(row['works'][0]['local_path']) == row['works'][0]['sha256']
+        assert [event['id'] for event in local_generations()] == [fallback['id']]
+
+
+@pytest.mark.parametrize('lose_submission', [False, True])
+def test_legacy_compute_api_submits_once_with_node_assigned_id(devices, lose_submission):
+    server, worker, _, client, _ = devices
+    host = server['url']
+    cloud = worker['url']
+    panel = {'compute_nodes': [{'address': cloud, 'name': 'legacy-cloud', 'enabled': True}]}
+    (server['root'] / 'config/control-panel-settings.json').write_text(json.dumps(panel), encoding='utf-8')
+    with httpx.Client(trust_env=False, timeout=10) as session:
+        session.post(cloud + '/test/legacy-compute', json={'lose_submission': lose_submission}).raise_for_status()
+        assert session.get(cloud + '/api/lan/info').status_code == 404
+        session.post(host + '/api/lan/local/settings', json={'cluster_only': True}).raise_for_status()
+        session.post(client['url'] + '/api/lan/local/connect',
+                     json={'base_url': host, 'access_code': '0007'}).raise_for_status()
+        clone = session.post(host + '/api/clone/tasks/generate', json={'prompt': '需要新版节点',
+                             'input_mode': 'materials'}).raise_for_status().json()
+        item = session.post(client['url'] + '/api/generate', json={'prompt': 'legacy cloud'}).raise_for_status().json()
+        path = '/api/jobs/' + item['id']
+
+        def generated():
+            return [event for event in session.get(cloud + '/test/events').raise_for_status().json() if event['type'] == 'generate']
+
+        def result():
+            return session.get(host + path).raise_for_status().json()
+
+        remote = wait_for(generated)[0]
+        assert remote['id'] != item['id']
+        if lose_submission:
+            failed = wait_for(lambda: (lambda row: row if row['status'] == 'error' else None)(result()))
+            assert '提交结果未确认' in failed['error']
+            time.sleep(2)
+        else:
+            row = wait_for(lambda: (lambda value: value if value['status'] == 'done' else None)(result()))
+            assert row['execution_device'] == 'legacy-cloud'
+            assert row['id'] == item['id']
+            assert row['works'][0]['source_job_id'] == remote['id']
+            content = session.get(client['url'] + row['output']).raise_for_status().content
+            assert hashlib.sha256(content).hexdigest() == row['works'][0]['sha256']
+        assert generated() == [remote]
+        clone_state = session.get(host + '/api/clone/tasks/' + clone['id']).raise_for_status().json()
+        assert clone_state['status'] == 'queued'
+        assert not session.get(host + '/test/events').raise_for_status().json()

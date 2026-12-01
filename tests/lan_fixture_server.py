@@ -24,6 +24,8 @@ jobs = {}
 events = []
 legacy = []
 lose_ack = False
+legacy_compute = False
+lose_submission = False
 VIDEO=Path(os.environ['MINIMAX_LAN_TEST_VIDEO']).read_bytes()
 
 
@@ -131,7 +133,7 @@ def forget_upscales():
 
 @app.post('/api/generate')
 def generate(payload: dict):
-    identifier = payload.get('request_id') or str(uuid.uuid4())
+    identifier = str(uuid.uuid4()) if legacy_compute else payload.get('request_id') or str(uuid.uuid4())
     row = {'id': identifier, 'status': 'running', 'created_at': time.time(), 'prompt': payload['prompt'],
            'output': '/outputs/' + identifier + '.mp4'}
     if payload.get('_fixture_unsafe'):
@@ -174,7 +176,9 @@ def generate_image(payload:dict):
 
 @app.get('/api/image-studio/jobs/{identifier}')
 def image_job(identifier):
-    row=jobs[identifier]
+    row=jobs.get(identifier)
+    if row is None:
+        raise HTTPException(404, '图片任务不存在')
     if time.time()-row['created_at']>1.6 and row['status'] not in {'completed','canceled','failed'}:
         row['status']='canceled' if row['_partial'] else 'completed'
         images.directory.mkdir(parents=True,exist_ok=True)
@@ -309,6 +313,20 @@ def become_idle():
     return {'busy':False}
 
 
+@app.post('/test/legacy-compute')
+def use_legacy_compute(payload:dict):
+    global legacy_compute, lose_submission
+    legacy_compute = True
+    lose_submission = payload.get('lose_submission', False)
+    return {'enabled': True}
+
+
+@app.post('/api/comfy/start')
+def start_comfy():
+    events.append({'type': 'comfy-start'})
+    return {'started': True}
+
+
 @app.post('/test/legacy')
 def legacy_works(payload:dict):
     legacy[:]=[{'id':'legacy-'+str(index),'filename':f'legacy-{index}.mp4','media_type':'video','created_at':index+1} for index in range(payload['count'])]
@@ -363,10 +381,19 @@ from app.works_batch import install_routes as install_batches
 install_batches(app,FakeJobs(),root/'outputs/web',upscale,upscale_status)
 @app.middleware('http')
 async def interrupted_confirmation(request,call_next):
-    global lose_ack
+    from fastapi.responses import JSONResponse
+    global lose_ack, lose_submission
+    path = request.url.path
+    if legacy_compute:
+        if path == '/api/lan/info':
+            return JSONResponse({'detail': 'Not Found'}, status_code=404)
+        # 旧版夹具直接执行生成接口，跳过现代局域网调度中间件。
+        request.scope['headers'] = [*request.scope['headers'], (b'x-minimax-lan-execute', runtime.internal_key.encode())]
     response=await call_next(request)
+    if lose_submission and request.method == 'POST' and path == '/api/generate' and response.status_code == 200:
+        lose_submission = False
+        return JSONResponse({'detail': '模拟已提交但生成回包丢失'}, status_code=503)
     if lose_ack and request.method=='POST' and request.url.path.startswith('/api/lan/worker/confirm/') and response.status_code==200:
-        from fastapi.responses import JSONResponse
         lose_ack=False
         return JSONResponse({'detail':'模拟已删除但确认回包丢失'},status_code=503)
     return response

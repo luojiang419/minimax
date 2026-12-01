@@ -25,6 +25,7 @@ ADAPTERS = {
     'clone': ('/api/clone/tasks/generate', '/api/clone/tasks/'),
     'upscale': ('/api/upscale', '/api/upscale/'),
 }
+GENERATION_API_KINDS = {'video', 'image'}
 DISPLAY_FIELDS = frozenset(('mode', 'prompt', 'user_brief', 'prompt_plan', 'resolution', 'duration', 'steps', 'seed',
                            'workflow_id', 'model', 'size', 'optimize_prompt', 'transparent', 'filename'))
 RESULT_FIELDS = DISPLAY_FIELDS | frozenset(('status', 'phase', 'message', 'progress', 'percent', 'error', 'started_at',
@@ -47,6 +48,7 @@ class LanTaskBroker:
         self.thread = None
         self.pool = ThreadPoolExecutor(max_workers=16, thread_name_prefix='lan-task')
         self.pending = {}
+        self.allocation = None
 
     def create(self, kind, payload, owner):
         payload = self.runtime.archive_inputs(payload, kind)
@@ -95,6 +97,8 @@ class LanTaskBroker:
         if row['status'] == 'queued':
             queue = [task for task in self.runtime.store.rows('tasks') if task['status'] == 'queued']
             queue.sort(key=lambda task: task['created_at'])
+            if not row['node'] and self.runtime.config.cluster_only:
+                item['message'] = '等待可执行此任务的空闲集群算力节点'
             item['jobs_ahead'] = next((i for i, task in enumerate(queue) if task['id'] == row['id']), 0)
         return item
 
@@ -141,6 +145,8 @@ class LanTaskBroker:
                 if previous['owner_id'] != request['owner_id'] or not previous.get('canceled_before_submit') and previous.get('fingerprint') != fingerprint:
                     raise HTTPException(409, '任务 ID 已用于其他生成请求')
                 return previous
+            if runtime.config.cluster_only:
+                raise HTTPException(409, '服务器本机已停用任务执行')
             if runtime.busy() or (request.get('owner_id') != runtime.config.data['device_id'] and runtime.own_pending()):
                 raise HTTPException(409, '本机正在处理自己的任务，暂不接单')
             packed = {**request['payload'], 'request_id': identifier} if kind == 'upscale' else request['payload']
@@ -166,7 +172,7 @@ class LanTaskBroker:
         except HTTPException as exc:
             if row['kind'] != 'upscale' or exc.status_code != 404:
                 raise
-            if resume_upscale:
+            if resume_upscale and not self.runtime.config.cluster_only:
                 raw = self.runtime.local_request(ADAPTERS['upscale'][0], {'filename': row['temporary_source']})
                 row['raw_id'] = raw['task_id']
             else:
@@ -206,7 +212,12 @@ class LanTaskBroker:
             cache = runtime.root / 'outputs/lan-transfers'
             cache.mkdir(parents=True, exist_ok=True)
             staged = cache / f"{row['id']}-{index}{suffix}"
-            runtime.download(row['node'], f"/api/lan/worker/media/{row['id']}/{index}", staged)
+            if row['node'].get('generation_api'):
+                from .lan import url_path
+                media_path = url_path(path)
+            else:
+                media_path = f"/api/lan/worker/media/{row['id']}/{index}"
+            runtime.download(row['node'], media_path, staged)
             image = worker['record'].get('images', [{}] * len(paths))[index] if row['kind'].startswith('image') else {}
             with self.lock if row['kind'] == 'upscale' else nullcontext():
                 if row['kind'] == 'upscale' and runtime.store.get('tasks', row['id'])['cancel_requested']:
@@ -224,49 +235,115 @@ class LanTaskBroker:
             staged.unlink()
             works.append(work)
         # 执行端逐件核对 SHA 后才删除；归档失败时不会发送确认。
-        if row['node'].get('base_url'):
+        if row['node'].get('base_url') and not row['node'].get('generation_api'):
             runtime.rpc(row['node'], '/api/lan/worker/confirm/' + row['id'],
                         {'files': [{'sha256': work['sha256'], 'size': work['size']} for work in works]})
         elif row['kind'] == 'upscale':
             (runtime.storage.output_dir / worker['temporary_source']).unlink(missing_ok=True)
         return works
 
+    def generation_api_task(self, row):
+        runtime = self.runtime
+        node, identifier, kind = row['node'], row['id'], row['kind']
+        submit_path, status_prefix = ADAPTERS[kind]
+        remote_id = node.get('remote_id')
+        if node.get('submission_started'):
+            # 旧版节点可能忽略 request_id。收到响应后始终使用节点返回的 ID。
+            status_path = status_prefix + (remote_id or identifier)
+            try:
+                raw = runtime.rpc(node, status_path, method='GET')
+            except HTTPException as exc:
+                if exc.status_code != 404 or remote_id:
+                    raise
+                raw = {'status': 'failed' if kind == 'image' else 'error',
+                       'error': '云节点提交结果未确认，请在节点上查看任务记录'}
+            if row['cancel_requested'] and raw['status'] not in FINAL:
+                if kind == 'image':
+                    raw = runtime.rpc(node, status_path + '/cancel', {})
+                else:
+                    raw = runtime.rpc(node, status_path, method='DELETE')
+        elif row['cancel_requested']:
+            raw = {'status': 'canceled', 'message': '接收前已取消'}
+        else:
+            payload = runtime.pack(row['payload'], kind)
+            with self.lock:
+                current = runtime.store.get('tasks', identifier)
+                row['cancel_requested'] = current['cancel_requested']
+                if row['cancel_requested']:
+                    return {'kind': kind, 'raw_id': identifier,
+                            'record': {'status': 'canceled', 'message': '接收前已取消'}}
+                # 请求发出后本地可能断线或重启，保存提交状态以免再次生成。
+                node['submission_started'] = True
+                runtime.store.save('tasks', identifier, row)
+            try:
+                raw = runtime.rpc(node, submit_path, {**payload, 'request_id': identifier})
+            except HTTPException as exc:
+                if exc.status_code not in {400, 401, 403, 404, 405, 413, 415, 422}:
+                    raise
+                raw = {'status': 'failed' if kind == 'image' else 'error', 'error': str(exc.detail)}
+            remote_id = raw.get('id')
+            if remote_id:
+                with self.lock:
+                    row['cancel_requested'] = runtime.store.get('tasks', identifier)['cancel_requested']
+                    node['remote_id'] = remote_id
+                    runtime.store.save('tasks', identifier, row)
+        return {'kind': kind, 'raw_id': remote_id or raw.get('id', identifier), 'record': raw}
+
+    def collaboration_task(self, row):
+        runtime = self.runtime
+        node, identifier = row['node'], row['id']
+        cancel_path = '/api/lan/worker/cancel/' + identifier
+        identity = {'kind': row['kind'], 'owner_id': row['owner_id']}
+        if row['kind'] == 'upscale' and row['cancel_requested']:
+            return runtime.rpc(node, cancel_path, identity)
+        worker = runtime.rpc(node, '/api/lan/worker/task/' + identifier, method='GET')
+        if row['cancel_requested'] and (worker is None or worker['record']['status'] not in FINAL):
+            return runtime.rpc(node, cancel_path, identity)
+        if worker is None:
+            return runtime.rpc(node, '/api/lan/worker/submit', {
+                'id': identifier, **identity, 'payload': runtime.pack(row['payload'], row['kind'])})
+        return worker
+
+    def allocate(self, rows):
+        runtime = self.runtime
+        reserved = {task['node']['base_url'] for task in rows if task['node']}
+        available = []
+        waiting = [task['kind'] for task in rows if not task['node']]
+        for node in runtime.execution_nodes():
+            if node['base_url'] in reserved:
+                continue
+            info = runtime.node_info(node)
+            generation_api = info.get('generation_api', False)
+            if info.get('compute_enabled') and not info.get('busy'):
+                index = next((i for i, kind in enumerate(waiting)
+                              if not generation_api or kind in GENERATION_API_KINDS), None)
+                if index is None:
+                    continue
+                available.append({**node, 'device_id': info.get('device_id'), 'generation_api': generation_api})
+                waiting.pop(index)
+                if not waiting:
+                    break
+        with self.lock:
+            for row in rows:
+                if row['node'] or not available:
+                    continue
+                current = runtime.store.get('tasks', row['id'])
+                if not current or current['node'] or current['status'] in FINAL or current['cancel_requested']:
+                    continue
+                for index, node in enumerate(available):
+                    if node['generation_api'] and current['kind'] not in GENERATION_API_KINDS:
+                        continue
+                    current['node'] = available.pop(index)
+                    runtime.store.save('tasks', row['id'], current)
+                    break
+
     def sync(self, identifier):
         runtime = self.runtime
         row = runtime.store.get('tasks', identifier)
         try:
-            if not row['node']:
-                candidates = runtime.execution_nodes()
-                for node in candidates:
-                    info = runtime.node_info(node)
-                    if info.get('busy') or not info.get('compute_enabled'):
-                        continue
-                    # 分配先持久化；网络返回不确定时继续查询同一节点，不迁移同一任务。
-                    with self.lock:
-                        current = runtime.store.get('tasks', identifier)
-                        if current['status'] in FINAL or current['cancel_requested']:
-                            return
-                        row['node'] = {**node, 'device_id': info.get('device_id')}
-                        runtime.store.save('tasks', identifier, row)
-                    break
-                if not row['node']:
-                    return
             node = row['node']
             row['cancel_requested'] = runtime.store.get('tasks', identifier)['cancel_requested']
-            if row['kind'] == 'upscale' and row['cancel_requested']:
-                worker = runtime.rpc(node, '/api/lan/worker/cancel/' + identifier, {'kind': row['kind'], 'owner_id': row['owner_id']})
-            else:
-                worker = runtime.rpc(node, '/api/lan/worker/task/' + identifier, method='GET')
-            if worker is None:
-                if row['cancel_requested']:
-                    worker = runtime.rpc(node, '/api/lan/worker/cancel/' + identifier,
-                                         {'kind': row['kind'], 'owner_id': row['owner_id']})
-                else:
-                    worker = runtime.rpc(node, '/api/lan/worker/submit', {
-                        'id': identifier, 'kind': row['kind'], 'owner_id': row['owner_id'],
-                        'payload': runtime.pack(row['payload'], row['kind'])})
-            elif row['cancel_requested'] and row['kind'] != 'upscale' and worker['record']['status'] not in FINAL:
-                worker = runtime.rpc(node, '/api/lan/worker/cancel/' + identifier, {'kind': row['kind'], 'owner_id': row['owner_id']})
+            worker = self.generation_api_task(row) if node.get('generation_api') else self.collaboration_task(row)
             if worker:
                 raw = worker['record']
                 metadata = {key: row[key] for key in ('id', 'kind', 'lan', 'owner_id', 'device_name', 'user_name',
@@ -320,7 +397,7 @@ class LanTaskBroker:
                 row['cancel_requested'] = runtime.store.get('tasks', identifier)['cancel_requested']
                 runtime.store.save('tasks', identifier, row)
         except HTTPException as exc:
-            if exc.status_code == 409 and row['status'] == 'queued':
+            if exc.status_code == 409 and row['status'] == 'queued' and not node.get('submission_started'):
                 row['node'] = None
                 runtime.store.save('tasks', identifier, row)
             elif exc.status_code in {400, 422}:
@@ -338,14 +415,10 @@ class LanTaskBroker:
         rows = [row for row in self.runtime.store.rows('tasks') if row['status'] not in FINAL]
         own = self.runtime.config.data['device_id']
         rows.sort(key=lambda row: (row['owner_id'] != own, row['created_at']))
-        # 同一节点只进行一笔分配；工作线程并行同步其他节点已在执行的任务。
+        if any(not row['node'] for row in rows) and (self.allocation is None or self.allocation.done()):
+            self.allocation = self.pool.submit(self.allocate, rows)
         for row in rows:
-            if row['id'] in self.pending and not self.pending[row['id']].done():
-                continue
-            if row['node']:
-                self.pending[row['id']] = self.pool.submit(self.sync, row['id'])
-            elif not any(not future.done() for key, future in self.pending.items()
-                         if not (self.runtime.store.get('tasks', key) or {}).get('node')):
+            if row['node'] and (row['id'] not in self.pending or self.pending[row['id']].done()):
                 self.pending[row['id']] = self.pool.submit(self.sync, row['id'])
         self.pending = {key: value for key, value in self.pending.items() if not value.done()}
 

@@ -1492,6 +1492,8 @@ def _lan_extra_busy():
         return any(not future.done() for _, future in _upscale_tasks.values())
 lan = install_lan(app, jobs, root=ROOT_DIR, input_dir=COMFY_INPUT_DIR, output_dir=WEB_OUTPUT_DIR,
                   image_studio=image_studio, clone_manager=clone_manager, busy_extra=_lan_extra_busy)
+if cluster is not None:
+    cluster.local_compute_enabled = lambda: not lan.config.cluster_only
 app.add_middleware(
     DesktopCors,
     allow_origins=["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"],

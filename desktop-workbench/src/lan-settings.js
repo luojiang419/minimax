@@ -73,7 +73,7 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
           $('#connect-dialog p').textContent = `${device.device_name} · ${device.base_url}`;
           $('#remote-code').value = ''; $('#connect-dialog').showModal();
         };
-        card.querySelector('.server-connect small').textContent = device.self ? '本机也是团队的计算节点' : connected ? '本机任务由此服务器处理' : '连接后由服务器统一处理任务';
+        card.querySelector('.server-connect small').textContent = device.self ? (state.cluster_only ? '任务全部交给集群节点' : '优先使用已添加的集群节点') : connected ? '本机任务由此服务器处理' : '连接后由服务器统一处理任务';
         serverParent.insertBefore(card, nodes);
       } else {
         const card = nodeTemplate.cloneNode(true);
@@ -101,6 +101,7 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
   }
   function renderState() {
     const connected = Boolean(state.server);
+    const clusterOnly = state.server_enabled && Boolean(state.cluster_only);
     $('#server-toggle').disabled=connected;$('#save-device').disabled=false;$('#route-badge').hidden=false;
     pane.classList.toggle('local-server', state.server_enabled);
     if (!shadow.activeElement?.matches('input')) {
@@ -109,18 +110,20 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
     }
     $('.device-address strong').textContent = state.self.address||(state.native_client?'客户端模式 · 自动发现':'未连接局域网');
     $('#code-help').textContent=state.native_client?'启用本机服务器后，其他设备可凭访问码连接':'其他设备连接时需输入访问码';
-    $('#compute-toggle').setAttribute('aria-checked', String(state.compute_enabled && !connected));
+    $('#compute-toggle').setAttribute('aria-checked', String(state.compute_enabled && !connected && !clusterOnly));
     $('#compute-toggle').disabled = connected || state.server_enabled;
     $('#server-toggle').setAttribute('aria-checked', String(state.server_enabled));
-    $('#compute-badge').textContent = connected ? '本机不计算' : state.server_enabled ? '服务器算力' : state.compute_enabled ? '已加入算力池' : '未共享';
-    $('#compute-badge').classList.toggle('green',state.compute_enabled&&!connected);
+    $('#cluster-only-role').hidden = !state.server_enabled;
+    $('#cluster-only-toggle').setAttribute('aria-checked', String(clusterOnly));
+    $('#compute-badge').textContent = connected ? '本机不计算' : clusterOnly ? '本机算力停用' : state.server_enabled ? '备用算力' : state.compute_enabled ? '已加入算力池' : '未共享';
+    $('#compute-badge').classList.toggle('green',state.compute_enabled&&!connected&&!clusterOnly);
     $('#server-badge').textContent = state.server_enabled ? '已开启' : '未开启';
     $('#server-badge').classList.toggle('green', state.server_enabled);
-    $('#compute-description').textContent = connected ? '任务和提示词优化均使用服务器，本机助手不可选、本机不计算。' : state.server_enabled ? '服务器包含本机算力，提示词优化自动分担至节点助手。' : '仅在本机空闲时接收其他设备的任务，本机任务优先。';
+    $('#compute-description').textContent = connected ? '任务和提示词优化均使用服务器，本机助手不可选、本机不计算。' : clusterOnly ? '服务器只调度任务，本机算力已停用。' : state.server_enabled ? '优先使用集群节点，节点无空闲算力时使用本机。' : '仅在本机空闲时接收其他设备的任务，本机任务优先。';
     $('#local-status').textContent = connected ? '客户端 · 本机不参与计算' : state.self.busy ? '本机忙碌 · 暂不接单' : state.server_enabled ? '服务器在线' : state.compute_enabled ? '空闲 · 可接收任务' : '在线 · 未共享算力';
     $('#route-title').textContent = connected ? `已连接 · ${state.server.device_name}` : state.server_enabled ? `服务器模式 · ${state.device_name}` : '自主计算 · 空闲算力自动协作';
-    $('#route-description').textContent = connected ? '所有任务由服务器调度；客户机只使用服务器助手，提示词优化由服务器分配给节点助手。' : state.server_enabled ? '统一接收团队任务，生成与助手优化分别分配负载，超出算力容量自动排队。' : '本机任务优先，多个任务自动分配给局域网内的空闲设备。';
-    $('#route-badge').textContent = state.server_enabled ? '本机 + 集群节点' : '本机参与计算';
+    $('#route-description').textContent = connected ? '所有任务由服务器调度；客户机只使用服务器助手，提示词优化由服务器分配给节点助手。' : clusterOnly ? '本机与团队任务均由集群节点执行，无可用节点时自动排队。' : state.server_enabled ? '优先分配给空闲集群节点，本机可在空闲时补充算力。' : '本机任务优先，多个任务自动分配给局域网内的空闲设备。';
+    $('#route-badge').textContent = clusterOnly ? '仅集群节点' : state.server_enabled ? '集群优先' : '本机参与计算';
     $('#disconnect').hidden = !connected;
     $('#shared-works').hidden = !(connected || state.server_enabled);
     $('#works-path').textContent = (connected ? state.server.shared_directory : state.shared_directory) || '尚未配置共享访问路径';
@@ -147,7 +150,7 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
   async function apply(next) {
     state = next;
     renderState();
-    const nextSignature = JSON.stringify([state.server, state.server_enabled, state.compute_enabled, state.assistant]);
+    const nextSignature = JSON.stringify([state.server, state.server_enabled, state.compute_enabled, state.cluster_only, state.assistant]);
     if (nextSignature !== signature) {signature=nextSignature; await onChange(state);}
     await renderQueue();
   }
@@ -164,6 +167,12 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
   });
   $('#compute-toggle').onclick = action(async()=>{if(state.native_client&&!state.compute_enabled&&activateLocal)await activateLocal();await apply(await post('/api/lan/local/settings',{compute_enabled:!state.compute_enabled}));});
   $('#server-toggle').onclick = action(async()=>{if(state.native_client&&!state.server_enabled&&activateLocal)await activateLocal();await apply(await post('/api/lan/local/settings',{server_enabled:!state.server_enabled}));});
+  $('#cluster-only-toggle').onclick = action(async()=>{
+    const toggle=$('#cluster-only-toggle');
+    toggle.disabled=true;
+    try {await apply(await post('/api/lan/local/settings',{cluster_only:!state.cluster_only}));}
+    finally {toggle.disabled=false;}
+  });
   $('#disconnect').onclick = action(async()=>apply(await post('/api/lan/local/disconnect')));
   $('#reveal-code').onclick = () => {const reveal=$('#access-code').type==='password';$('#access-code').type=reveal?'text':'password';$('#reveal-code').textContent=reveal?'隐藏':'显示';};
   $('#connect-form').onsubmit = async event => {

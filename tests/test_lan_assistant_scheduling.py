@@ -20,7 +20,7 @@ def make_runtime(tmp_path, *, local=True, nodes=(), infos=None, tasks=()):
     state = SimpleNamespace(generating=False)
     runtime = SimpleNamespace(
         root=tmp_path, assistant_active=0, execution_lock=threading.RLock(), state=state,
-        config=SimpleNamespace(data={'server': None, 'server_enabled': True, 'device_name': 'server', 'device_id': 'server-id'}),
+        config=SimpleNamespace(cluster_only=False, data={'server': None, 'server_enabled': True, 'device_name': 'server', 'device_id': 'server-id'}),
         store=SimpleNamespace(rows=lambda table: list(tasks)),
         configured_nodes=lambda: list(nodes),
         local_assistant_info=lambda: {'enabled': True},

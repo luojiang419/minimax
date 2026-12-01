@@ -62,7 +62,7 @@ class VersionedBatchTasks(BatchTasks):
             versions=item['versions']
             for version in versions:
                 if version.get('actual_settings',{}).get('seed') is not None:version['actual_settings']['seed']=str(version['actual_settings']['seed'])
-                job=self.jobs.get(version.get('job_id')) if version.get('job_id') else None
+                job=self.generation_job(version['job_id']) if version.get('job_id') else None
                 if job:
                     state=record(job);version['progress']=100 if version['status']=='completed' else min(99,max(version.get('progress',0),state.get('progress') or 0));version['message']=state.get('message','')
                     version['elapsed_seconds']=state.get('elapsed_seconds') or version.get('elapsed_seconds')
@@ -182,8 +182,8 @@ class VersionedBatchTasks(BatchTasks):
             for path in created:path.unlink(missing_ok=True)
             raise
 
-    def create(self,metadata,uploads,document=None):
-        if metadata.get('schema')!=SCHEMA:return super().create(metadata,uploads,document)
+    def create(self,metadata,uploads,document=None,*,lan_owner=None):
+        if metadata.get('schema')!=SCHEMA:return super().create(metadata,uploads,document,lan_owner=lan_owner)
         request_id=str(uuid.UUID(metadata.get('request_id','')));name,settings,assets,items,text=self._draft(metadata)
         signature=hashlib.sha256(json.dumps(metadata,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
         with self.lock:
@@ -195,6 +195,7 @@ class VersionedBatchTasks(BatchTasks):
             identifier=str(uuid.uuid4());folder=name
             if (self.directory/folder).exists():folder=f'{name}-{time.strftime("%Y%m%d-%H%M%S")}-{identifier[:6]}'
             batch={'schema':SCHEMA,'id':identifier,'request_id':request_id,'signature':signature,'name':name,'folder':folder,'created_at':time.time(),'updated_at':time.time(),'status':'ready','revision':0,'mode':metadata.get('mode','manual'),'settings':settings,'document_text':text,'document_path':None,'assets':[],'items':items,'submissions':{},'next_sequence':1,'error':None}
+            if lan_owner:batch['lan_owner']=lan_owner
             target=self.folder(batch);target.mkdir()
             try:
                 for part in ('图片','视频','提示词','文档'):(target/part).mkdir()
@@ -285,12 +286,7 @@ class VersionedBatchTasks(BatchTasks):
         return self.get(identifier)
 
     def _archive_version(self,batch,item,version,job):
-        url=str(job.get('output',''))
-        from urllib.parse import unquote
-        url=unquote(url).replace('\\','/')
-        if not url.startswith('/outputs/'):raise ValueError('生成结果路径无效')
-        source=(self.output_dir/url[len('/outputs/'):]).resolve()
-        if not source.is_relative_to(self.output_dir) or not source.is_file():raise ValueError('生成视频不存在或不属于输出目录')
+        source=self.generated_file(job)
         snapshot=version['snapshot'];stem=video_stem(item['label'],snapshot['references']);relative=f'视频/{item["label"]}/V{version["number"]}/{stem}{source.suffix.lower()}';target=self.folder(batch)/relative;target.parent.mkdir(parents=True,exist_ok=True)
         temporary=target.with_name(target.name+'.new');shutil.copy2(source,temporary);temporary.replace(target)
         actual={key:job.get(key) for key in ('resolution','duration','steps','seed','reference_model','acceleration_mode')};elapsed=job.get('elapsed_seconds')
@@ -322,13 +318,13 @@ class VersionedBatchTasks(BatchTasks):
                 entries=sorted([(i,v) for i in batch['items'] for v in i['versions'] if v['status'] not in ITEM_FINAL],key=lambda pair:pair[1]['sequence'])
                 active=next(((i,v) for i,v in entries if v.get('job_id')),None)
                 if active:
-                    item,version=active;job=self.jobs.get(version['job_id'])
+                    item,version=active;job=self.generation_job(version['job_id'])
                     if not job:
                         if version['status']=='submitting' and batch['status']=='running':
-                            effective={**batch,'settings':version['snapshot']['settings']};payload,_=self._payload(effective,{**version['snapshot'],'key':item['key']});payload['prompt']=version['optimized'];self.ensure_backend();job=self.jobs.create(payload,request_id=version['job_id'])
+                            effective={**batch,'settings':version['snapshot']['settings']};payload,_=self._payload(effective,{**version['snapshot'],'key':item['key']});payload['prompt']=version['optimized'];job=self.submit_generation(batch,payload,version['job_id'])
                         else:self._version_update(identifier,version['key'],status='failed',error='生成记录丢失，请核对后重试');continue
                     job=record(job)
-                    if batch['status']=='stopping' and job['status'] not in FINAL:job=record(self.jobs.cancel(version['job_id']))
+                    if batch['status']=='stopping' and job['status'] not in FINAL:job=record(self.generation_job(version['job_id'],cancel=True))
                     if job['status']=='done':self._archive_version(batch,item,version,job)
                     elif job['status'] in {'error','canceled'}:self._version_update(identifier,version['key'],status='canceled' if job['status']=='canceled' else 'failed',error=str(job.get('error') or job.get('message') or '生成失败')[:3000],completed_at=time.time())
                     else:
@@ -357,11 +353,11 @@ class VersionedBatchTasks(BatchTasks):
                     self._version_update(identifier,version['key'],optimized=prompt,status='prepared')
                     with self.lock:current=self._get(identifier)
                     if current['status']!='running':continue
-                    self.ensure_backend();job_id=str(uuid.uuid5(uuid.UUID(identifier),version['key']));payload['prompt']=prompt
+                    job_id=str(uuid.uuid5(uuid.UUID(identifier),version['key']));payload['prompt']=prompt
                     with self.lock:
                         current=self._get(identifier)
                         if current['status']!='running':continue
                         self._version_update(identifier,version['key'],job_id=job_id,status='submitting',submitted_at=time.time())
-                        self.jobs.create(payload,request_id=job_id);self._version_update(identifier,version['key'],status='generating')
+                        self.submit_generation(current,payload,job_id);self._version_update(identifier,version['key'],status='generating')
                 except Exception as error:self._version_update(identifier,version['key'],status='failed',error=str(error)[:3000],completed_at=time.time())
         except Exception as error:self._update(identifier,status='partial_failed',error=str(error)[:3000])

@@ -20,7 +20,7 @@ BACKGROUND_FILES = (
     'scripts/qwen21-background-model.json', 'scripts/qwen21-background-dependencies.json',
     'third_party/birefnet/LICENSE', 'requirements-image.txt',
 )
-DESKTOP_FILES = ('desktop-workbench/src-tauri/src/main.rs', 'desktop-workbench/src-tauri/src/source_restore.rs',
+DESKTOP_FILES = ('desktop-workbench/src-tauri/src/main.rs', 'desktop-workbench/src-tauri/src/source_restore.rs', 'desktop-workbench/src-tauri/src/service_python.rs',
                  'desktop-workbench/src-tauri/src/service_upgrade.rs')
 UPGRADE_FILES = ('scripts/installer/close-workbench.ps1', 'app/service_process.py')
 PROMPT_INTENT_FILES = ('app/prompt_intent.py', 'app/prompt_rules/user-intent.json')
@@ -53,7 +53,8 @@ VOSR_SOURCE_FILES = (
     'third_party/vosr2/models/pos_embed.py', 'third_party/vosr2/models/rmsnorm.py',
     'third_party/vosr2/models/swiglu_ffn.py', 'third_party/vosr2/LICENSE', 'third_party/vosr2/UPSTREAM.md',
 )
-ARM64_FILES = ('app/arm64_runtime.py', 'app/arm64_dependencies.py', 'scripts/repair_arm64.py', 'scripts/h3-arm64-dependencies.json')
+ARM64_FILES = ('app/arm64_runtime.py', 'app/arm64_dependencies.py', 'scripts/repair_arm64.py', 'scripts/h3-arm64-dependencies.json',
+               'app/service_python_dependencies.py','scripts/bootstrap_service_python.ps1','scripts/service-python.json')
 BOOTSTRAP_FILES = (
     'app/openjutsu_center.py', 'app/openjutsu_workflow.py',
     'scripts/openjutsu-models.json', 'scripts/openjutsu-runtime.json',
@@ -219,6 +220,8 @@ def validate_image_reference_routing(root: Path) -> None:
 def validate_source(root: Path, stage: Path | None = None) -> dict:
     from app.arm64_dependencies import load as load_arm64
     arm64 = load_arm64(root)
+    from app.service_python_dependencies import load as load_service_python
+    service_python=load_service_python(root)
     for name in BOOTSTRAP_FILES:
         if not (root/name).is_file():
             raise ValueError('缺少跨版本自动补齐文件：' + name)
@@ -333,6 +336,7 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
         raise ValueError("升级包不得夹带MiniMax图片后端依赖，必须从魔搭按需补齐")
     return {"schema": 1, "app_version": json.loads((root / "desktop-workbench/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))["version"],
             'arm64_dependency_version': arm64['version'], 'arm64_manifest_sha256': sha256(root/'scripts/h3-arm64-dependencies.json'),
+            'service_python_version':service_python['version'],'service_python_manifest_sha256':sha256(root/'scripts/service-python.json'),
             "dependency_version": manifest["version"], "manifest_sha256": sha256(manifest_path(root)),
             'installer_sources_sha256': {name: sha256(root / 'scripts/installer' / name)
                                          for name in ('workbench-upgrade.iss', 'h3-bootstrap-files.iss')},
@@ -360,7 +364,7 @@ def check_receipt(root: Path, receipt: Path, installer: Path) -> dict:
 def public_manifest_url(manifest: dict) -> str:
     if manifest.get('feature') == 'h3-arm64':
         return manifest['manifest_url']
-    asset = manifest['archive'] if manifest.get('feature') in {'qwen-background', 'launcher', 'workflow', 'minimax-image'} else manifest['nodes']
+    asset = manifest['archive'] if manifest.get('feature') in {'qwen-background', 'launcher', 'workflow', 'minimax-image','service-python'} else manifest['nodes']
     return asset['urls'][0].rsplit('/', 1)[0] + '/manifest.json'
 
 
@@ -378,7 +382,7 @@ def archive_items(manifest: dict):
     if manifest.get('feature') == 'h3-arm64':
         from app.arm64_dependencies import assets
         return assets(manifest)
-    keys = ('archive',) if manifest.get('feature') in {'qwen-background', 'launcher', 'workflow', 'minimax-image'} else ('nodes', 'backend')
+    keys = ('archive',) if manifest.get('feature') in {'qwen-background', 'launcher', 'workflow', 'minimax-image','service-python'} else ('nodes', 'backend')
     return [(key, manifest[key]) for key in keys]
 
 
@@ -449,7 +453,7 @@ def verify_remote(manifest: dict) -> dict:
     if manifest.get('feature') == 'h3-arm64':
         return {'dependency_version': manifest['version'], 'public_manifest_matches': True,
                 'assets_verified': len(archive_items(manifest))}
-    if manifest.get('feature') in {'qwen-background', 'launcher', 'workflow', 'minimax-image'}:
+    if manifest.get('feature') in {'qwen-background', 'launcher', 'workflow', 'minimax-image','service-python'}:
         return {'dependency_version': manifest['version'], 'public_manifest_matches': True, 'archive_verified': True}
     return {"dependency_version": manifest["version"], "public_manifest_matches": True,
             "nodes_verified": True, "backend_verified": True}
@@ -458,7 +462,10 @@ def verify_remote(manifest: dict) -> dict:
 def publish_dependencies(root: Path, directory: Path, repo: str, manifest_file: Path | None = None) -> dict:
     manifest_file = manifest_file or manifest_path(root)
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
-    if manifest.get('feature') == 'h3-arm64':
+    if manifest.get('feature') == 'service-python':
+        from app.service_python_dependencies import validate as validate_service_python
+        validate_service_python(manifest)
+    elif manifest.get('feature') == 'h3-arm64':
         from app.arm64_dependencies import validate as validate_arm64
         validate_arm64(manifest)
     elif manifest.get('feature') == 'minimax-image':
@@ -535,7 +542,7 @@ def main() -> None:
     parser.add_argument("--publish-dependencies", action="store_true")
     parser.add_argument("--bundle-dir", type=Path)
     parser.add_argument("--repo", default="jiangjiang419/minimaxh3")
-    parser.add_argument("--feature", choices=["qwen", "qwen-background", "launcher", "workflow", "minimax-image", "arm64"], help="单独发布/核验完整兼容快照")
+    parser.add_argument("--feature", choices=["qwen", "qwen-background", "launcher", "workflow", "minimax-image", "arm64", "service-python"], help="单独发布/核验完整兼容快照")
     args = parser.parse_args()
     root = args.root.resolve()
     result = check_receipt(root, args.receipt, args.installer) if args.receipt else validate_source(root, args.stage)
@@ -546,6 +553,8 @@ def main() -> None:
     manifest = json.loads(selected_manifest.read_text(encoding="utf-8"))
     if args.feature == 'arm64':
         selected_manifest = root / 'scripts/h3-arm64-dependencies.json'
+    if args.feature == 'service-python':
+        selected_manifest = root / 'scripts/service-python.json'
     if args.publish_dependencies:
         directory = args.bundle_dir or root / "release/h3-deps" / manifest["version"]
         result["remote"] = publish_dependencies(root, directory, args.repo, selected_manifest)

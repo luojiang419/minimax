@@ -13,7 +13,7 @@ pub(crate) fn pending(root: &Path, version: &str) -> bool {
 }
 
 pub(crate) fn python(root: &Path) -> Option<PathBuf> {
-    ["runtime/python/python.exe", ".venv/Scripts/python.exe"]
+    ["runtime/service-python/python.exe", "runtime/python/python.exe", ".venv/Scripts/python.exe"]
         .iter()
         .map(|name| root.join(name))
         .find(|path| path.is_file())

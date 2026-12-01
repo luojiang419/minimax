@@ -43,6 +43,7 @@ Name: "{app}\logs"; Permissions: users-modify
 ; 本地依赖管理器需要更新项目自带的后端；云端轻量客户端不创建此目录。
 Name: "{app}\vendor\ComfyUI"; Permissions: users-modify; Check: HasLocalComfy or IsArm64Local
 Name: "{app}\runtime\ffmpeg"; Permissions: users-modify; Check: IsArm64Local
+Name: "{app}\runtime\service-python"; Permissions: users-modify; Check: IsArm64Local
 
 [INI]
 Filename: "{app}\config\installer-source.ini"; Section: "AuxRuntime"; Key: "SourceDir"; String: "{src}"
@@ -50,6 +51,8 @@ Filename: "{app}\config\installer-source.ini"; Section: "AuxRuntime"; Key: "Sour
 [Files]
 Source: "{#ProjectRoot}\scripts\installer\close-workbench.ps1"; Flags: dontcopy noencryption
 Source: "{#ProjectRoot}\app\service_process.py"; Flags: dontcopy noencryption
+Source: "{#ProjectRoot}\scripts\bootstrap_service_python.ps1"; Flags: dontcopy noencryption
+Source: "{#ProjectRoot}\scripts\service-python.json"; Flags: dontcopy noencryption
 Source: "{#WorkbenchExe}"; DestDir: "{app}"; DestName: "MiniMax-H3-Workbench.exe"; Flags: ignoreversion
 Source: "{#ProjectRoot}\scripts\start_compute_node.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 #include "h3-bootstrap-files.iss"
@@ -90,11 +93,31 @@ begin
   Result := True;
 end;
 
+function IsArm64Local(): Boolean;
+begin
+  Result := (CompareText(GetEnv('PROCESSOR_ARCHITECTURE'), 'ARM64') = 0) or
+            (CompareText(GetEnv('PROCESSOR_ARCHITEW6432'), 'ARM64') = 0);
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ExitCode: Integer;
 begin
   Result := '';
+  if IsArm64Local() then begin
+    ExtractTemporaryFile('bootstrap_service_python.ps1');
+    ExtractTemporaryFile('service-python.json');
+    WizardForm.StatusLabel.Caption := '正在准备独立服务Python；无需系统Python或旧运行时…';
+    if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+      '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{tmp}\bootstrap_service_python.ps1') +
+      '" -InstallRoot "' + ExpandConstant('{app}') + '" -ManifestPath "' + ExpandConstant('{tmp}\service-python.json') + '" -PrepareOnly',
+      '', SW_SHOW, ewWaitUntilTerminated, ExitCode) then begin
+      Result := '无法启动独立服务Python引导程序。'; Exit;
+    end;
+    if ExitCode <> 0 then begin
+      Result := '独立服务Python准备失败，尚未覆盖应用；请查看 logs\service-python-bootstrap-error.txt。'; Exit;
+    end;
+  end;
   ExtractTemporaryFile('close-workbench.ps1');
   ExtractTemporaryFile('service_process.py');
   Log('Closing old MiniMax H3 Workbench processes before installation');
@@ -115,21 +138,14 @@ begin
       IntToStr(CurProgress) + '|' + IntToStr(MaxProgress), False);
 end;
 
-function IsArm64Local(): Boolean;
-begin
-  Result := ((CompareText(GetEnv('PROCESSOR_ARCHITECTURE'), 'ARM64') = 0) or
-             (CompareText(GetEnv('PROCESSOR_ARCHITEW6432'), 'ARM64') = 0)) and
-    FileExists(ExpandConstant('{app}\runtime\python\python.exe'));
-end;
-
 procedure CurStepChanged(CurStep: TSetupStep);
 var ExitCode: Integer; Parameters: String;
 begin
   if (CurStep = ssPostInstall) and IsArm64Local() then begin
     WizardForm.StatusLabel.Caption := '正在为 ARM64 自动下载资源并执行 H3 生成验收；首次补齐可能较久…';
-    Parameters := '-X utf8 "' + ExpandConstant('{app}\scripts\repair_arm64.py') +
-      '" --root "' + ExpandConstant('{app}') + '" --auto';
-    if not Exec(ExpandConstant('{app}\runtime\python\python.exe'), Parameters,
+    Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\scripts\bootstrap_service_python.ps1') +
+      '" -InstallRoot "' + ExpandConstant('{app}') + '"';
+    if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Parameters,
       ExpandConstant('{app}'), SW_SHOW, ewWaitUntilTerminated, ExitCode) then
       RaiseException('无法启动 ARM64 自动补齐程序，请检查工作台基础运行时。');
     if ExitCode <> 0 then

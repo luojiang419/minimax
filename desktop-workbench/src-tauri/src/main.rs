@@ -5,6 +5,7 @@ mod assistant_api;
 mod batch_archive;
 mod aux_runtime;
 mod source_restore;
+mod service_python;
 mod cloud_h3;
 mod clone_comparison;
 mod platform_session;
@@ -604,6 +605,9 @@ fn start_service_blocking(
     reap_finished_child(&mut service);
 
     let root = project_root()?;
+    if service_python::windows_arm64() && !service_python::ready(&root) {
+        service_python::prepare(&root)?;
+    }
     if service_upgrade::recover(&root, env!("CARGO_PKG_VERSION"))? {
         reap_finished_child(&mut service);
         service_diagnostics::record(&root, "upgrade_services_recovered", serde_json::json!({"version": env!("CARGO_PKG_VERSION")}));
@@ -611,12 +615,7 @@ fn start_service_blocking(
     if SERVICE_EPOCH.load(Ordering::SeqCst) != epoch { return Err("启动已被停止或退出请求取消".into()); }
     if service.child.is_none() && !tcp_ready() {
         let root = project_root()?;
-        let bundled_python = root.join("runtime").join("python").join("python.exe");
-        let python = if bundled_python.is_file() {
-            bundled_python
-        } else {
-            root.join(".venv").join("Scripts").join("python.exe")
-        };
+        let python = service_upgrade::python(&root).unwrap_or_else(||root.join("runtime/python/python.exe"));
         if !python.is_file() {
             return Err(format!(
                 "未找到 Python：{}，安装版请重新安装；开发版请运行 scripts\\prepare_env.ps1",
@@ -2076,9 +2075,7 @@ async fn aux_runtime_available() -> bool {
 // Web API 的启动不依赖本机 CUDA、超分包或模型权重。
 #[tauri::command]
 fn service_runtime_available() -> bool {
-    project_root().ok().is_some_and(|root| {
-        auxiliary_python_candidates(&root).iter().any(|(python, _)| python.is_file())
-    })
+    project_root().ok().is_some_and(|root| service_python::ready(&root))
 }
 
 #[tauri::command]
@@ -2091,6 +2088,10 @@ fn install_aux_runtime_blocking(app: AppHandle, require_cuda: bool) -> Result<bo
     static INSTALL_LOCK: Mutex<()> = Mutex::new(());
     let _install_guard = INSTALL_LOCK.lock().map_err(|_| "辅助运行时安装锁定失败".to_string())?;
     let root = project_root()?;
+    if service_python::windows_arm64() && !require_cuda {
+        service_python::prepare(&root)?;
+        return Ok(true);
+    }
     let python_ready = auxiliary_python_candidates(&root).iter().any(|(path, _)| path.is_file());
     if python_ready && (!require_cuda || auxiliary_runtime_ready(&root) && auxiliary_cuda_python(&root, false).is_some()) { return Ok(true); }
     let mut gpu_probe = Command::new("nvidia-smi");
@@ -2172,8 +2173,7 @@ fn run_upscale_command(root: &Path, args: &[String], require_cuda: bool) -> Resu
         if !auxiliary_runtime_ready(root) { return Err("请先安装可选辅助运行时".into()); }
         auxiliary_cuda_python(root, false).ok_or("辅助 Python 无法使用 CUDA，请检查显卡驱动或重新安装辅助运行时")?
     } else {
-        auxiliary_python_candidates(root).into_iter().map(|(path, _)| path)
-            .find(|path| path.is_file()).unwrap_or_else(|| PathBuf::from("python"))
+        service_upgrade::python(root).unwrap_or_else(|| PathBuf::from("python"))
     };
     let mut command = Command::new(python);
     let ffmpeg = root.join("runtime/ffmpeg");
@@ -2783,7 +2783,7 @@ fn main() {
                     let explicit_start = std::env::args().any(|argument| argument == "--start-local-service");
                     let settings = load_settings();
                     let local = settings.generation_engine == "local" && !settings.compute_node_enabled.unwrap_or(false);
-                    if !explicit_start && (!local || project_root().ok().and_then(|root| service_upgrade::python(&root)).is_none()) {
+                    if !explicit_start && (!local || (!service_python::windows_arm64() && project_root().ok().and_then(|root| service_upgrade::python(&root)).is_none())) {
                         let recovery = (|| {
                             let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
                             let root = project_root()?;

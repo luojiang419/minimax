@@ -1,4 +1,7 @@
 ; 所有后续升级持续携带，用户无需先安装任何中间版本。
+Source: "{#ProjectRoot}\app\service_python_dependencies.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\bootstrap_service_python.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\service-python.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\arm64_runtime.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\arm64_dependencies.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\repair_arm64.py"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall

@@ -14,8 +14,14 @@ FEATURES = {
         'app/arm64_dependencies.py': ('download_resources', 'verify_environment', 'repair(root, cache', 'online=True'),
         'app/arm64_runtime.py': ('is_windows_arm64', 'backend_environment', 'whitelist-custom-nodes'),
         'scripts/repair_arm64.py': ('--auto', 'video_generation_verified', 'full_decode', 'repair_corrupt_models'),
-        'scripts/installer/workbench-upgrade.iss': ('IsArm64Local()', '--auto', 'CurStepChanged'),
+        'scripts/installer/workbench-upgrade.iss': ('IsArm64Local()', 'bootstrap_service_python.ps1', 'CurStepChanged'),
         'scripts/installer/publish_modelscope_update.ps1': ('-Feature arm64', 'arm64-dependencies-verification.json'),
+    },
+    'python-free-arm64-bootstrap': {
+        'scripts/bootstrap_service_python.ps1':('System.IO.Compression.FileSystem','SERVICE_PYTHON_OK','Get-FileHash','PrepareOnly'),
+        'desktop-workbench/src-tauri/src/service_python.rs':('service_upgrade::python','pub(crate) fn ready','bootstrap_service_python.ps1'),
+        'desktop-workbench/src-tauri/src/service_upgrade.rs':('runtime/service-python/python.exe',),
+        'scripts/installer/workbench-upgrade.iss':("ExtractTemporaryFile('bootstrap_service_python.ps1')",'service-python.json','-PrepareOnly'),
     },
     'offline-work-deletion': {
         'desktop-workbench/src/demo-runtime.js': ('delete_local_video_work', 'pendingWorkDeletes', 'requestWorkDelete'),

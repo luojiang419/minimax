@@ -304,6 +304,7 @@ if __name__ == "__main__":
     parser.add_argument('--arm64', action='store_true', help='准备 Windows ARM64 NVIDIA 原生完整依赖快照')
     parser.add_argument('--arm64-source-bundle', type=Path)
     parser.add_argument('--media-root', type=Path)
+    parser.add_argument('--service-python-stage',type=Path,help='已实测的独立服务Python目录')
     parser.add_argument("--manifest", type=Path, help='默认按所选功能写入对应清单')
     parser.add_argument("--version", help="依赖内容变化时必须使用新的不可覆盖版本")
     parser.add_argument("--repo", default="jiangjiang419/minimaxh3")
@@ -327,7 +328,10 @@ if __name__ == "__main__":
         base_version = base_version or json.loads((ROOT/'scripts/h3-dependencies.json').read_text(encoding='utf-8'))['version']
         if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}', base_version):
             parser.error('核心依赖版本无效')
-    if args.arm64:
+    if args.service_python_stage:
+        from scripts.build_service_python import build
+        build(args.service_python_stage.resolve(),args.output.resolve(),args.manifest or ROOT/'scripts/service-python.json')
+    elif args.arm64:
         if not args.arm64_source_bundle or not args.media_root:
             parser.error('--arm64 需要 --arm64-source-bundle 和 --media-root')
         sys.path.insert(0, str(ROOT))

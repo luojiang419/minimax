@@ -38,6 +38,8 @@ if ($ActualSize -ne $Manifest.asset.size -or $ActualHash -ne $Manifest.asset.sha
 }
 
 # 跨版本完整依赖必须先公开可用；已发布且内容相同的依赖只校验、不重传。
+& (Join-Path $PSScriptRoot 'publish_h3_dependencies.ps1') -RepoId $RepoId -Feature service-python -VerificationPath (Join-Path $OutputPath 'service-python-verification.json')
+if ($LASTEXITCODE -ne 0) { throw '独立服务Python未公开验证，禁止发布应用更新' }
 & (Join-Path $PSScriptRoot 'publish_h3_dependencies.ps1') -RepoId $RepoId -Feature arm64 -VerificationPath (Join-Path $OutputPath 'arm64-dependencies-verification.json')
 if ($LASTEXITCODE -ne 0) { throw 'ARM64 完整资源尚未公开验证，禁止发布应用更新' }
 & (Join-Path $PSScriptRoot 'publish_h3_dependencies.ps1') -RepoId $RepoId -VerificationPath (Join-Path $OutputPath 'h3-dependencies-verification.json')

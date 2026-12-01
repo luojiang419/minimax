@@ -46,14 +46,14 @@ def validate_root(root):
     for path in [root, *root.parents]:
         if (path / '.git').exists():
             raise ValueError('修复器不能覆盖开发源码仓库')
-    for relative in ('config', 'outputs/runtime', 'vendor/ComfyUI', 'app', 'scripts', 'runtime/python'):
+    for relative in ('config', 'outputs/runtime', 'vendor/ComfyUI', 'app', 'scripts', 'runtime/python', 'runtime/service-python'):
         path = root / relative
         while path != root.parent:
             if path.exists() and getattr(path.lstat(), 'st_file_attributes', 0) & 0x400:
                 raise ValueError('修复路径包含目录连接或重解析点：' + str(path))
             path = path.parent
-    if not (root / 'runtime/python/python.exe').is_file():
-        raise ValueError('缺少原工作台运行时；请先安装完整工作台')
+    if not any((root / name).is_file() for name in ('runtime/service-python/python.exe','runtime/python/python.exe')):
+        raise ValueError('服务Python缺失，请重新运行更新包的独立Python自动修复入口')
     return root.resolve()
 
 

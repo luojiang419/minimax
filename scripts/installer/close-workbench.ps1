@@ -30,7 +30,7 @@ try {
     if ((Get-WorkbenchProcesses).Count -gt 0) { throw '旧工作台仍在运行，升级已停止。' }
 
     # 从本次安装器提取新核验工具，不依赖任意旧版本是否已带该功能。
-    $servicePython = @('runtime/python/python.exe', '.venv/Scripts/python.exe') |
+    $servicePython = @('runtime/service-python/python.exe', 'runtime/python/python.exe', '.venv/Scripts/python.exe') |
         ForEach-Object { Join-Path $targetRoot $_ } |
         Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
     $existingInstall = (Test-Path -LiteralPath $targetExe) -or

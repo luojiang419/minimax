@@ -1,0 +1,93 @@
+[
+  {
+    "file": "qwen.webp",
+    "source": "https://qianwen-res.oss-accelerate.aliyuncs.com/Qwen-Image/image2.1/images/example-43.png",
+    "retrieved": "2026-11-15",
+    "treatment": "按比例缩小并转换为 WebP，保留构图；H3 为原视频 1 秒处截帧",
+    "sha256": "f28ca2a2fb30a42cb6d0eb61ad16c527b822248b6af5f6dcdfb85dd341f219da"
+  },
+  {
+    "file": "krea.webp",
+    "source": "https://raw.githubusercontent.com/krea-ai/krea-2/main/assets/hf_samples/turbo/03.jpg",
+    "retrieved": "2026-11-15",
+    "treatment": "按比例缩小并转换为 WebP，保留构图；H3 为原视频 1 秒处截帧",
+    "sha256": "819fa4d666efcae541caa186da0cfcf7be4691ff4bfa9c08af01e7ba17bca2fb"
+  },
+  {
+    "file": "zimage.webp",
+    "source": "https://huggingface.co/Tongyi-MAI/Z-Image-Turbo/resolve/main/assets/showcase_rendering.png",
+    "retrieved": "2026-11-15",
+    "treatment": "按比例缩小并转换为 WebP，保留构图；H3 为原视频 1 秒处截帧",
+    "sha256": "1a72a78b3245f815bd7665c011c0c724171e1115c7e8f93b46a2c07fd144f3e4"
+  },
+  {
+    "file": "moss.webp",
+    "source": "https://raw.githubusercontent.com/OpenMOSS/MOSS-Image/main/assets/showcase/overview.webp",
+    "retrieved": "2026-11-15",
+    "treatment": "按比例缩小并转换为 WebP，保留构图；H3 为原视频 1 秒处截帧",
+    "sha256": "4eb4bdc88647714dea4552e535c0d4ee76341d407739f5dfc93b455e67cf0af0"
+  },
+  {
+    "file": "minimax-image.webp",
+    "source": "https://huggingface.co/MiniMaxAI/MiniMax-H3-Image/resolve/main/assets/showcase/text.jpg",
+    "retrieved": "2026-11-15",
+    "treatment": "按比例缩小并转换为 WebP，保留构图；H3 为原视频 1 秒处截帧",
+    "sha256": "07f551954bcaea002e88a83ce7f7875b5d7a79552142300201f12725b42cd73b"
+  },
+  {
+    "file": "h3.webp",
+    "source": "https://raw.githubusercontent.com/MiniMax-AI/MiniMax-H3/main/assets/t2va.mp4",
+    "retrieved": "2026-11-15",
+    "treatment": "按比例缩小并转换为 WebP，保留构图；H3 为原视频 1 秒处截帧",
+    "sha256": "152ba37e1a7e9463b4f5b999909c47eb47bf33644c71c2424e25f0ec331aae4c"
+  },
+  {
+    "file": "krea-v4-stage-1.webp",
+    "source": "本机实测，工作流 krea-simple，任务 7f69b1ad1cb74c23afe239bd776f2f11",
+    "retrieved": "2026-11-15",
+    "treatment": "同次生成节点原始输出，转换为无损 WebP，逐像素验证一致",
+    "sha256": "46b3b058821301fd2e4d8bdaf078f387d7ac6b9a7b0b123caebaa727567850eb"
+  },
+  {
+    "file": "krea-v4-stage-2.webp",
+    "source": "本机实测，工作流 krea-simple，任务 7f69b1ad1cb74c23afe239bd776f2f11",
+    "retrieved": "2026-11-15",
+    "treatment": "同次生成节点原始输出，转换为无损 WebP，逐像素验证一致",
+    "sha256": "e69b57b03e359270bca1570ad5d526e00a36e1a043e236aca403a85fe49bfbe8"
+  },
+  {
+    "file": "krea-v4-stage-3.webp",
+    "source": "本机实测，工作流 krea-simple，任务 7f69b1ad1cb74c23afe239bd776f2f11",
+    "retrieved": "2026-11-15",
+    "treatment": "同次生成节点原始输出，转换为无损 WebP，逐像素验证一致",
+    "sha256": "8d02997bce2fbf51095bb64ca058f003651a4f169562c630c752df237b0d2eb5"
+  },
+  {
+    "file": "krea-v5-stage-1.webp",
+    "source": "本机实测，工作流 krea-v5，任务 606eaf2db3634928a2fcd872fe250cb1",
+    "retrieved": "2026-11-15",
+    "treatment": "同次生成节点原始输出，转换为无损 WebP，逐像素验证一致",
+    "sha256": "6024b7e8601054c3ed19862c7a693d779198ed169e9f2ac35c255bd0902c2f18"
+  },
+  {
+    "file": "krea-v5-stage-2.webp",
+    "source": "本机实测，工作流 krea-v5，任务 606eaf2db3634928a2fcd872fe250cb1",
+    "retrieved": "2026-11-15",
+    "treatment": "同次生成节点原始输出，转换为无损 WebP，逐像素验证一致",
+    "sha256": "516b288a0ff8c3ec98aa977a12331ae32d9308018a6f2d294f213944d37e80e3"
+  },
+  {
+    "file": "krea-v5-stage-3.webp",
+    "source": "本机实测，工作流 krea-v5，任务 606eaf2db3634928a2fcd872fe250cb1",
+    "retrieved": "2026-11-15",
+    "treatment": "同次生成节点原始输出，转换为无损 WebP，逐像素验证一致",
+    "sha256": "d1c26aa5881ac82ca83f1e0e4bf38c8930e5ecbb313dfb9e366ae97e208273b7"
+  },
+  {
+    "file": "example-city.webp",
+    "source": "https://raw.githubusercontent.com/OpenMOSS/MOSS-Image/main/assets/showcase/overview.webp",
+    "retrieved": "2026-11-15",
+    "treatment": "提取官方案例图上方城市夜景，居中裁切为16:9，作为场景参考素材",
+    "sha256": "7425cf0934f13accaf4259181f28d89ae122200c2095193dc1c7bb854324b0e2"
+  }
+]

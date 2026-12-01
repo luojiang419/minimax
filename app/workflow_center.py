@@ -255,9 +255,14 @@ class Center:
                 w['prompt_profile'] = {'id': w['prompt_skill'], 'error': str(error)}
             if w.get('recipe') and 'workflow-runtime' in resources:
                 w['dependencies'] = list(dict.fromkeys([*w.get('dependencies', []), 'workflow-runtime']))
+            linux_moody = sys.platform == 'linux' and w.get('postprocess') == 'moody_fps'
+            if linux_moody:
+                from .moody_video import linux_runtime_ready
+                w['dependencies'] = [id for id in w.get('dependencies', []) if id != 'workflow-runtime']
+                w['runtime_ready'] = linux_runtime_ready()
             ids = references(w)
             w['missing'] = [id for id in ids if not resources.get(id, {}).get('ready')]
-            w['ready'] = not w['missing'] and w.get('supported', False)
+            w['ready'] = not w['missing'] and w.get('supported', False) and w.get('runtime_ready', True)
             if (w.get('prompt_profile') or {}).get('error'):
                 w['ready'] = False
             if w.get('recipe'):

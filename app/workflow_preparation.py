@@ -1,5 +1,6 @@
 """在生成任务中准备已核实的工作流资源；复用下载进程，不占用 GPU。"""
 from pathlib import Path
+import sys
 import time
 
 from .clone_depth_runtime import check_canceled
@@ -14,7 +15,7 @@ def prepare_upscale_resources(root, settings, emit=lambda *_: None, canceled=lam
         prepare_runtime(Path(root), emit=emit, canceled=canceled)
         return
     required = {
-        'moody_fps': ('rife49', 'workflow-runtime'),
+        'moody_fps': ('rife49',) if sys.platform == 'linux' else ('rife49', 'workflow-runtime'),
     }.get(settings.get('engine'))
     if not required:
         # 其他引擎沿用各自既有的模型/运行时准备入口。

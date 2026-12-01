@@ -2123,6 +2123,29 @@
       border-radius: 50%;
       font-weight: 500;
     }
+    #minimax-plan .about-author {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 16px;
+      margin-bottom: 16px;
+      padding: 12px 14px;
+      border: 1px solid var(--mm-line);
+      border-radius: var(--mm-radius);
+      background: var(--mm-field);
+    }
+    #minimax-plan .about-contact {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 5px 8px;
+      color: var(--mm-muted);
+    }
+    #minimax-plan .about-contact a {
+      color: var(--mm-text);
+      text-decoration: underline var(--mm-green);
+      text-underline-offset: 3px;
+    }
     #minimax-plan .provider-toolbar {
       display: flex;
       align-items: center;
@@ -3989,6 +4012,13 @@
               <div>
                 <h2>MiniMax Studio</h2>
                 <p class="subtitle">桌面端 0.4.203 · Windows x64</p><p class="subtitle">视频超分支持 NVIDIA DLSS 5 Neural Rendering。</p>
+              </div>
+            </div>
+            <div class="about-author">
+              <strong>开发者 江凯绅 Leo.J</strong>
+              <div class="about-contact">
+                <span>联系方式</span>
+                <a href="tel:15085152352">15085152352</a>
               </div>
             </div>
             <section class="settings-section">

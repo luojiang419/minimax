@@ -1,4 +1,5 @@
 import {lanTemplate} from './lan-template.js';
+import {formatBytes} from './media-upload.js';
 
 export function bindLanSettings(root, {base, prepare, onChange, invoke, showGroup, showWorks, activateLocal}) {
   const pane = root.querySelector('[data-setting-pane="lan"]');
@@ -200,12 +201,80 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
 
   const storage=root.querySelector('[data-setting-pane="works-storage"]');
   const loadStorage=storage && bindWorksStorageSettings(storage,{request,post,invoke,load});
-  const cache=root.querySelector('[data-setting-pane="upload-cache"]');
-  cache.innerHTML='<h2>缓存管理</h2><p class="subtitle">管理本机为上传服务器准备的素材缓存。</p><p data-cache-info></p><button class="secondary" data-cache-refresh>刷新</button> <button class="secondary" data-cache-clear>清理上传缓存</button><p class="subtitle">清理范围仅为工作台的上传缓存目录，原始素材和已保存作品保留。</p><p role="status"></p>';
-  async function loadCache(){const data=await request('/api/lan/local/cache');cache.querySelector('[data-cache-info]').textContent=`${data.count} 个缓存文件 · ${(data.bytes/1024/1024).toFixed(1)} MB`;}
-  cache.querySelector('[data-cache-refresh]').onclick=action(loadCache);
-  cache.querySelector('[data-cache-clear]').onclick=action(async()=>{await request('/api/lan/local/cache',{method:'DELETE'});await loadCache();cache.querySelector('[role=status]').textContent='本地上传缓存已清理';});
+  const loadCache=bindUploadCache(root.querySelector('[data-setting-pane="upload-cache"]'),request);
   return {load,loadStorage,loadCache,state:()=>state};
+}
+
+function bindUploadCache(cache,request) {
+  const style=document.createElement('link');
+  style.rel='stylesheet';
+  style.href=new URL('./upload-cache-settings.css',import.meta.url).href;
+  document.head.append(style);
+  cache.innerHTML=`
+    <header class="settings-pane-head upload-cache-heading">
+      <div>
+        <h2>缓存管理</h2>
+        <p>查看上传素材占用的本机空间。</p>
+      </div>
+    </header>
+    <section class="upload-cache-card" aria-labelledby="upload-cache-title">
+      <h3 id="upload-cache-title">上传素材缓存</h3>
+      <dl class="upload-cache-metrics">
+        <div>
+          <dt>占用空间</dt>
+          <dd data-cache-bytes>—</dd>
+        </div>
+        <div>
+          <dt>缓存文件</dt>
+          <dd data-cache-count>—</dd>
+        </div>
+      </dl>
+      <footer class="upload-cache-footer">
+        <div>
+          <p>清理只移除上传缓存，原始素材和已保存作品会保留。</p>
+          <p data-cache-status role="status"></p>
+        </div>
+        <div class="upload-cache-actions">
+          <button class="secondary" type="button" data-cache-refresh>刷新用量</button>
+          <button class="secondary" type="button" data-cache-clear disabled>清理上传缓存</button>
+        </div>
+      </footer>
+    </section>`;
+  const size=cache.querySelector('[data-cache-bytes]');
+  const files=cache.querySelector('[data-cache-count]');
+  const message=cache.querySelector('[data-cache-status]');
+  const refresh=cache.querySelector('[data-cache-refresh]');
+  const clear=cache.querySelector('[data-cache-clear]');
+  let count=0;
+  let pending=false;
+
+  async function update(method) {
+    if (pending) return;
+    const clearing=method==='DELETE';
+    pending=true;
+    refresh.disabled=clear.disabled=true;
+    message.dataset.result='';
+    message.textContent=clearing ? '正在清理…' : '正在读取用量…';
+    try {
+      const data=await request('/api/lan/local/cache',{method});
+      count=data.count;
+      size.textContent=formatBytes(data.bytes);
+      files.textContent=`${count.toLocaleString('zh-CN')} 个`;
+      message.dataset.result=clearing ? 'success' : '';
+      message.textContent=clearing ? '上传缓存已清理。' : count===0 ? '当前没有上传缓存。' : '';
+    } catch(error) {
+      message.dataset.result='error';
+      message.textContent=error.message;
+    } finally {
+      pending=false;
+      refresh.disabled=false;
+      clear.disabled=count===0;
+    }
+  }
+  const loadCache=()=>update('GET');
+  refresh.onclick=loadCache;
+  clear.onclick=()=>update('DELETE');
+  return loadCache;
 }
 
 function bindWorksStorageSettings(storage,{request,post,invoke,load}) {

@@ -494,6 +494,42 @@ def test_local_works_storage_path_actions_and_save(studio):
     assert not errors,errors
 
 
+def test_upload_cache_layout_refresh_and_clear(studio):
+    page,_,_,errors,_=install(studio)
+    usage={'count':24,'bytes':12 * 1024 ** 2}
+    requests=[]
+
+    def cache_api(route):
+        requests.append(route.request.method)
+        if route.request.method=='DELETE':
+            usage.update(count=0,bytes=0)
+        route.fulfill(json=usage)
+
+    page.route('**/api/lan/local/cache',cache_api)
+    page.set_viewport_size({'width':390,'height':844})
+    page.locator('.dock [data-target="settings"]').click()
+    page.locator('[data-setting="upload-cache"]').click()
+    panel=page.locator('[data-setting-pane="upload-cache"]')
+    count=panel.locator('[data-cache-count]')
+    size=panel.locator('[data-cache-bytes]')
+    expect(count).to_have_text('24 个')
+    expect(size).to_have_text('12.0 MB')
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+
+    usage.update(count=3,bytes=512)
+    panel.get_by_role('button',name='刷新用量').click()
+    expect(count).to_have_text('3 个')
+    expect(size).to_have_text('512 B')
+    clear=panel.get_by_role('button',name='清理上传缓存')
+    clear.click()
+    expect(count).to_have_text('0 个')
+    expect(size).to_have_text('0 B')
+    expect(panel.get_by_role('status')).to_have_text('上传缓存已清理。')
+    expect(clear).to_be_disabled()
+    assert requests==['GET','GET','DELETE']
+    assert not errors,errors
+
+
 def test_running_older_service_supports_same_ui_without_restart(studio):
     page,_,data,errors,dialogs=install(studio,compatibility=True)
     page.locator('.dock [data-target="works"]').click()

@@ -2,8 +2,10 @@ import {uploadJson, uploadText} from './media-upload.js';
 
 export function bindDepthTool(host, {getBase, request, sendReference, onSaved}) {
   const field = id => host.querySelector('#depth-' + id);
+  const mediaGrid = host.querySelector('.depth-media-grid');
   const original = field('original');
   const resultVideo = field('result');
+  const waitProgress = field('wait-progress');
   const defaults = {far_point:0, near_point:100, midtone:0, contrast:100, brightness:0, smooth:0, invert:false};
   const sliders = [
     ['far_point', '远景黑点', 0, 99],
@@ -41,12 +43,21 @@ export function bindDepthTool(host, {getBase, request, sendReference, onSaved}) 
   const range = () => ({start:Number(field('in').value), end:Number(field('out').value)});
   const timeline = () => applied ?? range();
   const view = value => {
-    host.querySelector('.depth-media-grid').dataset.view = value;
+    mediaGrid.dataset.view = value;
     host.querySelectorAll('button[data-view]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.view === value)));
   };
   const status = (message, error = false) => {
     field('status').textContent = message;
     field('status').dataset.error = String(error);
+  };
+  const reportProgress = (message, percent) => {
+    const progress = percent > 0 ? Math.round(percent) : null;
+    const label = progress === null ? message : message + ' · ' + progress + '%';
+    status(label);
+    if (busy !== 'depth-extract') return;
+    field('wait-stage').textContent = label;
+    if (progress === null) waitProgress.removeAttribute('value');
+    else waitProgress.value = progress;
   };
   const clock = value => {
     const centiseconds = Math.round(Math.max(0, value) * 100);
@@ -94,6 +105,7 @@ export function bindDepthTool(host, {getBase, request, sendReference, onSaved}) 
   }
 
   function update() {
+    const extracting = busy === 'depth-extract';
     const draft = dirty();
     const url = draft ? baseUrl : applied?.url;
     if (url && resultVideo.src !== url) {
@@ -107,8 +119,9 @@ export function bindDepthTool(host, {getBase, request, sendReference, onSaved}) 
     const contrast = controls.contrast / spread;
     const brightness = Math.max(.05, 1 + (controls.brightness + controls.midtone * .4 + 50 - (controls.near_point + controls.far_point) / 2) / 100);
     resultVideo.style.filter = draft ? 'contrast(' + contrast + ') brightness(' + brightness + ') blur(' + (controls.smooth / 13) + 'px) invert(' + Number(controls.invert) + ')' : '';
-    field('preview-label').textContent = draft ? '调参预览' : '深度视频';
-    field('result-empty').hidden = Boolean(applied);
+    field('preview-label').textContent = draft && !extracting ? '调参预览' : '深度视频';
+    field('result-empty').hidden = Boolean(applied) || extracting;
+    field('wait').hidden = !extracting;
     field('result-title').textContent = applied ? '当前深度视频' : '等待提取';
     field('result-details').textContent = applied
       ? '版本 ' + applied.version + '  ·  ' + (applied.end - applied.start).toFixed(1) + ' 秒  ·  ' + (draft ? '有未应用的调整' : '可作为视频参考')
@@ -121,7 +134,7 @@ export function bindDepthTool(host, {getBase, request, sendReference, onSaved}) 
     field('send').disabled = !applied || draft || busy;
     field('save').disabled = field('send').disabled || Boolean(applied?.saved);
     field('save').textContent = applied?.saved ? '已保存到作品管理' : '保存到作品管理';
-    field('extract').textContent = busy === 'depth-extract' ? '正在提取…' : applied ? '重新提取' : '提取深度视频';
+    field('extract').textContent = extracting ? '正在提取…' : applied ? '重新提取' : '提取深度视频';
     field('file').disabled = Boolean(busy);
     for (const id of ['in','out','mode','model','mask']) field(id).disabled = Boolean(busy);
     updateRange();
@@ -133,11 +146,12 @@ export function bindDepthTool(host, {getBase, request, sendReference, onSaved}) 
   async function submitDepth(base, payload) {
     let task = await post(base, clone + '/tasks/depth', payload);
     while (task.status === 'queued' || task.status === 'running') {
-      status(task.message + (task.percent ? ' · ' + Math.round(task.percent) + '%' : ''));
+      reportProgress(task.message, task.percent);
       await new Promise(resolve => setTimeout(resolve, 1000));
       task = await request(base, taskPath(task.id), {cache:'no-store'});
     }
     if (task.status !== 'done') throw new Error(task.error || task.message || '深度任务未完成');
+    reportProgress('正在载入深度视频预览');
     const response = await fetch(base + task.result.video + '?download=true');
     if (!response.ok) throw new Error('深度结果读取失败');
     return {id:task.id, base, duration:task.result.duration, blob:new Blob([await response.arrayBuffer()], {type:'video/mp4'})};
@@ -153,7 +167,7 @@ export function bindDepthTool(host, {getBase, request, sendReference, onSaved}) 
     return async event => {
       pause();
       busy = event.currentTarget.id;
-      status(message);
+      reportProgress(message);
       update();
       try {
         await action();
@@ -175,6 +189,7 @@ export function bindDepthTool(host, {getBase, request, sendReference, onSaved}) 
   }
 
   field('extract').onclick = run('正在连接深度视频服务…', async () => {
+    if (mediaGrid.dataset.view === 'source') view('compare');
     const clip = range();
     const base = await getBase();
     if (uploaded?.base !== base) {
@@ -183,7 +198,7 @@ export function bindDepthTool(host, {getBase, request, sendReference, onSaved}) 
       data.append('kind', 'video');
       const asset = await uploadJson(base + clone + '/assets', {
         body:data,
-        onProgress:progress => status('上传原片 · ' + uploadText(progress)),
+        onProgress:progress => reportProgress('上传原片 · ' + uploadText(progress)),
       });
       uploaded = {base, id:asset.id};
     }

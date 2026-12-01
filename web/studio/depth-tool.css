@@ -65,6 +65,82 @@
 .depth-tool .depth-media-label span{width:6px;height:6px;background:#c2c7c4;border-radius:50%}
 .depth-tool .depth-out .depth-media-label span{background:#8ddab1}
 .depth-tool .depth-empty{position:absolute;inset:0;display:grid;place-items:center;color:#a4ada8;font-size:13px}
+.depth-tool .depth-wait{
+  position:absolute;
+  inset:0;
+  display:grid;
+  place-items:center;
+  container-type:size;
+  background:radial-gradient(ellipse at 50% 43%,#162a22 0%,#101815 51%,#0f1211 78%);
+  color:#edf7f1;
+  pointer-events:none;
+}
+.depth-tool .depth-wait-content{
+  display:grid;
+  justify-items:center;
+  gap:12px;
+  width:min(90cqw,430px);
+  text-align:center;
+}
+.depth-tool .depth-wait-art{display:block;width:100%;height:min(55cqh,185px)}
+.depth-tool .depth-wait-copy{display:grid;gap:5px;width:100%}
+.depth-tool .depth-wait-copy strong{font-size:14px;font-weight:650;line-height:1.2;letter-spacing:.035em}
+.depth-tool .depth-wait-copy span{color:#a7c3b5;font-size:12px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.depth-tool .depth-wait progress{
+  appearance:none;
+  display:block;
+  width:min(78%,172px);
+  height:3px;
+  border:0;
+  border-radius:4px;
+  overflow:hidden;
+  background:#2b4036;
+  color:#9ce1bf;
+}
+.depth-tool .depth-wait progress::-webkit-progress-bar{background:transparent}
+.depth-tool .depth-wait progress::-webkit-progress-value{
+  background:linear-gradient(90deg,#479a72,#a3e6c5);
+  border-radius:inherit;
+  transition:width .45s ease;
+}
+.depth-tool .depth-wait progress::-moz-progress-bar{background:#9ce1bf;border-radius:inherit}
+.depth-tool .depth-wait progress:indeterminate{
+  background:linear-gradient(90deg,transparent,#75cba3,transparent) 0 0/48% 100% no-repeat #2b4036;
+  animation:depth-wait-progress 2.8s ease-in-out infinite alternate;
+}
+.depth-tool .depth-wait-scan{animation:depth-wait-scan 6s ease-in-out infinite}
+.depth-tool .depth-wait-signal{animation:depth-wait-signal 6s ease-in-out infinite}
+.depth-tool .depth-wait-signal-late{animation-delay:2.4s}
+@keyframes depth-wait-scan{
+  0%{transform:translateX(-40px);opacity:0}
+  16%,82%{opacity:1}
+  100%{transform:translateX(335px);opacity:0}
+}
+@keyframes depth-wait-signal{
+  0%,32%,100%{opacity:.22}
+  47%{opacity:.8}
+  65%{opacity:.32}
+}
+@keyframes depth-wait-progress{to{background-position:100% 0}}
+@container (max-height:220px){
+  .depth-tool .depth-wait-content{gap:6px}
+  .depth-tool .depth-wait-art{height:47cqh}
+  .depth-tool .depth-wait-copy{gap:3px}
+  .depth-tool .depth-wait-copy strong{font-size:12px}
+  .depth-tool .depth-wait-copy span{font-size:11px}
+}
+@container (max-height:126px){
+  .depth-tool .depth-wait-content{gap:3px;padding-top:14px}
+  .depth-tool .depth-wait-art{height:38cqh}
+  .depth-tool .depth-wait-copy strong{font-size:clamp(9px,7cqw,11px);letter-spacing:0}
+  .depth-tool .depth-wait-copy span{font-size:10px}
+  .depth-tool .depth-wait progress{height:2px}
+}
+@media(prefers-reduced-motion:reduce){
+  .depth-tool .depth-wait :is(.depth-wait-scan,.depth-wait-signal,progress:indeterminate){animation:none}
+  .depth-tool .depth-wait-scan{transform:translateX(104px);opacity:.65}
+  .depth-tool .depth-wait progress::-webkit-progress-value{transition:none}
+}
 .depth-tool .depth-transport{display:flex;gap:11px;align-items:center;padding:8px 10px 10px}
 .depth-tool .depth-transport button{display:grid;place-items:center;width:31px;height:30px;padding:0;flex:none;background:var(--dt-field);border:1px solid var(--dt-line);border-radius:5px;font-size:12px}
 .depth-tool .depth-time{font-size:11px;font-variant-numeric:tabular-nums;color:var(--dt-muted);white-space:nowrap}

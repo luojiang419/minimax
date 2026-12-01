@@ -3351,6 +3351,60 @@
                   <div class="depth-media-label"><span></span><b id="depth-preview-label">深度视频</b></div>
                   <video id="depth-result" preload="metadata" muted playsinline></video>
                   <span class="depth-empty" id="depth-result-empty">提取完成后显示深度视频</span>
+                  <div class="depth-wait" id="depth-wait" hidden>
+                    <div class="depth-wait-content">
+                      <svg class="depth-wait-art" viewBox="0 0 360 162" fill="none" aria-hidden="true">
+                        <defs>
+                          <linearGradient id="depth-wait-terrain" x1="180" y1="34" x2="180" y2="155" gradientUnits="userSpaceOnUse">
+                            <stop stop-color="#79d4af" stop-opacity=".34"/>
+                            <stop offset="1" stop-color="#28523f" stop-opacity=".06"/>
+                          </linearGradient>
+                          <linearGradient id="depth-wait-lines" x1="18" y1="80" x2="342" y2="80" gradientUnits="userSpaceOnUse">
+                            <stop stop-color="#69a991" stop-opacity="0"/>
+                            <stop offset=".22" stop-color="#89d9b9" stop-opacity=".7"/>
+                            <stop offset=".73" stop-color="#b0e8ca"/>
+                            <stop offset="1" stop-color="#69a991" stop-opacity="0"/>
+                          </linearGradient>
+                          <linearGradient id="depth-wait-beam" x1="0" x2="65" gradientUnits="userSpaceOnUse">
+                            <stop stop-color="#9ff9c9" stop-opacity="0"/>
+                            <stop offset="1" stop-color="#9ff9c9" stop-opacity=".33"/>
+                          </linearGradient>
+                          <linearGradient id="depth-wait-beam-edge" x2="0" y2="138" gradientUnits="userSpaceOnUse">
+                            <stop stop-color="#b4fbd4" stop-opacity="0"/>
+                            <stop offset=".43" stop-color="#b4fbd4"/>
+                            <stop offset="1" stop-color="#b4fbd4" stop-opacity="0"/>
+                          </linearGradient>
+                          <clipPath id="depth-wait-window"><rect x="28" y="13" width="304" height="136" rx="12"/></clipPath>
+                        </defs>
+                        <rect x="28.5" y="13.5" width="303" height="135" rx="12" fill="#10201a" fill-opacity=".68" stroke="#94dfbb" stroke-opacity=".22"/>
+                        <g clip-path="url(#depth-wait-window)">
+                          <path d="M28 115C58 111 95 48 128 46c24-2 49 38 76 41 32 3 44-34 69-33 23 1 37 27 59 39v56H28Z" fill="url(#depth-wait-terrain)" opacity=".53"/>
+                          <path d="M28 131c34-8 59-52 95-53 28-1 46 29 78 25 30-4 48-48 75-48 21 0 37 24 56 35v59H28Z" fill="url(#depth-wait-terrain)"/>
+                          <path d="M28 140c46-11 67-38 102-36 31 2 48 24 78 15 27-8 46-31 71-30 25 0 35 19 53 25v35H28Z" fill="url(#depth-wait-terrain)"/>
+                          <path d="M28 115C58 111 95 48 128 46c24-2 49 38 76 41 32 3 44-34 69-33 23 1 37 27 59 39M28 125c42-13 62-62 99-63 27-1 45 34 77 34 31 0 43-32 67-32 27 0 42 25 61 33M28 131c34-8 59-52 95-53 28-1 46 29 78 25 30-4 48-48 75-48 21 0 37 24 56 35M28 137c38-8 65-45 99-45 29 0 48 29 80 19 28-9 46-36 71-36 22 0 37 22 54 32M28 140c46-11 67-38 102-36 31 2 48 24 78 15 27-8 46-31 71-30 25 0 35 19 53 25M28 148c43-6 68-29 102-28 30 1 50 17 80 9 29-8 46-26 69-26 24 0 35 14 53 22" stroke="url(#depth-wait-lines)" stroke-opacity=".71"/>
+                          <path d="M28 121h304M28 94h304M28 67h304M28 40h304M71 13v136M125 13v136M180 13v136M235 13v136M289 13v136" stroke="#92d8b6" stroke-opacity=".09"/>
+                          <g class="depth-wait-scan">
+                            <rect y="13" width="65" height="136" fill="url(#depth-wait-beam)"/>
+                            <path d="M65 13v136" stroke="url(#depth-wait-beam-edge)"/>
+                          </g>
+                          <g class="depth-wait-signal" fill="#bdffdc">
+                            <circle cx="128" cy="46" r="8" fill-opacity=".08" stroke="#bdffdc" stroke-opacity=".43"/>
+                            <circle cx="128" cy="46" r="2.4"/>
+                          </g>
+                          <g class="depth-wait-signal depth-wait-signal-late" fill="#bdffdc">
+                            <circle cx="275" cy="55" r="7" fill-opacity=".08" stroke="#bdffdc" stroke-opacity=".38"/>
+                            <circle cx="275" cy="55" r="2"/>
+                          </g>
+                        </g>
+                        <path d="M44 29v-4h4m268 4v-4h-4M44 133v4h4m268-4v4h-4" stroke="#a6ecc9" stroke-opacity=".62" stroke-linecap="round"/>
+                      </svg>
+                      <div class="depth-wait-copy">
+                        <strong>正在提取深度视频</strong>
+                        <span id="depth-wait-stage"></span>
+                      </div>
+                      <progress id="depth-wait-progress" max="100" aria-label="深度视频提取进度" aria-describedby="depth-wait-stage"></progress>
+                    </div>
+                  </div>
                 </div>
               </div>
               <div class="depth-transport">

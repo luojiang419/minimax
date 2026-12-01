@@ -17,7 +17,7 @@ let originalUrl = new URL('/_depth-preview/source.mp4', location.origin).href;
 let applied = {url:example, start:0, end:6, version:1, controls:{...defaults}, example:true};
 let baseUrl = example;
 let controls = {...defaults};
-let busy = false;
+let busy = '';
 let playing = false;
 
 for (const [key, name, min, max] of sliders) {
@@ -51,12 +51,6 @@ const clock = value => {
   const pad = number => String(number).padStart(2,'0');
   return pad(Math.floor(centiseconds / 6000)) + ':' + pad(Math.floor(centiseconds / 100) % 60) + '.' + pad(centiseconds % 100);
 };
-
-function choosePane(pane) {
-  for (const button of host.querySelectorAll('[data-depth-pane]')) button.setAttribute('aria-pressed', String(button.dataset.depthPane === pane));
-  field('extract-pane').hidden = pane !== 'extract';
-  field('adjust-pane').hidden = pane !== 'adjust';
-}
 
 function pause() {
   playing = false;
@@ -114,12 +108,15 @@ function update() {
   field('result-details').textContent = applied
     ? '版本 ' + applied.version + '  ·  ' + (applied.end - applied.start).toFixed(1) + ' 秒  ·  ' + (draft ? '有未应用的调整' : '可作为视频参考')
     : '提取完成后可调参，并发送为视频参考。';
-  host.querySelector('[data-depth-pane="adjust"]').disabled = !applied || busy;
+  field('adjust-fields').disabled = !applied || Boolean(busy);
+  field('adjust-help').textContent = applied
+    ? '拖动滑块预览变化，点击「应用参数」更新当前结果。'
+    : '提取完成后即可调整深度参数。';
   field('apply').disabled = !draft || busy;
   field('send').disabled = !applied || draft || busy;
   field('save').disabled = field('send').disabled || Boolean(applied?.saved);
   field('save').textContent = applied?.saved ? '已保存到作品管理' : '保存到作品管理';
-  field('extract').textContent = busy && !field('extract-pane').hidden ? '正在提取…' : applied ? '重新提取' : '提取深度视频';
+  field('extract').textContent = busy === 'depth-extract' ? '正在提取…' : applied ? '重新提取' : '提取深度视频';
   field('file').disabled = busy;
   updateRange();
 }
@@ -132,9 +129,9 @@ async function call(action, options, body) {
 }
 
 function run(message, action) {
-  return async () => {
+  return async event => {
     pause();
-    busy = true;
+    busy = event.currentTarget.id;
     status(message);
     update();
     try {
@@ -142,7 +139,7 @@ function run(message, action) {
     } catch (error) {
       status(error.message, true);
     } finally {
-      busy = false;
+      busy = '';
       update();
     }
   };
@@ -235,7 +232,7 @@ field('file').onchange = event => {
   field('in').value = 0;
   field('out').value = '';
   view('compare');
-  choosePane('extract');
+  syncControls();
   update();
   status('请选择提取区间。');
 };
@@ -295,7 +292,6 @@ for (const id of ['in','out']) field(id).oninput = () => {
   if (!applied) seek(0);
 };
 for (const button of host.querySelectorAll('button[data-view]')) button.onclick = () => view(button.dataset.view);
-for (const button of host.querySelectorAll('[data-depth-pane]')) button.onclick = () => choosePane(button.dataset.depthPane);
 for (const input of adjustmentInputs) input.oninput = () => {
   controls[input.dataset.control] = Number(input.value);
   input.previousElementSibling.textContent = input.value;

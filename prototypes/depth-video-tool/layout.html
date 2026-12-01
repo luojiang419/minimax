@@ -44,32 +44,28 @@
           <div><h2>源视频</h2><b id="depth-file-name">露营片段.mp4</b><span id="depth-source-details" class="depth-sub">样片</span></div>
           <label class="depth-button depth-secondary">更换视频<input type="file" id="depth-file" accept="video/*,.mov,.mp4,.webm"></label>
         </div>
-        <div class="depth-inspector-tabs" aria-label="参数面板">
-          <button type="button" data-depth-pane="extract" aria-pressed="true">提取设置</button>
-          <button type="button" data-depth-pane="adjust" aria-pressed="false">深度调参</button>
-        </div>
-        <div class="depth-pane" id="depth-extract-pane">
-          <div class="depth-pane-body">
-            <div class="depth-range-box"><h3>提取区间</h3><div class="depth-range-fields">
-              <label>起点（秒）<input type="number" id="depth-in" min="0" step=".1" value="0"></label>
-              <label>终点（秒）<input type="number" id="depth-out" min=".1" step=".1" value="6"></label>
-            </div><span id="depth-range-info" class="depth-sub">选中 6.0 秒</span></div>
-            <label class="depth-field">深度模式<select id="depth-mode"><option value="professional">专业 · 保留空间结构</option><option value="portrait">人像 · 优先保留人物动作</option></select></label>
-            <label class="depth-field">深度模型<select id="depth-model"><option value="small">Small · 快速</option><option value="base">Base · 高质量</option></select></label>
-          </div>
+        <section class="depth-settings-section" aria-labelledby="depth-extract-heading">
+          <h2 id="depth-extract-heading">提取设置</h2>
+          <div class="depth-range-box"><h3>提取区间</h3><div class="depth-range-fields">
+            <label>起点（秒）<input type="number" id="depth-in" min="0" step=".1" value="0"></label>
+            <label>终点（秒）<input type="number" id="depth-out" min=".1" step=".1" value="6"></label>
+          </div><span id="depth-range-info" class="depth-sub">选中 6.0 秒</span></div>
+          <label class="depth-field">深度模式<select id="depth-mode"><option value="professional">专业 · 保留空间结构</option><option value="portrait">人像 · 优先保留人物动作</option></select></label>
+          <label class="depth-field">深度模型<select id="depth-model"><option value="small">Small · 快速</option><option value="base">Base · 高质量</option></select></label>
           <button class="depth-button depth-primary depth-wide" type="button" id="depth-extract">重新提取</button>
-        </div>
-        <div class="depth-pane" id="depth-adjust-pane" hidden>
-          <div class="depth-pane-body">
-            <p class="depth-sub depth-adjust-help">拖动滑块预览变化，应用后更新可发送的视频。</p>
+        </section>
+        <section class="depth-settings-section" aria-labelledby="depth-adjust-heading">
+          <h2 id="depth-adjust-heading">深度调参</h2>
+          <p class="depth-sub" id="depth-adjust-help">拖动滑块预览变化，点击「应用参数」更新当前结果。</p>
+          <fieldset id="depth-adjust-fields" aria-labelledby="depth-adjust-heading" aria-describedby="depth-adjust-help">
             <div id="depth-sliders"></div>
             <label class="depth-invert"><input id="depth-invert" type="checkbox">黑白反相</label>
-          </div>
-          <div class="depth-adjust-actions">
-            <button class="depth-button depth-secondary" id="depth-reset" type="button">恢复默认</button>
-            <button class="depth-button depth-primary" id="depth-apply" type="button">应用参数</button>
-          </div>
-        </div>
+            <div class="depth-adjust-actions">
+              <button class="depth-button depth-secondary" id="depth-reset" type="button">恢复默认</button>
+              <button class="depth-button depth-primary" id="depth-apply" type="button">应用参数</button>
+            </div>
+          </fieldset>
+        </section>
       </aside>
     </div>
     <p class="depth-status" id="depth-status" role="status">演示使用灰度样片。</p>

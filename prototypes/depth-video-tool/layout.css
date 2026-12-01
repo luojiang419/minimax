@@ -80,45 +80,31 @@
 .depth-tool button:disabled{opacity:.45;cursor:default}
 .depth-tool :is(button,input,select):focus-visible,.depth-tool .depth-secondary:focus-within{outline:2px solid var(--dt-accent);outline-offset:2px}
 .depth-tool .depth-inspector{
-  display:flex;
-  flex-direction:column;
   min-height:0;
   padding:14px;
+  overflow:auto;
+  scrollbar-width:thin;
 }
-.depth-tool .depth-inspector-tabs,.depth-tool .depth-source-row{flex:none}
 .depth-tool .depth-source-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:12px}
 .depth-tool .depth-source-row>div{min-width:0}
 .depth-tool .depth-source-row b{display:block;margin:7px 0 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
 .depth-tool .depth-source-row label{position:relative;overflow:hidden}
 .depth-tool .depth-source-row input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
-.depth-tool .depth-inspector-tabs{display:flex;gap:12px;border-bottom:1px solid var(--dt-line);margin:0 -14px;padding:0 14px}
-.depth-tool .depth-inspector-tabs button{background:transparent;border:0;border-bottom:2px solid transparent;padding:9px 2px;font-size:13px;color:var(--dt-muted)}
-.depth-tool .depth-inspector-tabs button[aria-pressed=true]{border-bottom-color:var(--dt-accent);color:var(--dt-fg)}
-.depth-tool .depth-pane{
-  display:flex;
-  flex-direction:column;
-  flex:1 1 0;
-  gap:12px;
-  min-height:0;
-  padding-top:12px;
-}
-.depth-tool .depth-pane>*{flex:none}
-.depth-tool .depth-pane-body{
+.depth-tool .depth-settings-section{
   display:grid;
-  align-content:start;
-  flex:1 1 0;
-  gap:12px;
-  min-height:0;
-  overflow:auto;
-  scrollbar-width:thin;
+  gap:8px;
+  padding-top:12px;
+  border-top:1px solid var(--dt-line);
 }
+.depth-tool .depth-settings-section + .depth-settings-section{margin-top:12px}
+.depth-tool #depth-adjust-fields{display:grid;gap:9px;min-inline-size:0;margin:0;padding:0;border:0}
+.depth-tool #depth-adjust-fields:disabled input{opacity:.5;cursor:default}
 .depth-tool .depth-range-box{padding:10px;background:var(--dt-field);border:1px solid var(--dt-line);border-radius:6px}
 .depth-tool .depth-range-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:7px 0}
 .depth-tool .depth-field,.depth-tool .depth-range-fields label{display:grid;gap:5px;font-size:12px}
 .depth-tool .depth-range-fields label{color:var(--dt-muted);font-size:11px}
 #minimax-plan .depth-tool :is(select,input[type=number]){width:100%;min-width:0;padding:6px 7px;min-height:38px;height:38px;color:var(--dt-fg);border:1px solid var(--dt-line);border-radius:5px;background:var(--dt-field)}
-.depth-tool .depth-adjust-help{margin-bottom:0}
-.depth-tool #depth-sliders{display:grid;gap:7px}
+.depth-tool #depth-sliders{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px}
 .depth-tool .depth-slider{display:grid;grid-template-columns:1fr auto;gap:4px;font-size:12px;line-height:1.2}
 #minimax-plan .depth-tool .depth-slider input{grid-column:1/-1;height:19px}
 .depth-tool .depth-slider output{font-variant-numeric:tabular-nums;color:var(--dt-accent)}
@@ -133,8 +119,7 @@
   .depth-tool .depth-grid{grid-template-columns:minmax(0,1fr);gap:10px}
   .depth-tool .depth-main,.depth-tool .depth-preview{grid-template-rows:auto}
   .depth-tool .depth-media{aspect-ratio:16/9}
-  .depth-tool .depth-pane,.depth-tool .depth-pane-body{flex:auto}
-  .depth-tool .depth-pane-body{overflow:visible}
+  .depth-tool .depth-inspector{overflow:visible}
   #minimax-plan .depth-tool :is(select,input[type=number]){min-height:44px}
 }
 @media(max-width:480px){

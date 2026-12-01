@@ -502,6 +502,9 @@ class JobManager:
         state = self._comfy.request_restart()
         return {"ok": state["state"] != "failed", "message": state["message"], "backend_start": state}
 
+    def add_saved_work(self, work: WorkItem) -> None:
+        self._library.add(work)
+
     def list_works(self) -> list[dict]:
         return self._library.list()
 

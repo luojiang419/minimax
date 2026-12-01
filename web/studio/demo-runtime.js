@@ -20,6 +20,7 @@ import { bindResolutionSelectors, displayResolution, isSelectableResolution } fr
 import {taskTimeLabel} from './task-time.js';
 import { SubmissionQueue } from './submission-queue.js';
 import {uploadJson,uploadText} from './media-upload.js';
+import {bindDepthTool} from './depth-tool.js';
 import { ASSISTANT_PRESETS, activeLocalAssistant, assistantModeProviders, normalizedAssistantUrl, preferredAssistantModel } from "./assistant-providers.js";
 import { AssetPicker, appendAssetFiles } from "./assets.js";
 import './generation-eta.js';
@@ -48,6 +49,28 @@ import {bindApiCard,createApiCardModel,bindGenerationPicker,bindGenerationSettin
 const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
+const depthPage = qs('[data-page="depth-video"]');
+const depthTool = depthPage && bindDepthTool(depthPage, {
+  getBase:async () => {
+    if (!window.MinimaxBrowser && !isNode() && !connectedLan()) return aiSetBase();
+    await ensureLocalEndpoint();
+    return API;
+  },
+  request:submissionApi,
+  sendReference:file => {
+    if (assetPicker.references.filter(item=>item.video).length >= 3) {
+      throw new Error('视频参考最多支持 3 个，请移除一个再发送。');
+    }
+    assetPicker.addFiles([file],{mode:'references'});
+    if (videoIntervals.enabled) videoIntervals.setEnabled(false);
+    assetPicker.setMode('references');
+    showPage('workbench');
+    videoSourceEditor.showSource();
+    qs('.workbench-subtitle').textContent='已添加深度视频参考，可调整入点和出点';
+  },
+  onSaved:()=>{runtime.worksLoadedAt=0;},
+});
+
 const resolutionControls = bindResolutionSelectors(qs('.resolution-select'), qs('.aspect-select'), qs('.resolution-size-select'));
 const nativeInvoke = window.__TAURI__.core.invoke;
 const nativeLan=createNativeLanBridge(nativeInvoke,{browser:Boolean(window.MinimaxBrowser)});
@@ -641,19 +664,20 @@ window.addEventListener('message', async event => {
 
 function showPage(name) {
   if(name==='clone')name='workbench';
-  if (name === 'ai-set' && !aiSetAvailable()) name = 'overview';
-  if (!["overview", "workbench", "image", "ai-set", "clone", "works", "settings"].includes(name)) name = "overview";
+  if (['ai-set','depth-video'].includes(name) && !aiSetAvailable()) name = 'overview';
+  if (!["overview", "workbench", "image", "ai-set", "depth-video", "clone", "works", "settings"].includes(name)) name = "overview";
   if (name !== 'image') {
     root.classList.remove('image-viewer-open');
     qs('.image-studio-frame')?.contentWindow?.postMessage({type:'image-studio-viewer-close'}, '*');
   }
   const changed = runtime.page !== name;
+  if (changed && runtime.page === "depth-video") depthTool?.pause();
   runtime.page = name;
   syncEditorModeToolbar();
   if (name === 'image') connectImageStudio().catch(notifyError);
   if (name === 'ai-set') connectAISet().catch(notifyError);
   else if (changed) postAISet('storyai:ai-set-active', {active:false});
-  qs(".app").classList.toggle("show-mode-titlebar", ['overview','workbench','clone'].includes(name) || (isPlatform() && name === 'settings'));
+  qs(".app").classList.toggle("show-mode-titlebar", ['overview','workbench','clone','depth-video'].includes(name) || (isPlatform() && name === 'settings'));
   const cloneFrame = qs('.clone-center-frame');
   if (name === 'clone' && cloneFrame && !cloneFrame.hasAttribute('src')) connectCloneFrame().catch(notifyError);
   else if (name === 'clone') sendCloneState();
@@ -670,7 +694,7 @@ function showPage(name) {
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", String(active));
   });
-  qs('.film-toolbox-trigger').classList.toggle('active',name==='ai-set');
+  qs('.film-toolbox-trigger').classList.toggle('active',['ai-set','depth-video'].includes(name));
   localStorage.setItem("minimax-page", name);
   if (name === 'settings') {
     if (window.MinimaxBrowser?.settingsPreview) upscaleSettingsUI.load();
@@ -4986,7 +5010,9 @@ const taskStartup = settingsStartup.then(loadConfig).then(()=>lanSettingsUI.load
       .catch(error=>{qs('.workbench-subtitle').textContent='后台提交队列暂不可用：'+(error.message||error);});
     refreshCloudBalance().catch(()=>{});
   });
-if(new URLSearchParams(location.search).get('page')==='clone')showPage('workbench');
+const requestedToolPage = new URLSearchParams(location.search).get('page');
+if (requestedToolPage === 'clone') showPage('workbench');
+if (requestedToolPage === 'depth-video') showPage('depth-video');
 if (window.MinimaxSegmentDemo) taskStartup.then(async()=>{
   const fixtures=[['source.mp4','露营动作.mp4','video/mp4'],['person.jpg','人物参考.jpg','image/jpeg'],['outfit.jpg','服装参考.jpg','image/jpeg']];
   const files=await Promise.all(fixtures.map(async([path,name,type])=>new File([await(await fetch(`/_segment-demo/${path}`)).blob()],name,{type,lastModified:1})));

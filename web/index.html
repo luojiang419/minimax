@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><head><base href="/assets/studio/"><link rel="stylesheet" href="./cloud-errors.css"><link rel="stylesheet" href="./generation-api.css"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MiniMax Studio</title><link rel="stylesheet" href="./platform-mode.css"><style>html,body{width:100%;height:100%;margin:0;min-width:320px;min-height:520px;background:#1b1b1b;overflow:hidden}#minimax-plan{width:100%;height:100%}#minimax-plan .app{height:100dvh;min-height:520px;border-radius:0}
+<!doctype html><html lang="zh-CN"><head><base href="/assets/studio/"><link rel="stylesheet" href="./cloud-errors.css"><link rel="stylesheet" href="./generation-api.css"><link rel="stylesheet" href="./depth-tool.css"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MiniMax Studio</title><link rel="stylesheet" href="./platform-mode.css"><style>html,body{width:100%;height:100%;margin:0;min-width:320px;min-height:520px;background:#1b1b1b;overflow:hidden}#minimax-plan{width:100%;height:100%}#minimax-plan .app{height:100dvh;min-height:520px;border-radius:0}
   </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="./external-model-settings.css?v=20261021"><link rel="stylesheet" href="./workflow-center.css?v=0.4.182"><link rel="stylesheet" href="./works-batch.css?v=20261029"><link rel="stylesheet" href="./cluster-settings.css"><link rel="stylesheet" href="./compute-pool.css"><link rel="stylesheet" href="/assets/desktop-browser.css?v=20261201-public-settings"></head><body data-browser-workbench="true">
 <div id="minimax-plan" aria-label="MiniMax H3 一体化工作台">
   <style>
@@ -3043,6 +3043,7 @@
         <div class="film-toolbox" hidden>
           <button class="film-toolbox-trigger secondary" type="button" aria-expanded="false" aria-controls="film-toolbox-menu">影视工具箱<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
           <div class="film-toolbox-menu" id="film-toolbox-menu" hidden><div class="film-toolbox-items" aria-label="影视工具">
+            <button type="button" data-tool-target="depth-video"><span class="depth-tool-glyph" aria-hidden="true">▤</span>深度视频提取</button>
             <button type="button" data-tool-target="ai-set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 10h16v10H4zM4 10 3 6l16-4 1 4-16 4Zm3-5 3 3m3-5 3 3m-6 7 5 2.5-5 2.5Z"/></svg>AI片场</button>
           </div></div>
         </div>
@@ -3326,6 +3327,80 @@
 
     <section class="page" data-page="image">
       <iframe class="image-studio-frame" title="图片创作" style="width:100%;height:100%;border:0;display:block"></iframe>
+    </section>
+    <section class="page depth-tool" data-page="depth-video" aria-label="深度视频提取">
+      <div class="depth-layout">
+        <div class="depth-grid">
+          <div class="depth-main">
+            <section class="depth-card depth-preview">
+              <div class="depth-card-head">
+                <h1>深度视频提取</h1>
+                <div class="depth-segment" aria-label="预览方式">
+                  <button type="button" data-view="source">原片</button>
+                  <button type="button" data-view="compare" aria-pressed="true">对比</button>
+                  <button type="button" data-view="result">深度</button>
+                </div>
+              </div>
+              <div class="depth-media-grid" data-view="compare">
+                <div class="depth-media depth-src">
+                  <div class="depth-media-label"><span></span>原片</div>
+                  <video id="depth-original" preload="metadata" muted playsinline></video>
+                  <span class="depth-empty" id="depth-source-empty">导入原片后预览</span>
+                </div>
+                <div class="depth-media depth-out">
+                  <div class="depth-media-label"><span></span><b id="depth-preview-label">深度视频</b></div>
+                  <video id="depth-result" preload="metadata" muted playsinline></video>
+                  <span class="depth-empty" id="depth-result-empty">提取完成后显示深度视频</span>
+                </div>
+              </div>
+              <div class="depth-transport">
+                <button type="button" id="depth-play" aria-label="播放" title="播放或暂停">▶</button>
+                <span class="depth-time" id="depth-current">00:00.00</span>
+                <input type="range" id="depth-seek" min="0" max="0" step=".01" value="0" aria-label="视频播放进度">
+                <span class="depth-time" id="depth-end">00:00.00</span>
+              </div>
+            </section>
+            <section class="depth-card depth-delivery" aria-label="深度视频结果">
+              <div class="depth-result-icon" aria-hidden="true"></div>
+              <div class="depth-result-copy"><h2 id="depth-result-title">深度视频</h2><p id="depth-result-details"></p></div>
+              <div class="depth-delivery-actions">
+                <button class="depth-button depth-secondary" type="button" id="depth-save" disabled>保存到作品管理</button>
+                <button class="depth-button depth-primary" type="button" id="depth-send" disabled>发送为视频参考 <span aria-hidden="true">↗</span></button>
+              </div>
+            </section>
+          </div>
+          <aside class="depth-card depth-inspector" aria-label="深度视频参数">
+            <div class="depth-source-row">
+              <div><h2>源视频</h2><b id="depth-file-name">未导入视频</b><span id="depth-source-details" class="depth-sub"></span></div>
+              <label class="depth-button depth-secondary"><span id="depth-file-label">导入视频</span><input type="file" id="depth-file" accept="video/*,.mov,.mp4,.webm"></label>
+            </div>
+            <section class="depth-settings-section" aria-labelledby="depth-extract-heading">
+              <h2 id="depth-extract-heading">提取设置</h2>
+              <div class="depth-range-box"><h3>提取区间</h3><div class="depth-range-fields">
+                <label>起点（秒）<input type="number" id="depth-in" min="0" step=".1" value="0"></label>
+                <label>终点（秒）<input type="number" id="depth-out" min="2" step=".1"></label>
+              </div><span id="depth-range-info" class="depth-sub">选择 2–15 秒</span></div>
+              <label class="depth-field">深度模式<select id="depth-mode"><option value="professional">专业 · 保留空间结构</option><option value="portrait">人像 · 优先保留人物动作</option></select></label>
+              <label class="depth-invert" id="depth-mask-row" hidden><input id="depth-mask" type="checkbox">黑底人物遮罩</label>
+              <label class="depth-field">深度模型<select id="depth-model"><option value="small">Small · 快速</option><option value="base">Base · 高质量</option></select></label>
+              <button class="depth-button depth-primary depth-wide" type="button" id="depth-extract" disabled>提取深度视频</button>
+            </section>
+            <section class="depth-settings-section" aria-labelledby="depth-adjust-heading">
+              <h2 id="depth-adjust-heading">深度调参</h2>
+              <p class="depth-sub" id="depth-adjust-help">提取完成后即可调整深度参数。</p>
+              <fieldset id="depth-adjust-fields" disabled aria-labelledby="depth-adjust-heading" aria-describedby="depth-adjust-help">
+                <div id="depth-sliders"></div>
+                <label class="depth-invert"><input id="depth-invert" type="checkbox">黑白反相</label>
+                <div class="depth-adjust-actions">
+                  <button class="depth-button depth-secondary" id="depth-reset" type="button">恢复默认</button>
+                  <button class="depth-button depth-primary" id="depth-apply" type="button">应用参数</button>
+                </div>
+              </fieldset>
+            </section>
+          </aside>
+        </div>
+        <p class="depth-status" id="depth-status" role="status">导入视频并选择提取区间。</p>
+      </div>
     </section>
     <section class="page" data-page="ai-set">
       <iframe class="ai-set-frame" title="AI片场" style="width:100%;height:100%;border:0;display:block"></iframe>

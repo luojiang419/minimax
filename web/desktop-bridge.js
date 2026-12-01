@@ -217,9 +217,15 @@ try {
   for (const [source,target] of [['minimax-web-video-draft-v1','minimax-workbench-draft'],['minimax-web-works-page-size','minimax-works-size']]) {
     if (!localStorage.getItem(target) && localStorage.getItem(source)) localStorage.setItem(target,localStorage.getItem(source));
   }
-  window.MinimaxBrowser={canManage:boot.canManage,serviceControl:Boolean(boot.serviceControl && boot.canManage),compatibility:Boolean(boot.compatibility),version:boot.version,assetBase:new URL('./',import.meta.url).href,openPage};
+  const showPublicSettings = !boot.canManage && !boot.publicRelease?.enabled && !boot.compatibility;
+  window.MinimaxBrowser={canManage:boot.canManage,showPublicSettings,serviceControl:Boolean(boot.serviceControl && boot.canManage),compatibility:Boolean(boot.compatibility),version:boot.version,assetBase:new URL('./',import.meta.url).href,openPage};
   document.body.dataset.canManage=String(Boolean(boot.canManage));
-  await import(new URL('studio/demo-runtime.js?v=20261201-video-retention',import.meta.url).href);
+  if (showPublicSettings) {
+    document.body.dataset.publicSettings='true';
+    const {displayPublicSettings}=await import(new URL('public-settings-view.js',import.meta.url).href);
+    displayPublicSettings(root,boot);
+  }
+  await import(new URL('studio/demo-runtime.js?v=20261201-visible-settings',import.meta.url).href);
   browserControls();
   if (boot.serverUpdates?.supported && boot.canManage) {
     const {installServerUpdates}=await import(new URL('server-updates.js',import.meta.url).href);

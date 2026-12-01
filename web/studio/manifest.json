@@ -109,7 +109,7 @@
   "image-studio/task-time.js": "ee482c09d0fe1b4d128d32619372811f8cf8419ef85a27a21a43507f3a53468e",
   "image-studio/viewport.js": "a35b43788faac8799321baf3af154b6f92789d7376a78066d3f6d26c48b280b8",
   "image-studio/workflow-selector.js": "e6243acc79247979b6502928185b2fae51bc57a8b45ae938e1745dd99ae6f3cc",
-  "index.html": "d9b3d91c8a22e9e3be3e1bede46eb451dab6a81d99d6dbf30bad2ff7fd7fa1ea",
+  "index.html": "03279c2aa4514ebd2d32ed942633a6d8ba1eea4e283d35a4793acb2c11ed42a5",
   "interval-editor.css": "46f6ad50425344ed1fe54763ed5eab3c668de79b8ce56e1db195ac65b1c4997b",
   "interval-editor.js": "1204a7de29a26f7c534ad0556f34c6b7b3fabdc9df5a7b45971e04355efeb6f5",
   "interval-plan.js": "fe7319ff6c02b397033b3ffcd6b60231da2c8157798d6d4910f71fc3707af0c6",
@@ -169,7 +169,7 @@
   "studio/compute-node.js": "677910435f7a1d71def8470273e7dcbf555db8187f4c71f36086d572bd3f1bf4",
   "studio/compute-pool.css": "f8791993c293e18b7dbda4c6b277c61a6cce6dc8e984216d0027dd875dc225c8",
   "studio/compute-pool.js": "e651089973267f5a7e3706406ffdf1bae20bc4a7a967ef2b223108e51d9369c1",
-  "studio/demo-runtime.js": "bea2502e4f5cfa99f5483ac57e76928884c3ee6fd8eb6dfadb1492fa23102de9",
+  "studio/demo-runtime.js": "b1836d4bea4900963985c95efdaf62ba9833343fa81d0f4b1fdf3963d7500423",
   "studio/external-model-settings.css": "18fa56b3810c77041d561c7c896e3553a2dca26df285cf5627292f5c52368f48",
   "studio/external-model-settings.js": "6647550f25d29445e23d15e005598eac471aa16053db0ce43c677e5d1cc4387e",
   "studio/generation-api.css": "8a735b5e4e21cf9b5f4247d3485ad1880215b9ebb4f5ef14f1b25571a9c8720d",
@@ -291,5 +291,6 @@
   "workflow-guide-assets/zimage.webp": "1a72a78b3245f815bd7665c011c0c724171e1115c7e8f93b46a2c07fd144f3e4",
   "workflow-guides.js": "44cea0f035e2f031248774fb32ace6105158c53480de342f3b76ba7ce22fe66b",
   "workflow-picker.css": "9440c9fda6799c40b0a571fc7b542fcb028e01665e79bf3eb9bbb558ba4ca518",
-  "workflow-picker.js": "f8b7127a9d28344a07ec85454ab70b5ddffce3d608babb8125c9841be74e25cc"
+  "workflow-picker.js": "f8b7127a9d28344a07ec85454ab70b5ddffce3d608babb8125c9841be74e25cc",
+  "public-settings-view.js": "2e34db4e5d8b1c6c2ee6ae550e3a8f86e6cf70fcbe9e46c5bcb8d296a295a89b"
 }

@@ -1,7 +1,7 @@
 /* 业务界面来自桌面源，仅处理浏览器能力差异。 */
-body[data-browser-workbench][data-can-manage="false"] #minimax-plan [data-setting]:not([data-setting="app"]),
-body[data-browser-workbench][data-can-manage="false"] #minimax-plan .settings-nav-group,
-body[data-browser-workbench][data-can-manage="false"] #minimax-plan .settings-search-wrap,
+body[data-browser-workbench][data-can-manage="false"]:not([data-public-settings]) #minimax-plan [data-setting]:not([data-setting="app"]),
+body[data-browser-workbench][data-can-manage="false"]:not([data-public-settings]) #minimax-plan .settings-nav-group,
+body[data-browser-workbench][data-can-manage="false"]:not([data-public-settings]) #minimax-plan .settings-search-wrap,
 body[data-browser-workbench][data-can-manage="false"] #minimax-plan [data-setting-pane="update"],
 body[data-browser-workbench][data-can-manage="false"] #minimax-plan .quick-performance,
 body[data-browser-workbench] #minimax-plan [data-browser-unavailable] { display:none !important; }
@@ -20,3 +20,6 @@ body[data-browser-workbench] #minimax-plan .work-card button { white-space:nowra
   body[data-browser-workbench] #minimax-plan .platform-run-switch { margin-left:auto; }
   body[data-browser-workbench] #minimax-plan .brand-version { display:none; }
 }
+
+body[data-public-settings] #minimax-plan [data-public-summary] > :not(.public-settings-summary) { display:none !important; }
+body[data-public-settings] #minimax-plan .public-settings-summary .setting > span { overflow-wrap:anywhere; }

@@ -387,14 +387,29 @@ def test_same_workbench_on_desktop_and_mobile(studio,width,height):
     assert not dialogs,dialogs
 
 
-def test_browser_has_no_settings_page_or_configuration_writes(studio):
+def test_browser_shows_all_settings_without_configuration_writes(studio):
     page,_,data,errors,dialogs=install(studio,admin=False)
-    expect(page.locator('.dock [data-target="settings"]')).to_be_hidden()
-    expect(page.locator('.page[data-page="settings"]')).to_be_hidden()
-    page.evaluate('localStorage.setItem("minimax-page","settings")')
-    page.reload()
-    expect(page.locator('.page[data-page="overview"]')).to_be_visible()
-    assert not any(name=='save_assistant_providers' for name,_ in data['commands'])
+    page.locator('.dock [data-target="settings"]').click()
+    settings = page.locator('.page[data-page="settings"]')
+    expect(settings).to_be_visible()
+    expect(settings.locator('[data-setting-pane="performance"] .public-settings-summary')).to_contain_text('默认采样步数')
+    expect(settings.locator('[data-setting-pane="performance"] .public-settings-summary')).to_contain_text('只读')
+    settings.locator('.settings-nav-group summary').click()
+    for key,pane in [
+        ('connection','service'),('cluster','cluster'),('lan','lan'),
+        ('assistant','assistant'),('api-config','api-config'),('qwen-api','qwen-api'),
+        ('workflows','workflows'),('model-composer','model-composer'),('model-downloads','model-downloads'),
+        ('files','storage'),('works-storage','works-storage'),('upload-cache','upload-cache'),
+        ('diagnostics','about'),
+    ]:
+        settings.locator(f'[data-setting="{key}"]').click()
+        view=settings.locator(f'[data-setting-pane="{pane}"] .public-settings-summary')
+        expect(view).to_be_visible()
+        expect(view.locator('button,input,select')).to_have_count(0)
+    settings.locator('[data-setting="app"]').click()
+    settings.get_by_role('button', name='象牙白').click()
+    assert page.evaluate("localStorage.getItem('minimax-theme')") == 'ivory'
+    assert not data['commands']
     assert not errors,errors
     assert not dialogs,dialogs
 

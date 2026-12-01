@@ -84,6 +84,7 @@ export class RemoteTaskArchive {
       status:kind==='image'?'done':status,media_type:kind==='image'?'image':'video',
       lan:raw.lan??previous.lan,device_name:raw.device_name||previous.device_name,user_name:raw.user_name||previous.user_name,
       execution_task_id:raw.execution_task_id||previous.execution_task_id,
+      received_local:raw.received_local??previous.received_local,
       mode:raw.mode||previous.mode|| (kind==='clone'?'克隆创作':'references'),
       cluster:raw.cluster??previous.cluster,origin_node:raw.origin_node||previous.origin_node,
       source_name:raw.source_name||previous.source_name,source_code:raw.source_code||previous.source_code,

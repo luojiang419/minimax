@@ -271,8 +271,20 @@ const mediaUrl = work => work.localPath ? localWorkUrl(work) : remoteMediaUrl(wo
 const taskKey = job => job.archiveKey || job.id;
 const upscaledTaskKeys = new Set();
 
+function videoUpscaleRecord(job) {
+  const direct = upscaleRecord(job.id);
+  if (direct || window.MinimaxBrowser) return direct;
+  const related = job.execution_task_id || job.source_job_id;
+  if (related) {
+    const saved = upscaleRecord(related);
+    if (saved) return saved;
+  }
+  const filename = taskVideoName(job);
+  return filename.startsWith('node-') ? upscaleRecords().find(record => record.fromArchive && record.sourceFilename === filename) : undefined;
+}
+
 function taskUpscaledWork(job) {
-  const record = upscaleRecord(job.id);
+  const record = videoUpscaleRecord(job);
   const saved = record?.status === 'done' && (record.path || !record.nodeBase || record.nodeBase === (job.sourceBase || API)) ? record : null;
   const localPath = saved?.path || job.upscale?.localPath || '';
   const output = saved?.output || (job.upscale?.status === 'done' ? job.upscale.output : job.result?.upscaled_video);
@@ -2151,20 +2163,10 @@ window.addEventListener('task-persistence-error', event => {qs('.workbench-subti
 function cachedTaskItems(){
   const rows=[...visiblePendingTasks().filter(row=>!row.clone&&(!isPlatform()||row.cloud)),...savedCloudTasks(true),...(!isPlatform()?[...remoteArchive.rows().filter(row=>row.kind!=='image'),...(runtime.visibleLocalTasks||[])]:[])];
   // 兼容旧服务和已保存的远端历史：超分文件只作为原任务的可选版本。
-  const tasks=hideLanExecutions(rows).filter(row=>!row.isUpscaleVariant && !(String(row.id).startsWith('file:')&&isUpscaleVideo(taskVideoName(row))));
-  if (!isPlatform()) {
-    const upscales = new Map((runtime.videoUpscaleTasks || []).map(row => [row.id, row]));
-    for (const record of upscaleRecords().filter(row => row.fromArchive)) {
-      const source = tasks.find(row => row.id === record.sourceId);
-      const id = record.taskId || 'upscale-' + record.sourceId;
-      const remote = upscales.get(id);
-      upscales.set(id, {...remote, id, kind:'upscale', status:record.status === 'running' && record.phase === 'queued' ? 'queued' : record.status,
-        phase:record.status === 'running' ? record.phase : undefined, error:record.error,
-        filename:source ? taskVideoName(source) : record.sourceFilename || remote?.filename,
-        created_at:record.createdAt / 1000});
-    }
-    tasks.push(...upscales.values());
-  }
+  const tasks=hideLanExecutions(rows).filter(row => !row.isUpscaleVariant &&
+    !(String(row.id).startsWith('file:') && isUpscaleVideo(taskVideoName(row))) &&
+    (window.MinimaxBrowser || row.kind !== 'upscale' && !(row.received_local && row.output_available === false && !row.localPath)));
+  if (window.MinimaxBrowser && !isPlatform()) tasks.push(...(runtime.videoUpscaleTasks || []));
   return [...new Map(tasks.map(row=>[taskKey(row),row])).values()].sort((a,b)=>(b.created_at||0)-(a.created_at||0)).slice(0,100);
 }
 function renderCachedTasks(){renderTaskItems(cachedTaskItems());}
@@ -2251,7 +2253,7 @@ async function loadTasks() {
     if (isNode() || runtime.serviceStatus?.running) {
       try {
         const [activeData, upscaleData] = await Promise.all([
-          api("/api/jobs"), api("/api/video-upscale-tasks").catch(() => null),
+          api("/api/jobs"), window.MinimaxBrowser ? api("/api/video-upscale-tasks").catch(() => null) : null,
         ]);
         if (source === API && engine === runtime.settings?.generation_engine) runtime.videoUpscaleTasks = upscaleData?.items || [];
         const activeItems = activeData.items || [];
@@ -2283,9 +2285,11 @@ async function loadTasks() {
     runtime.tasksLoading = false;
   }
   renderTaskItems(data.items || []);
-  for (const job of data.items || []) {
-    const record = upscaleRecord(job.id);
-    if (!job.output || record?.status !== 'running' || runningUpscales.has(job.id)) continue;
+  for (const visible of data.items || []) {
+    const record = videoUpscaleRecord(visible);
+    if (record?.status !== 'running' || runningUpscales.has(record.sourceId)) continue;
+    const job = record.sourceId === visible.id ? visible : remoteArchive.rows().find(row => row.id === record.sourceId);
+    if (!job?.output) continue;
     if (upscaleBase(job) && (record.taskId || record.requestId) && (!record.nodeBase || record.nodeBase === upscaleBase(job))) {
       queueMicrotask(() => upscaleWork(job).catch(notifyError));
     } else if (!record.nodeBase || record.nodeBase === (job.sourceBase || API)) {
@@ -2320,7 +2324,7 @@ function renderTaskItems(items) {
   runtime.autoUpscalesPending = items.some(job => job.upscale?.status === 'running');
   if (runtime.autoUpscalesPending && !wasUpscaling) queueMicrotask(() => tasksPoller.wake());
 
-  const signature = JSON.stringify(items.map((job) => [taskKey(job), job.kind, job.filename, job.execution_device, job.error, job.received_local, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.remoteCleanupPending, job.remoteCleanupError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, upscaleRecord(job.id)]));
+  const signature = JSON.stringify(items.map((job) => [taskKey(job), job.kind, job.filename, job.execution_device, job.error, job.received_local, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.remoteCleanupPending, job.remoteCleanupError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, videoUpscaleRecord(job)]));
   const active = items.filter((job) => job.cloud ? !['done','failed','error','canceled','cancelled'].includes(job.status) : ["queued", "running"].includes(job.status)).length;
   if (!["overview", "workbench"].includes(runtime.page)) return;
   qs(".task-count").textContent = active ? String(active) : "";
@@ -2331,7 +2335,7 @@ function renderTaskItems(items) {
   const previous = new Map([...list.children].map((card) => [card.dataset.taskKey, card]));
   const cards = [];
   for (const job of (runtime.page === "workbench" ? items : [])) {
-    const cardSignature = JSON.stringify([job.id, job.kind, job.filename, job.execution_device, job.error, job.received_local, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, upscaleRecord(job.id)]);
+    const cardSignature = JSON.stringify([job.id, job.kind, job.filename, job.execution_device, job.error, job.received_local, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, videoUpscaleRecord(job)]);
     const key = taskKey(job);
     const old = previous.get(key);
     if (old?.dataset.signature === cardSignature) { cards.push(old); previous.delete(key); continue; }
@@ -2420,7 +2424,7 @@ function renderTaskItems(items) {
     if (job.status === 'done' && outputAvailable) {
       const variants = document.createElement('div');
       variants.className = 'task-variants';
-      const record = upscaleRecord(job.id);
+      const record = videoUpscaleRecord(job);
       const upscaled = taskUpscaledWork(job);
       function addVersion(label, isUpscaled) {
         const button = document.createElement('button');

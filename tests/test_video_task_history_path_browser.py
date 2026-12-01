@@ -280,7 +280,7 @@ def test_archived_video_uses_local_bytes_and_shows_saved_cluster_result(cold):
                 'remoteCleaned':True,'localPath':'C:/fixture/saved.mp4','filename':'saved.mp4',
                 'output':'/outputs/cloud-deleted.mp4','status':'done','created_at':300}
     requests = []
-    probe = {'reject':False}
+    probe = {'reject':False, 'history':[]}
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(channel='msedge',headless=True)
@@ -308,6 +308,8 @@ def test_archived_video_uses_local_bytes_and_shows_saved_cluster_result(cold):
                     assert request.post_data_json=={'material_sha256':digest,'request_id':request.post_data_json['request_id']}
                     requests.append('submit')
                     return route.fulfill(json={'task_id':'cluster-upscale','status':'queued'})
+                if path=='/api/job-history':
+                    return route.fulfill(json={'items':probe['history']})
                 if path=='/api/upscale/cluster-upscale':
                     return route.fulfill(json={'status':'done','name':'saved-2x.mp4',
                       'output':'/api/lan/works/abcd/file','works':[{'local_copy_path':'C:/fixture/saved-2x.mp4'}]})
@@ -341,9 +343,13 @@ def test_archived_video_uses_local_bytes_and_shows_saved_cluster_result(cold):
             saved=page.evaluate("JSON.parse(localStorage.getItem('minimax-upscale-records'))[0]")
             assert saved['path']=='C:/fixture/saved-2x.mp4' and saved['status']=='done'
             task_card=page.locator('.task-card[data-job-id="cluster-upscale"]')
-            expect(task_card).to_contain_text('视频超分')
-            expect(task_card).to_contain_text('已完成')
-            expect(task_card).to_contain_text('saved.mp4')
+            expect(task_card).to_have_count(0)
+            probe['history']=[{'id':'canonical-video','status':'done','lan':True,'kind':'video',
+                               'execution_task_id':'archived-video','output':'/outputs/canonical.mp4','created_at':310}]
+            page.reload()
+            canonical=page.locator('.task-card[data-job-id="canonical-video"]')
+            expect(canonical.get_by_role('button',name='2× 超分',exact=True)).to_be_visible(timeout=12000)
+            expect(task_card).to_have_count(0)
             assert not errors,errors
             browser.close()
     finally:

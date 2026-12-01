@@ -174,6 +174,7 @@ const SETTINGS_GROUP_PANES = {
   diagnostics: ['about'],
 };
 function showSettingsGroup(group, target) {
+  if (window.MinimaxBrowser?.canManage === false && group !== "app") return;
   if (root.dataset.publicEdition === 'video-clone' && group === 'qwen-api') return;
   const panes = SETTINGS_GROUP_PANES[group];
   if (!panes) return;
@@ -635,7 +636,6 @@ window.addEventListener('message', async event => {
 
 function showPage(name) {
   if(name==='clone')name='workbench';
-  if (window.MinimaxBrowser?.canManage === false && name === 'settings') name = 'overview';
   if (name === 'ai-set' && !aiSetAvailable()) name = 'overview';
   if (!["overview", "workbench", "image", "ai-set", "clone", "works", "settings"].includes(name)) name = "overview";
   if (name !== 'image') {
@@ -668,8 +668,11 @@ function showPage(name) {
   qs('.film-toolbox-trigger').classList.toggle('active',name==='ai-set');
   localStorage.setItem("minimax-page", name);
   if (name === 'settings') {
-    upscaleSettingsUI.load();
-    queueMicrotask(() => generationApiSettings.refreshCards());
+    if (window.MinimaxBrowser?.canManage === false) showSettingsGroup('app');
+    else {
+      upscaleSettingsUI.load();
+      queueMicrotask(() => generationApiSettings.refreshCards());
+    }
   }
   if (name === "works") loadWorks({background:Boolean(runtime.worksSignature)}).catch(() => {});
   if (name === "workbench" || name === "overview") { runtime.taskSignature = ""; loadTasks().catch(() => {}); }

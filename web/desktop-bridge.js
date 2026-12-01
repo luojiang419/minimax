@@ -219,12 +219,7 @@ try {
   }
   window.MinimaxBrowser={canManage:boot.canManage,serviceControl:Boolean(boot.serviceControl && boot.canManage),compatibility:Boolean(boot.compatibility),version:boot.version,assetBase:new URL('./',import.meta.url).href,openPage};
   document.body.dataset.canManage=String(Boolean(boot.canManage));
-  if (!boot.canManage) {
-    for (const selector of ['.dock [data-target="settings"]','.page[data-page="settings"]']) {
-      const element=query(selector);element.hidden=true;element.setAttribute('aria-hidden','true');
-    }
-  }
-  await import(new URL('studio/demo-runtime.js',import.meta.url).href);
+  await import(new URL('studio/demo-runtime.js?v=20261201-public-settings',import.meta.url).href);
   browserControls();
   if (boot.serverUpdates?.supported && boot.canManage) {
     const {installServerUpdates}=await import(new URL('server-updates.js',import.meta.url).href);

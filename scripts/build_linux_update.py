@@ -38,6 +38,7 @@ REQUIRED.add('app/camera_guide.py')
 REQUIRED.update({'app/favorite_director.py','app/moss_runtime.py','app/moss_workflow.py','app/moss_dependencies.py','scripts/moss-dependencies.json','app/workflow_templates/moss.json','app/workflow_templates/moss-hd.json'})
 REQUIRED.update({'app/workflow_templates/krea-v5.json','app/workflow_templates/zit.json'})
 REQUIRED.update({'app/workflow_prompt_resources.py', 'app/moody_video.py', 'app/workflow_templates/moody-fps.json',
+                 'comfy_extensions/minimax_moody_gpu/__init__.py',
                  'app/workflow_resources/manifest.json', 'app/workflow_resources/moodyKrea2PromptWriting_v10.txt',
                  'app/workflow_resources/moodyMinimaxH3Prompt_v10.txt', 'app/workflow_resources/moodyMossPromptWriting_v40.txt'})
 REQUIRED.update({'app/workflow_center.py', 'app/workflow_recipes.py', 'app/workflow_runtime.py',

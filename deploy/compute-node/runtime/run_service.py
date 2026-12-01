@@ -40,7 +40,8 @@ if sys.argv[1]=='api':
 else:
  from app.comfy_client import _install_h3_diagnostics
  _install_h3_diagnostics()
- c=Path(env['MINIMAX_COMFY_DIR']);os.chdir(c)
+ from app.moody_video import install_linux_gpu_node
+ c=Path(env['MINIMAX_COMFY_DIR']);install_linux_gpu_node(r,c);os.chdir(c)
  allocator_args=['--disable-cuda-malloc'] if env.get('MINIMAX_CUDA_ALLOCATOR')=='native' else []
  manifest=json.loads((r/'scripts/h3-linux-dependencies.json').read_text())
  allocator_args += manifest.get('launch_args',[])

@@ -340,6 +340,10 @@ def test_archived_video_uses_local_bytes_and_shows_saved_cluster_result(cold):
             assert page.evaluate('window.__archiveServiceStarts')==int(cold)
             saved=page.evaluate("JSON.parse(localStorage.getItem('minimax-upscale-records'))[0]")
             assert saved['path']=='C:/fixture/saved-2x.mp4' and saved['status']=='done'
+            task_card=page.locator('.task-card[data-job-id="cluster-upscale"]')
+            expect(task_card).to_contain_text('视频超分')
+            expect(task_card).to_contain_text('已完成')
+            expect(task_card).to_contain_text('saved.mp4')
             assert not errors,errors
             browser.close()
     finally:

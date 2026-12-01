@@ -86,7 +86,7 @@ try:
 except (OSError, ValueError, RuntimeError):
     logging.exception('Automatic acceleration migration deferred')
 _upscale_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="node-upscale")
-_upscale_tasks: dict[str, tuple[str, Future[Path]]] = {}
+_upscale_tasks: dict[str, tuple[str, Future[Path], dict]] = {}
 _upscale_lock = Lock()
 
 
@@ -96,12 +96,18 @@ def _submit_upscale(filename: str, settings: dict, *, force: bool = False) -> tu
     engine_settings = {key: value for key, value in settings.items() if key != 'auto_upscale'}
     fingerprint = json.dumps([filename, engine_settings], sort_keys=True)
     with _upscale_lock:
-        for task_id, (source, future) in _upscale_tasks.items():
+        for task_id, (source, future, _) in _upscale_tasks.items():
             if source == fingerprint and not future.done():
                 return task_id, future
         task_id = str(uuid4())
-        future = _upscale_executor.submit(upscale_saved_video, filename, root=ROOT_DIR, settings=engine_settings, force=force)
-        _upscale_tasks[task_id] = (fingerprint, future)
+        details = {"created_at": time(), "filename": filename}
+
+        def on_start():
+            details["started_at"] = time()
+
+        future = _upscale_executor.submit(upscale_saved_video, filename, root=ROOT_DIR,
+                                        settings=engine_settings, force=force, on_start=on_start)
+        _upscale_tasks[task_id] = (fingerprint, future, details)
         return task_id, future
 
 
@@ -124,7 +130,7 @@ def start_node_upscale(request: dict) -> dict:
         raise HTTPException(status_code=404, detail="节点上不存在该原片")
     from .upscale_settings import load_upscale_settings
     task_id, _ = _submit_upscale(filename, load_upscale_settings(ROOT_DIR), force=request.get("force") is True)
-    return {"task_id": task_id, "status": "running"}
+    return node_upscale_status(task_id)
 
 
 @app.get("/api/upscale/{task_id}")
@@ -133,14 +139,42 @@ def node_upscale_status(task_id: str) -> dict:
         task = _upscale_tasks.get(task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="超分任务不存在")
-    future = task[1]
+    _, future, details = task
+    result = {"task_id": task_id, **details}
     if not future.done():
-        return {"task_id": task_id, "status": "running"}
+        return {**result, "status": "running" if details.get("started_at") else "queued"}
     try:
         path = future.result()
     except Exception as exc:
-        return {"task_id": task_id, "status": "failed", "error": str(exc)}
-    return {"task_id": task_id, "status": "done", "name": path.name, "output": f"/outputs/{path.name}"}
+        return {**result, "status": "failed", "error": str(exc)}
+    return {**result, "status": "done", "name": path.name, "output": f"/outputs/{path.name}"}
+
+
+@app.get("/api/video-upscale-tasks")
+def video_upscale_tasks() -> dict:
+    items = {row["id"]: row for row in lan.broker.rows("upscale")}
+    workers = [row for row in lan.store.rows("workers") if row["kind"] == "upscale"]
+    with _upscale_lock:
+        local_ids = list(_upscale_tasks)
+    worker_ids = {row.get("raw_id") for row in workers}
+    for task_id in local_ids:
+        if task_id not in worker_ids:
+            items[task_id] = {**node_upscale_status(task_id), "id": task_id, "kind": "upscale"}
+    for row in workers:
+        if row["id"] in items:
+            continue
+        state = row["record"]
+        if not row.get("confirmed") and row.get("raw_id") in local_ids:
+            state = node_upscale_status(row["raw_id"])
+        items[row["id"]] = {
+            "id": row["id"], "kind": "upscale", "status": state["status"],
+            "filename": row.get("filename") or state.get("filename"),
+            "created_at": row.get("created_at") or state.get("created_at") or 0,
+            "started_at": state.get("started_at"), "error": state.get("error"),
+            "execution_device": lan.config.data["device_name"],
+            "message": "成片已回传" if row.get("confirmed") and state["status"] == "done" else "",
+        }
+    return {"items": sorted(items.values(), key=lambda row: row["created_at"], reverse=True)[:100]}
 
 from .browser_assets import asset_prefix, entry_html
 from fastapi.responses import HTMLResponse
@@ -1489,7 +1523,7 @@ cluster = install_cluster(app, jobs, root=ROOT_DIR, archive=_archive_api_referen
 from .lan import install_lan
 def _lan_extra_busy():
     with _upscale_lock:
-        return any(not future.done() for _, future in _upscale_tasks.values())
+        return any(not future.done() for _, future, _ in _upscale_tasks.values())
 lan = install_lan(app, jobs, root=ROOT_DIR, input_dir=COMFY_INPUT_DIR, output_dir=WEB_OUTPUT_DIR,
                   image_studio=image_studio, clone_manager=clone_manager, busy_extra=_lan_extra_busy)
 if cluster is not None:

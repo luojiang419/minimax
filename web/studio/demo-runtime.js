@@ -440,7 +440,7 @@ async function activateRunMode(mode, verifiedAddress) {
   if (isPlatform()) await loadPlatformPricing();
   runtime.overviewGeneration += 1;
   worksRequest.cancel();
-  runtime.serviceStatus = null; runtime.apiStatus = null; runtime.worksLoadedAt = 0; runtime.tasksLoadedAt = 0;
+  runtime.serviceStatus = null; runtime.apiStatus = null; runtime.videoUpscaleTasks = []; runtime.worksLoadedAt = 0; runtime.tasksLoadedAt = 0;
   runtime.resources = null;
   runtime.taskSignature = ''; runtime.worksSignature = ''; runtime.activeSignature = ''; runtime.taskItems = [];
   runtime.currentJob = ''; localStorage.removeItem('minimax-current-job');
@@ -2152,6 +2152,19 @@ function cachedTaskItems(){
   const rows=[...visiblePendingTasks().filter(row=>!row.clone&&(!isPlatform()||row.cloud)),...savedCloudTasks(true),...(!isPlatform()?[...remoteArchive.rows().filter(row=>row.kind!=='image'),...(runtime.visibleLocalTasks||[])]:[])];
   // 兼容旧服务和已保存的远端历史：超分文件只作为原任务的可选版本。
   const tasks=hideLanExecutions(rows).filter(row=>!row.isUpscaleVariant && !(String(row.id).startsWith('file:')&&isUpscaleVideo(taskVideoName(row))));
+  if (!isPlatform()) {
+    const upscales = new Map((runtime.videoUpscaleTasks || []).map(row => [row.id, row]));
+    for (const record of upscaleRecords().filter(row => row.fromArchive)) {
+      const source = tasks.find(row => row.id === record.sourceId);
+      const id = record.taskId || 'upscale-' + record.sourceId;
+      const remote = upscales.get(id);
+      upscales.set(id, {...remote, id, kind:'upscale', status:record.status === 'running' && record.phase === 'queued' ? 'queued' : record.status,
+        phase:record.status === 'running' ? record.phase : undefined, error:record.error,
+        filename:source ? taskVideoName(source) : record.sourceFilename || remote?.filename,
+        created_at:record.createdAt / 1000});
+    }
+    tasks.push(...upscales.values());
+  }
   return [...new Map(tasks.map(row=>[taskKey(row),row])).values()].sort((a,b)=>(b.created_at||0)-(a.created_at||0)).slice(0,100);
 }
 function renderCachedTasks(){renderTaskItems(cachedTaskItems());}
@@ -2237,7 +2250,10 @@ async function loadTasks() {
     let localItems = null;
     if (isNode() || runtime.serviceStatus?.running) {
       try {
-        const activeData = await api("/api/jobs");
+        const [activeData, upscaleData] = await Promise.all([
+          api("/api/jobs"), api("/api/video-upscale-tasks").catch(() => null),
+        ]);
+        if (source === API && engine === runtime.settings?.generation_engine) runtime.videoUpscaleTasks = upscaleData?.items || [];
         const activeItems = activeData.items || [];
         const activeSignature = JSON.stringify(activeItems.map(job => [job.id,job.status]));
         if (activeSignature !== runtime.activeSignature || runtime.taskItems.some(job => job.upscale?.status === 'running') || Date.now() - runtime.tasksLoadedAt > 30000) {
@@ -2285,7 +2301,7 @@ function updateTaskTimes() {
 }
 function renderTaskItems(items) {
   taskTimeJobs.clear();items.forEach(job=>taskTimeJobs.set(taskKey(job),job));updateTaskTimes();
-  updateCurrentTask(items);
+  updateCurrentTask(items.filter(job => job.kind !== 'upscale'));
   const completedActive = items.some(job => runtime.activeJobIds.has(taskKey(job)) && (job.status === 'done' || job.status === 'succeeded'));
   if (completedActive) {
     runtime.worksLoadedAt = 0;
@@ -2296,7 +2312,7 @@ function renderTaskItems(items) {
   runtime.autoUpscalesPending = items.some(job => job.upscale?.status === 'running');
   if (runtime.autoUpscalesPending && !wasUpscaling) queueMicrotask(() => tasksPoller.wake());
 
-  const signature = JSON.stringify(items.map((job) => [taskKey(job), job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.remoteCleanupPending, job.remoteCleanupError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, upscaleRecord(job.id)]));
+  const signature = JSON.stringify(items.map((job) => [taskKey(job), job.kind, job.filename, job.execution_device, job.error, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.remoteCleanupPending, job.remoteCleanupError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, upscaleRecord(job.id)]));
   const active = items.filter((job) => job.cloud ? !['done','failed','error','canceled','cancelled'].includes(job.status) : ["queued", "running"].includes(job.status)).length;
   if (!["overview", "workbench"].includes(runtime.page)) return;
   qs(".task-count").textContent = active ? String(active) : "";
@@ -2307,11 +2323,32 @@ function renderTaskItems(items) {
   const previous = new Map([...list.children].map((card) => [card.dataset.taskKey, card]));
   const cards = [];
   for (const job of (runtime.page === "workbench" ? items : [])) {
-    const cardSignature = JSON.stringify([job.id, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, upscaleRecord(job.id)]);
+    const cardSignature = JSON.stringify([job.id, job.kind, job.filename, job.execution_device, job.error, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, upscaleRecord(job.id)]);
     const key = taskKey(job);
     const old = previous.get(key);
     if (old?.dataset.signature === cardSignature) { cards.push(old); previous.delete(key); continue; }
     const card = document.createElement("article");
+    if (job.kind === 'upscale') {
+      const state = {uploading:'上传原片', queued:'排队中', running:'超分中', saving:'保存成片'};
+      const thumbnail = document.createElement('div');
+      thumbnail.className = 'task-thumbnail';
+      thumbnail.textContent = '超分';
+      const content = document.createElement('div');
+      const title = document.createElement('strong');
+      title.textContent = '视频超分';
+      const meta = document.createElement('div');
+      meta.className = 'task-meta';
+      const status = state[job.phase || job.status] || taskStatusLabel(job);
+      meta.textContent = [status, job.execution_device, job.filename, job.error || job.message].filter(Boolean).join(' · ');
+      content.append(title, meta);
+      card.className = 'task-card';
+      card.dataset.jobId = job.id;
+      card.dataset.taskKey = key;
+      card.dataset.signature = cardSignature;
+      card.append(thumbnail, content);
+      cards.push(card);
+      continue;
+    }
     const outputAvailable = Boolean(job.output) && job.output_available !== false;
     const selectable = job.pendingSubmission || outputAvailable || (job.cloud && ['failed','error'].includes(job.status)) || (job.cloud ? cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status)) || (job.status === "done" && Boolean(job.output));
     card.className = `task-card${job.status === "canceled" ? " is-cancelled" : ""}${selectable ? " can-preview" : ""}`;

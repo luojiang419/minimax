@@ -58,7 +58,8 @@ class LanTaskBroker:
         with self.lock:
             if kind == 'upscale':
                 work, source = self.runtime.upscale_source(payload)
-                payload['filename'] = work['filename'] if work else source.name
+                material = self.runtime.storage.material(payload['material_sha256']) if payload.get('material_sha256') else None
+                payload['filename'] = work['filename'] if work else material['filename'] if material else source.name
                 if work:
                     payload['work_id'] = work['id']
             previous = self.runtime.store.get('tasks', identifier)
@@ -159,7 +160,7 @@ class LanTaskBroker:
             record = {'id': identifier, 'kind': kind, 'raw_id': raw.get('id') or raw['task_id'], 'owner_id': request['owner_id'],
                       'record': raw, 'confirmed': False, 'fingerprint': fingerprint}
             if kind == 'upscale':
-                record['temporary_source'] = payload['filename']
+                record.update(temporary_source=payload['filename'], filename=packed.get('filename'), created_at=time.time())
             runtime.store.save('workers', identifier, record)
             return record
 

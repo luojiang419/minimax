@@ -14,7 +14,7 @@ from .upscale_settings import DLSS_DEFAULT_SCALE, load_upscale_settings, upscale
 from .video_names import upscaled_source_stem
 
 
-def upscale_saved_video(source_name: str, *, root: Path = ROOT_DIR, settings: dict | None = None, force: bool = False) -> Path:
+def upscale_saved_video(source_name: str, *, root: Path = ROOT_DIR, settings: dict | None = None, force: bool = False, on_start=lambda: None) -> Path:
     if any(char in source_name for char in "/\\") or Path(source_name).name != source_name or not source_name.lower().endswith(".mp4"):
         raise ValueError("仅支持输出目录中的 MP4 原片")
     source = root / "outputs" / "web" / source_name
@@ -33,9 +33,10 @@ def upscale_saved_video(source_name: str, *, root: Path = ROOT_DIR, settings: di
     from .local_assistant_residency import release_for_generation as release_assistant
 
     release_assistant(root / 'outputs')
-    prepare_upscale_resources(root, settings, emit=lambda percent, message: print(f'{percent}% {message}', flush=True))
     print("0% 等待其他模型任务释放显存", flush=True)
     with InterProcessLock(root / "outputs/runtime/clone-gpu.lock", 6 * 3600, lambda: release_assistant(root / 'outputs')):
+        on_start()
+        prepare_upscale_resources(root, settings, emit=lambda percent, message: print(f'{percent}% {message}', flush=True))
         release_assistant(root / 'outputs')
         # 等锁时另一个进程可能已完成同一视频，勿覆盖它的临时文件。
         if not force and target.is_file() and target.stat().st_size > 0:

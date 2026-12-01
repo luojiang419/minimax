@@ -15,8 +15,16 @@ export function bindVideoComparison({root,getApiBase,invoke,onError,resultUrl,up
   const player=bindCloneComparison({getApiBase,onError,onVariant:value=>{variant=value;},exportComparison:async(job,value)=>{
     const task={...current};
     const source=sources[selected];if(!source)throw new Error('请先选择对比原片');
-    const response=await fetch(source.url);if(!response.ok)throw new Error('原片读取失败，请重新选择');
-    let file=new File([await response.blob()],'source.mp4',{type:'video/mp4'});
+    let blob;
+    try {
+      // 播放器的跨域预览可留下无 CORS 头的缓存，导出需要重新读取带 CORS 头的完整文件。
+      const response=await fetch(source.url,{cache:'no-store'});
+      if(!response.ok)throw new Error(`HTTP ${response.status}`);
+      blob=await response.blob();
+    } catch (error) {
+      throw new Error('导出对比视频时无法读取原片，请检查原片所在服务，或重新选择本地原片。',{cause:error});
+    }
+    let file=new File([blob],'source.mp4',{type:'video/mp4'});
     const signature=new Uint8Array(await file.slice(4,8).arrayBuffer());
     if(String.fromCharCode(...signature)!=='ftyp'||file.size>50*1024*1024)file=await transcodeCloudVideo(file);
     const sourceDataUrl=await fileDataUrl(file),base=task.sourceBase||getApiBase();

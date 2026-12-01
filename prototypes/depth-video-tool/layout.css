@@ -70,6 +70,7 @@
 .depth-tool .depth-time{font-size:11px;font-variant-numeric:tabular-nums;color:var(--dt-muted);white-space:nowrap}
 #minimax-plan .depth-tool input[type=range]{display:block;width:100%;margin:0;accent-color:var(--dt-accent);min-width:0;min-height:0;cursor:pointer}
 .depth-tool .depth-delivery{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:11px;align-items:center;padding:10px 12px}
+.depth-tool .depth-delivery-actions{display:flex;align-items:center;gap:8px}
 .depth-tool .depth-result-icon{width:36px;height:36px;border:1px solid var(--dt-line);border-radius:7px;background:linear-gradient(135deg,#171d19 2%,#545b57 50%,#d4dbd6 98%)}
 .depth-tool .depth-result-copy p{margin-top:4px;color:var(--dt-muted);font-size:12px;line-height:1.5}
 .depth-tool .depth-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:6px 11px;border:1px solid var(--dt-line);border-radius:6px;font-size:12px;font-weight:620;white-space:nowrap;cursor:pointer}
@@ -143,7 +144,8 @@
   .depth-tool .depth-media-label{top:4px;left:4px;padding:3px 5px}
   .depth-tool .depth-delivery{grid-template-columns:30px minmax(0,1fr)}
   .depth-tool .depth-result-icon{width:30px;height:30px}
-  .depth-tool .depth-delivery button{grid-column:1/-1}
+  .depth-tool .depth-delivery-actions{grid-column:1/-1}
+  .depth-tool .depth-delivery-actions button{flex:1}
 }
 
 #minimax-plan .depth-tool-glyph{display:inline-grid;width:18px;place-items:center;color:var(--mm-green);font-size:16px}

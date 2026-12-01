@@ -2,12 +2,17 @@
 from __future__ import annotations
 
 import argparse
+from hashlib import sha256
 from http.server import ThreadingHTTPServer
+import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from threading import Lock
+from time import time
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
@@ -22,6 +27,7 @@ FFMPEG = shutil.which('ffmpeg')
 MAX_VIDEO_BYTES = 100 * 1024 * 1024
 MAX_SECONDS = 30
 DEMO_PATH = '/_depth-preview/'
+WORKS_DIR = ROOT / '.tmp/depth-video-works'
 PAGES = {'layout.js', 'layout.css'}
 TOOL = '<button type="button" data-tool-target="depth-video"><span class="depth-tool-glyph" aria-hidden="true">▤</span>深度视频提取</button>'
 BRIDGE = (
@@ -91,28 +97,108 @@ class DepthPreview(PreviewHandler):
             runtime = (SOURCE / 'demo-runtime.js').read_text(encoding='utf-8')
             runtime = runtime.replace('!["overview", "workbench", "image", "ai-set"', '!["depth-video", "overview", "workbench", "image", "ai-set"', 1)
             runtime = runtime.replace("['overview','workbench','clone'].includes(name)", "['overview','workbench','clone','depth-video'].includes(name)", 1)
+            runtime = runtime.replace('  element.src = mediaUrl(work);', '''  const url = mediaUrl(work);
+  if (work.output?.startsWith('/_depth-preview/works/')) {
+    fetch(work.output.replace(/[.]mp4$/, '/data')).then(async response => {
+      if (!response.ok) throw new Error('无法读取已保存的深度视频');
+      const video = await response.arrayBuffer();
+      if (!element.isConnected) return;
+      element.dataset.depthPreviewPlayback = 'true';
+      element.src = URL.createObjectURL(new Blob([video], {type:'video/mp4'}));
+    }).catch(notifyError);
+  } else {
+    element.src = url;
+  }''', 1)
+            runtime = runtime.replace('  media.removeAttribute("src");', '''  if (media.dataset.depthPreviewPlayback) URL.revokeObjectURL(media.src);
+  media.removeAttribute("src");''', 1)
             return self.send_data(runtime.encode('utf-8'), 'text/javascript; charset=utf-8')
         if path == '/_segment-demo/bridge.js':
             return self.send_data(BRIDGE.encode('utf-8'), 'text/javascript; charset=utf-8')
+        if path == '/api/works/page':
+            return self.list_works(urlsplit(self.path).query)
+        if match := re.fullmatch(DEMO_PATH + r'works/([a-f0-9]{32})([.]mp4|/data)', path):
+            video = self.server.works_dir / (match[1] + '.mp4')
+            if video.is_file():
+                if match[2] == '/data':
+                    return self.send_data(video.read_bytes(), 'application/octet-stream')
+                return self.file(video)
+            return self.send_data({'detail': '未找到该预览作品。'}, status=404)
         if path == DEMO_PATH + 'source.mp4':
             return self.file(SAMPLE)
+        if path == DEMO_PATH + 'example/data':
+            return self.send_data((self.server.preview_dir / 'example.mp4').read_bytes(), 'application/octet-stream')
         if path == DEMO_PATH + 'example.mp4':
             return self.file(self.server.preview_dir / 'example.mp4')
         if path.startswith(DEMO_PATH) and path.removeprefix(DEMO_PATH) in PAGES:
             return self.file(HERE / path.removeprefix(DEMO_PATH))
         return super().do_GET()
 
+    def public_work(self, work):
+        output = DEMO_PATH + 'works/' + work['id'] + '.mp4'
+        origin = f'http://127.0.0.1:{self.server.server_port}'
+        return {**work, 'output': output, 'externalUrl': origin + output}
+
+    def list_works(self, query):
+        params = {key: values[0] for key, values in parse_qs(query).items()}
+        if params.get('media_type', 'all') not in {'all', 'video'}:
+            return self.send_data({'items': [], 'total': 0})
+        keyword = params.get('query', '').strip().casefold()
+        works = [
+            json.loads(path.read_text(encoding='utf-8'))
+            for path in self.server.works_dir.glob('*.json')
+        ]
+        works = [work for work in works if keyword in work['filename'].casefold()]
+        works.sort(key=lambda work: work['created_at'], reverse=params.get('order') != 'asc')
+        offset = int(params.get('offset', 0))
+        limit = int(params.get('limit', 24))
+        return self.send_data({
+            'items': [self.public_work(work) for work in works[offset:offset + limit]],
+            'total': len(works),
+        })
+
+    def save_work(self, params, length):
+        if not length:
+            return self.send_data({'detail': '当前没有可保存的深度视频。'}, status=400)
+        filename = params.get('filename') or '深度视频.mp4'
+        video = self.rfile.read(length)
+        work_id = sha256(filename.encode('utf-8') + b'\0' + video).hexdigest()[:32]
+        folder = self.server.works_dir
+        metadata = folder / (work_id + '.json')
+        with self.server.works_lock:
+            if metadata.is_file():
+                work = json.loads(metadata.read_text(encoding='utf-8'))
+            else:
+                work = {
+                    'id': work_id,
+                    'filename': filename,
+                    'media_type': 'video',
+                    'duration': float(params.get('duration', 0)),
+                    'resolution': params.get('resolution', ''),
+                    'created_at': time(),
+                }
+                with TemporaryDirectory(prefix='save-', dir=folder) as temporary:
+                    local = Path(temporary)
+                    pending_video = local / 'saved.mp4'
+                    pending_metadata = local / 'saved.json'
+                    pending_video.write_bytes(video)
+                    pending_metadata.write_text(json.dumps(work, ensure_ascii=False), encoding='utf-8')
+                    pending_video.replace(folder / (work_id + '.mp4'))
+                    pending_metadata.replace(metadata)
+        return self.send_data(self.public_work(work))
+
     def do_POST(self):
         url = urlsplit(self.path)
-        if url.path not in {DEMO_PATH + 'extract', DEMO_PATH + 'adjust'}:
+        if url.path not in {DEMO_PATH + 'extract', DEMO_PATH + 'adjust', DEMO_PATH + 'works'}:
             return self.send_data({'detail': '布局演示只处理预览视频。'}, status=409)
         length = int(self.headers.get('Content-Length', 0))
         if length > MAX_VIDEO_BYTES:
             return self.send_data({'detail': '演示素材超过 100 MB。'}, status=413)
         params = {key: values[0] for key, values in parse_qs(url.query).items()}
+        if url.path == DEMO_PATH + 'works':
+            return self.save_work(params, length)
         with TemporaryDirectory(prefix='clip-', dir=self.server.preview_dir) as temporary:
             local = Path(temporary)
-            source = SAMPLE
+            source = self.server.preview_dir / 'example.mp4' if url.path.endswith('/adjust') else SAMPLE
             if length:
                 source = local / 'source-video'
                 source.write_bytes(self.rfile.read(length))
@@ -132,14 +218,17 @@ class DepthPreview(PreviewHandler):
             return self.file(target)
 
 
-def serve(port):
+def serve(port, works_dir):
     if not FFMPEG:
         raise SystemExit('布局演示需要 PATH 中的 ffmpeg。')
+    works_dir.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix='depth-video-preview-') as directory:
         location = Path(directory)
         encode(SAMPLE, location / 'example.mp4', extract_filter(), (0, 6))
         with ThreadingHTTPServer(('127.0.0.1', port), DepthPreview) as server:
             server.preview_dir = location
+            server.works_dir = works_dir
+            server.works_lock = Lock()
             print(f'http://127.0.0.1:{server.server_port}/', flush=True)
             server.serve_forever()
 
@@ -147,4 +236,6 @@ def serve(port):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=0)
-    serve(parser.parse_args().port)
+    parser.add_argument('--works-dir', type=Path, default=WORKS_DIR)
+    args = parser.parse_args()
+    serve(args.port, args.works_dir)

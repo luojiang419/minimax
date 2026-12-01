@@ -117,6 +117,8 @@ function update() {
   host.querySelector('[data-depth-pane="adjust"]').disabled = !applied || busy;
   field('apply').disabled = !draft || busy;
   field('send').disabled = !applied || draft || busy;
+  field('save').disabled = field('send').disabled || Boolean(applied?.saved);
+  field('save').textContent = applied?.saved ? '已保存到作品管理' : '保存到作品管理';
   field('extract').textContent = busy && !field('extract-pane').hidden ? '正在提取…' : applied ? '重新提取' : '提取深度视频';
   field('file').disabled = busy;
   updateRange();
@@ -126,7 +128,7 @@ async function call(action, options, body) {
   const query = new URLSearchParams(options);
   const response = await fetch('/_depth-preview/' + action + '?' + query, {method:'POST', body});
   if (!response.ok) throw new Error((await response.json()).detail);
-  return response.blob();
+  return response;
 }
 
 function run(message, action) {
@@ -148,12 +150,13 @@ function run(message, action) {
 
 function replaceApplied(blob, settings) {
   if (applied?.url.startsWith('blob:') && applied.url !== baseUrl) URL.revokeObjectURL(applied.url);
-  applied = {...settings, url:URL.createObjectURL(blob), version:(applied?.version || 0) + 1, example:false};
+  applied = {...settings, url:URL.createObjectURL(blob), version:(applied?.version || 0) + 1, example:false, saved:false};
 }
 
 field('extract').onclick = run('正在为所选区间准备演示深度视频…', async () => {
   const clip = range();
-  const blob = await call('extract', {...clip, mode:field('mode').value, model:field('model').value}, sourceFile);
+  const response = await call('extract', {...clip, mode:field('mode').value, model:field('model').value}, sourceFile);
+  const blob = await response.blob();
   if (baseUrl?.startsWith('blob:')) URL.revokeObjectURL(baseUrl);
   controls = {...defaults};
   replaceApplied(blob, {...clip, controls:{...defaults}});
@@ -161,19 +164,43 @@ field('extract').onclick = run('正在为所选区间准备演示深度视频…
   syncControls();
   view('compare');
   seek(0);
-  status('提取完成。可调整深度参数，或将当前结果发送为视频参考。');
+  status('提取完成。可调整深度参数、保存到作品管理或发送为视频参考。');
 });
 
 field('apply').onclick = run('正在应用深度参数…', async () => {
   const next = {...controls};
-  const blob = await call('adjust', next, await (await fetch(baseUrl)).blob());
+  const body = baseUrl === example ? null : await (await fetch(baseUrl)).arrayBuffer();
+  const response = await call('adjust', next, body);
+  const blob = await response.blob();
   replaceApplied(blob, {...applied, controls:next});
-  status('参数已应用到版本 ' + applied.version + '。发送时将使用此版本。');
+  status('参数已应用到版本 ' + applied.version + '。保存和发送将使用此版本。');
+});
+
+function appliedFilename() {
+  const stem = field('file-name').textContent.replace(/\.[^.]+$/, '');
+  return stem + '・深度-v' + applied.version + '.mp4';
+}
+
+async function appliedFile() {
+  const response = await fetch(applied.example ? '/_depth-preview/example/data' : applied.url);
+  return new Blob([await response.arrayBuffer()], {type:'video/mp4'});
+}
+
+field('save').onclick = run('正在保存深度视频…', async () => {
+  const blob = await appliedFile();
+  const {videoWidth, videoHeight} = resultVideo;
+  const response = await call('works', {
+    filename:appliedFilename(),
+    duration:(applied.end - applied.start).toFixed(2),
+    resolution:videoWidth ? videoWidth + 'x' + videoHeight : '',
+  }, blob);
+  applied.saved = await response.json();
+  status('版本 ' + applied.version + ' 已保存，可在作品管理中查看。');
 });
 
 field('send').onclick = run('正在把已应用版本加入视频创作…', async () => {
-  const blob = await (await fetch(applied.url)).blob();
-  const filename = field('file-name').textContent.replace(/\.[^.]+$/, '') + '・深度-v' + applied.version + '.mp4';
+  const blob = await appliedFile();
+  const filename = appliedFilename();
   document.querySelector('.dock [data-target="workbench"]').click();
   document.querySelector('[data-work-mode="references"]').click();
   const transfers = new DataTransfer();

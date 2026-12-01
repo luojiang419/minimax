@@ -1,6 +1,5 @@
 // BlobSource 按需读取本地文件；只将选区解码/重编码，不向服务器发送原视频。
 export async function clipVideo(file,start,end,{progress=()=>{},check=()=>{},format='webm',maxDimension=0,frameRate,maxBytes=50*1024*1024}={}) {
-  if(globalThis.MinimaxLite?.processVideo)return globalThis.MinimaxLite.processVideo(file,{start,end,progress,check,maxBytes,maxDimension,frameRate});
   if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end-start<2||end-start>15.001)
     throw new Error('请选择 2–15 秒的视频区间');
   if(!globalThis.VideoEncoder)

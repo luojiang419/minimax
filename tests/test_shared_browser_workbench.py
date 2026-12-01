@@ -402,6 +402,11 @@ def test_browser_can_browse_all_settings_without_configuration_writes(studio):
     expect(about.get_by_role('heading',name='开发者',exact=True)).to_be_visible()
     expect(about.get_by_text('江凯绅 Leo.J',exact=True)).to_be_visible()
     expect(about.get_by_role('link',name='15085152352')).to_have_attribute('href','tel:15085152352')
+    page.evaluate("navigator.clipboard.writeText = async text => { window.copiedContact = text; }")
+    copy=about.get_by_role('button',name='复制联系方式')
+    copy.click()
+    expect(copy).to_have_text('已复制')
+    assert page.evaluate('window.copiedContact')=='15085152352'
     expect(about.get_by_text('MiniMax H3 模型 © 2026 MiniMax',exact=True)).to_be_visible()
     expect(page.locator('.settings-nav-group')).to_be_visible()
     expect(page.locator('[data-setting="works-storage"],[data-setting-pane="works-storage"]')).to_have_count(0)

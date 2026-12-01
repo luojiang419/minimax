@@ -4289,6 +4289,15 @@ function bindRemainingSettings() {
   });
   qs(".storage-free-backend").addEventListener("click", () => (isNode() ? api('/api/comfy/free',{method:'POST'}) : invoke("free_backend_cache")).then(refreshOverview));
   qs(".about-open-log").addEventListener("click", () => invoke("open_service_log"));
+  qs(".about-contact-copy").addEventListener("click", async (event) => {
+    const feedback = event.currentTarget.querySelector("span");
+    try {
+      await navigator.clipboard.writeText(qs(".about-contact a").textContent.trim());
+      feedback.textContent = "已复制";
+    } catch {
+      feedback.textContent = "复制失败";
+    }
+  });
 
   document.addEventListener("keydown", async (event) => {
     if (event.key !== "F11" || !runtime.settings?.f11_fullscreen_enabled) return;

@@ -310,18 +310,24 @@ class LanTaskBroker:
         runtime = self.runtime
         reserved = {task['node']['base_url'] for task in rows if task['node']}
         available = []
-        waiting = [task['kind'] for task in rows if not task['node']]
+        waiting = [task for task in rows if not task['node']]
+
+        def accepts(node, task):
+            if node['generation_api'] and task['kind'] not in GENERATION_API_KINDS:
+                return False
+            return bool(node['base_url']) or not (task['kind'] == 'upscale' and task['payload'].get('material_sha256'))
+
         for node in runtime.execution_nodes():
             if node['base_url'] in reserved:
                 continue
             info = runtime.node_info(node)
             generation_api = info.get('generation_api', False)
             if info.get('compute_enabled') and not info.get('busy'):
-                index = next((i for i, kind in enumerate(waiting)
-                              if not generation_api or kind in GENERATION_API_KINDS), None)
+                candidate = {**node, 'device_id': info.get('device_id'), 'generation_api': generation_api}
+                index = next((i for i, task in enumerate(waiting) if accepts(candidate, task)), None)
                 if index is None:
                     continue
-                available.append({**node, 'device_id': info.get('device_id'), 'generation_api': generation_api})
+                available.append(candidate)
                 waiting.pop(index)
                 if not waiting:
                     break
@@ -333,7 +339,7 @@ class LanTaskBroker:
                 if not current or current['node'] or current['status'] in FINAL or current['cancel_requested']:
                     continue
                 for index, node in enumerate(available):
-                    if node['generation_api'] and current['kind'] not in GENERATION_API_KINDS:
+                    if not accepts(node, current):
                         continue
                     current['node'] = available.pop(index)
                     runtime.store.save('tasks', row['id'], current)

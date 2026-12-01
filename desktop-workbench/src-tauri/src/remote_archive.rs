@@ -123,6 +123,17 @@ fn finish_remote_transfer(base: &str, task: &mut Value, path: &Path, download: &
 }
 
 #[tauri::command]
+pub async fn archive_node_upscale(base_url: String, work: Value) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let output = work["output"].as_str().ok_or("缺少超分作品地址")?;
+        let id = work["id"].as_str().ok_or("缺少超分作品编号")?;
+        let path = archive(&super::project_root()?, &base_url, output, id, false)?;
+        verify_transfer_copy(Path::new(&path), &work)?;
+        Ok(path)
+    }).await.map_err(|error| format!("本机超分作品保存失败：{error}"))?
+}
+
+#[tauri::command]
 pub async fn archive_node_work(mut task: Value, settings: tauri::State<'_,super::SettingsState>) -> Result<Value,String> {
     let mut directory=settings.lock().map_err(|_|"无法读取工作台下载目录")?.download_directory.clone();
     tauri::async_runtime::spawn_blocking(move || {

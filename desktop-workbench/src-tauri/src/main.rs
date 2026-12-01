@@ -63,7 +63,7 @@ const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
-const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.203-canvas-cluster-20261201";
+const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.203-archive-upscale-20261201.2";
 
 struct ManagedService {
     child: Option<Child>,
@@ -2917,6 +2917,7 @@ fn main() {
             cloud_h3::cloud_h3_download,
             cloud_h3::cloud_h3_history,
             remote_archive::archive_node_work,
+            remote_archive::archive_node_upscale,
             remote_archive::remote_archive_delete,
             state_store::upsert_workbench_task,
             platform_session::platform_service_config,

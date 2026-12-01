@@ -273,7 +273,7 @@ const upscaledTaskKeys = new Set();
 
 function taskUpscaledWork(job) {
   const record = upscaleRecord(job.id);
-  const saved = record?.status === 'done' && (!record.nodeBase || record.nodeBase === (job.sourceBase || API)) ? record : null;
+  const saved = record?.status === 'done' && (record.path || !record.nodeBase || record.nodeBase === (job.sourceBase || API)) ? record : null;
   const localPath = saved?.path || job.upscale?.localPath || '';
   const output = saved?.output || (job.upscale?.status === 'done' ? job.upscale.output : job.result?.upscaled_video);
   if (!output && !localPath) return null;
@@ -848,7 +848,7 @@ function sendCloneState() {
     upscales:upscaleRecords().map(record => ({sourceId:record.sourceId,
       status:record.status === 'running' && !runningUpscales.has(record.sourceId) ? 'failed' : record.status,
       output:record.output,
-      url:record.status === 'done' ? (record.nodeBase && record.output ? `${record.nodeBase}${record.output}` : record.path ? localWorkUrl({localPath:record.path,output:record.output}) : '') : '',
+      url:record.status === 'done' ? (record.path ? localWorkUrl({localPath:record.path,output:record.output}) : record.nodeBase && record.output ? `${record.nodeBase}${record.output}` : '') : '',
       error:record.status === 'running' && !runningUpscales.has(record.sourceId) ? '上次超分未完成，可重试' : record.error || ''})),
     jobs:[...visiblePendingTasks().filter(row => row.clone),...savedCloudTasks().filter(row => row.clone)].map(row => ({id:row.id,kind:'generate',cloud:true,created_at:row.created_at,
       started_at:row.started_at,running_at:row.running_at,completed_at:row.completed_at,elapsed_seconds:row.elapsed_seconds,
@@ -1296,6 +1296,14 @@ function displayVideoDuration(value) {
     : (value || '-');
 }
 
+function archivedUpscale(job) {
+  return Boolean(!window.MinimaxBrowser && job.remoteNode && job.localPath && !job.cloud);
+}
+
+function upscaleBase(job) {
+  return archivedUpscale(job) ? LOCAL_API : usesUpscaleApi(job) ? job.sourceBase || API : '';
+}
+
 function usesUpscaleApi(job) {
   return !job.cloud && (isNode() || globalThis.MinimaxBrowser || connectedLan() || job.lan);
 }
@@ -1305,14 +1313,32 @@ function lanVideoWorkId(work) {
 }
 
 async function upscaleWork(job) {
-  if (runningUpscales.has(job.id) || !job.output) return;
+  if (job.localPath && !window.MinimaxBrowser) {
+    job = remoteArchive.rows().find(row => row.kind === 'video' && row.localPath === job.localPath) || job;
+  }
+  if (runningUpscales.has(job.id) || !(job.output || job.localPath)) return;
+  const fromArchive = archivedUpscale(job);
+  if (fromArchive && !(window.MinimaxLan?.server_enabled || connectedLan())) {
+    await ensureLocalEndpoint(false,true);
+    const probe = () => fetch(LOCAL_API+'/api/lan/info', {signal:AbortSignal.timeout(2500)});
+    const response = await probe().catch(async () => {
+      await invoke('start_aux_service');
+      await ensureLocalEndpoint(true,true);
+      return probe();
+    });
+    if (!response.ok || !(await response.json()).server_enabled) {
+      throw new Error('请先连接集群服务器或启用本机集群服务器');
+    }
+  }
+  if (runningUpscales.has(job.id)) return;
   const controller = new AbortController();
   const {signal} = controller;
   runningUpscales.set(job.id, controller);
-  const nodeBase = usesUpscaleApi(job) ? job.sourceBase || API : '';
+  const nodeBase = upscaleBase(job);
   const saved = upscaleRecord(job.id);
-  const previous = nodeBase && saved?.status === 'running' && (!saved.nodeBase || saved.nodeBase === nodeBase) ? saved : null;
-  const record = {...previous, sourceId:job.id, status:'running', nodeBase,
+  const previous = nodeBase && saved && (!saved.nodeBase || saved.nodeBase === nodeBase) &&
+    (saved.status === 'running' || fromArchive && saved.status === 'failed' && saved.requestId && !saved.taskFailed) ? saved : null;
+  const record = {...previous, sourceId:job.id, status:'running', nodeBase,fromArchive,
     requestId:nodeBase ? previous?.requestId || crypto.randomUUID() : undefined,
     createdAt:previous?.createdAt || Date.now()};
   saveUpscaleRecord(record);
@@ -1332,10 +1358,21 @@ async function upscaleWork(job) {
       };
       let taskId = previous?.taskId;
       const start = async () => {
+        let source = {filename:sourceFilename, work_id:workId};
+        if (fromArchive) {
+          saveUpscaleRecord({...record,phase:'uploading'});
+          renderCachedTasks();
+          const response = await fetch(localWorkUrl(job), {signal});
+          if (!response.ok) throw new Error('无法读取本机已保存的原片');
+          const file = new File([await response.blob()], sourceFilename, {type:'video/mp4'});
+          const material = await uploadLanMaterial(nodeBase,file,signal);
+          source = {material_sha256:material.sha256};
+        }
         const started = await request('/api/upscale', {method:'POST',headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({filename:sourceFilename, work_id:workId, request_id:record.requestId})});
+          body:JSON.stringify({...source,request_id:record.requestId})});
         taskId = started.task_id;
-        saveUpscaleRecord({...record,sourceFilename,taskId});
+        Object.assign(record,{sourceFilename,taskId,phase:started.status});
+        saveUpscaleRecord(record);
       };
       if (!taskId) await start();
       let result;
@@ -1346,11 +1383,29 @@ async function upscaleWork(job) {
           await start();
           result = {status:'queued'};
         }
-        if (['queued','running'].includes(result.status)) await new Promise(resolve => setTimeout(resolve, 3000));
+        if (['queued','running'].includes(result.status)) {
+          if (fromArchive && record.phase !== result.status) {
+            record.phase = result.status;
+            saveUpscaleRecord(record);
+            renderCachedTasks();
+          }
+          await new Promise(resolve => setTimeout(resolve, 3000));
+        }
       } while (['queued','running'].includes(result.status));
       signal.throwIfAborted();
-      if (result.status !== 'done') throw new Error(result.error || '节点超分失败');
-      saveUpscaleRecord({...record,taskId,status:'done',name:result.name,output:result.output});
+      if (result.status !== 'done') {
+        record.taskFailed = true;
+        throw new Error(result.error || '节点超分失败');
+      }
+      let path;
+      if (fromArchive) {
+        const work = result.works[0];
+        saveUpscaleRecord({...record,phase:'saving'});
+        renderCachedTasks();
+        path = !connectedLan() && work.local_copy_path ||
+          await invoke('archive_node_upscale', {baseUrl:nodeBase,work});
+      }
+      saveUpscaleRecord({...record,taskId,status:'done',path,name:result.name,output:result.output});
       runtime.worksSignature = '';
       if (runtime.page === 'works') loadWorks({force:true}).catch(() => {});
       sendCloneState();
@@ -2215,7 +2270,7 @@ async function loadTasks() {
   for (const job of data.items || []) {
     const record = upscaleRecord(job.id);
     if (!job.output || record?.status !== 'running' || runningUpscales.has(job.id)) continue;
-    if (usesUpscaleApi(job) && (record.taskId || record.requestId) && (!record.nodeBase || record.nodeBase === (job.sourceBase || API))) {
+    if (upscaleBase(job) && (record.taskId || record.requestId) && (!record.nodeBase || record.nodeBase === upscaleBase(job))) {
       queueMicrotask(() => upscaleWork(job).catch(notifyError));
     } else if (!record.nodeBase || record.nodeBase === (job.sourceBase || API)) {
       saveUpscaleRecord({...record,status:'failed',error:'上次超分未完成，可重试'});
@@ -2328,12 +2383,13 @@ function renderTaskItems(items) {
         addVersion(upscaleVideoLabel(upscaled.filename), true);
       } else if (job.upscale?.status === 'running' || record?.status === 'running') {
         const pending = document.createElement('span');
-        pending.textContent = job.upscale?.status === 'running' ? '自动超分中…' : '超分中…';
+        const phases = {uploading:'上传原片…',queued:'等待集群节点…',running:'集群超分中…',saving:'保存超分成片…'};
+        pending.textContent = record?.fromArchive ? phases[record.phase] || '提交集群超分…' : job.upscale?.status === 'running' ? '自动超分中…' : '超分中…';
         variants.append(pending);
       } else {
         const create = document.createElement('button');
-        create.type = 'button'; create.textContent = job.upscale?.status === 'failed' ? '重试超分' : '生成超分';
-        if (job.upscale?.error) create.title = job.upscale.error;
+        create.type = 'button'; create.textContent = record?.status === 'failed' || job.upscale?.status === 'failed' ? '重试超分' : '生成超分';
+        if (record?.error || job.upscale?.error) create.title = record?.error || job.upscale.error;
         create.addEventListener('click', event => { event.stopPropagation(); upscaleWork(job).catch(notifyError); });
         variants.append(create);
       }
@@ -3231,7 +3287,7 @@ function bindWorksPagination() {
 
 function enrichUnifiedWorks(works) {
   const cloudByFile = new Map(savedCloudTasks().filter(task => task.filename).map(task => [task.filename, task]));
-  const variantsByFile = new Map(upscaleRecords().filter(record => record.status === 'done' && record.name && (isNode() ? record.nodeBase === API : !record.nodeBase)).map(record => [record.name, record]));
+  const variantsByFile = new Map(upscaleRecords().filter(record => record.status === 'done' && record.name && (record.path || (isNode() ? record.nodeBase === API : !record.nodeBase))).map(record => [record.path?.split(/[\\/]/).pop() || record.name, record]));
   return works.map(work => {
     const cloud = cloudByFile.get(work.filename);
     if (cloud) return {...work,id:cloud.id,cloud:true,localPath:cloud.localPath || work.localPath,
@@ -3239,7 +3295,7 @@ function enrichUnifiedWorks(works) {
       resolution:cloud.resolution,duration:cloud.duration,mode:cloud.mode,created_at:cloud.created_at};
     const variant = variantsByFile.get(work.filename);
     if (variant) {
-      const source = savedCloudTasks().find(task => task.id === variant.sourceId) || runtime.taskItems.find(task => task.id === variant.sourceId);
+      const source = savedCloudTasks().find(task => task.id === variant.sourceId) || remoteArchive.rows().find(task => task.id === variant.sourceId) || runtime.taskItems.find(task => task.id === variant.sourceId);
       return {...work,id:`${variant.sourceId}:2x`,sourceId:variant.sourceId,isUpscaleVariant:true,localPath:variant.path || work.localPath,
         cloud:Boolean(source?.cloud),prompt:source?.prompt || work.prompt || '',duration:source?.duration || work.duration,
         resolution:`${source?.resolution || work.resolution || ''} · ${upscaleVideoLabel(variant.name || variant.output)}`};

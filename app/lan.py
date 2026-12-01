@@ -328,6 +328,14 @@ class LanRuntime:
         return result
 
     def upscale_source(self, payload):
+        if digest := payload.get('material_sha256'):
+            material = self.storage.material(digest)
+            if not material:
+                raise HTTPException(404, '已上传的超分原片不存在')
+            source = Path(material['path'])
+            if source.suffix.lower() != '.mp4':
+                raise HTTPException(400, '仅支持超分 MP4 原片')
+            return None, source
         identifier = payload.get('work_id')
         filename = payload.get('filename')
         if identifier:

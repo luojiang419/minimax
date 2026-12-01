@@ -420,6 +420,9 @@ class LanTaskBroker:
             LOG.info('局域网任务 %s 等待同步或保存重试：%s', identifier, exc)
 
     def tick(self):
+        self.runtime.retention.sweep()
+        if self.runtime.worker_key:
+            return
         self.runtime.direct.tick()
         if self.runtime.config.data['server']:
             return

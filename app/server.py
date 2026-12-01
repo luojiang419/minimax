@@ -170,10 +170,13 @@ def video_upscale_tasks() -> dict:
             "id": row["id"], "kind": "upscale", "status": state["status"],
             "filename": row.get("filename") or state.get("filename"),
             "created_at": row.get("created_at") or state.get("created_at") or 0,
-            "started_at": state.get("started_at"), "error": state.get("error"),
+            "started_at": state.get("started_at"), "error": state.get("error"), "output": state.get("output"),
             "execution_device": lan.config.data["device_name"],
+            "received_local": bool(row.get("confirmed") and state["status"] == "done"),
             "message": "成片已回传" if row.get("confirmed") and state["status"] == "done" else "",
         }
+    for row in items.values():
+        lan.retention.decorate(row)
     return {"items": sorted(items.values(), key=lambda row: row["created_at"], reverse=True)[:100]}
 
 from .browser_assets import asset_prefix, entry_html
@@ -532,7 +535,7 @@ def job_status(job_id: str) -> dict:
     data.update(jobs.queue_details(job_id))
     if data.get("error"):
         data["error"] = data["error"].splitlines()[0]
-    return data
+    return lan.retention.decorate(data)
 
 
 @app.get("/api/job-history")
@@ -547,6 +550,7 @@ def job_history(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     for item in data["items"]:
+        lan.retention.decorate(item)
         if item.get("error"):
             item["error"] = item["error"].splitlines()[0]
     return data
@@ -554,7 +558,8 @@ def job_history(
 
 @app.delete("/api/job-history/failed")
 def clear_failed_job_history() -> dict:
-    deleted = jobs.clear_failed_jobs()
+    retained = {row['id'] for row in lan.store.rows('retrieved-videos')} if lan.retention.enabled else set()
+    deleted = jobs.clear_failed_jobs(retained)
     return {"deleted_count": len(deleted), "deleted_ids": deleted}
 
 

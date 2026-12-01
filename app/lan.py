@@ -45,6 +45,8 @@ class LanRuntime:
         self.worker_key = self.worker_keys().get('worker_key', '')
         self.store = CollaborationStore(self.root)
         self.storage = LanStorage(self, input_dir, output_dir)
+        from .lan_transfer import VideoRetention
+        self.retention = VideoRetention(self.root, self.store, self.storage.output_dir)
         self.execution_lock = threading.RLock()
         self.internal_key = secrets.token_urlsafe(32)
         self.assistant_active = 0
@@ -474,6 +476,8 @@ class LanRuntime:
 
     def start(self, app):
         if self.worker_key:
+            if self.retention.enabled:
+                self.broker.start()
             return
         if self.config.data['compute_enabled'] or self.config.data['server_enabled']:
             self.start_listener(app)
@@ -699,7 +703,7 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
         runtime.guard_worker(request)
         row = runtime.broker.worker_status(identifier)
         if row.get('confirmed'):
-            return {'deleted': True}
+            return {'retained': True} if row.get('retained') else {'deleted': True}
         paths = runtime.broker.media_paths(row)
         if len(paths) != len(payload['files']):
             raise HTTPException(409, '作品数量与接收确认不一致，未删除')
@@ -707,6 +711,13 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
             actual = runtime.media_digest(path)
             if actual['size'] != receipt['size'] or actual['sha256'] != receipt['sha256']:
                 raise HTTPException(409, '作品接收校验不一致，执行节点保留文件')
+        if row['kind'] in {'video', 'upscale'} and runtime.retention.schedule(
+                [identifier, row['raw_id']], list(zip(paths, payload['files'])), row['record'].get('completed_at')):
+            if row['kind'] == 'upscale':
+                (runtime.storage.output_dir / row['temporary_source']).unlink(missing_ok=True)
+            row.update(confirmed=True, retained=True, media_paths=paths)
+            runtime.store.save('workers', identifier, row)
+            return {'retained': True}
         if row['kind'].startswith('image'):
             for image in row['record']['images']:
                 runtime.local_request('/api/image-studio/images/' + image['id'], method='DELETE')

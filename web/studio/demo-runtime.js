@@ -2299,6 +2299,14 @@ const taskTimeJobs = new Map();
 function updateTaskTimes() {
   for (const element of qsa('.task-elapsed')) element.textContent=taskTimeLabel(taskTimeJobs.get(element.dataset.taskTimeId)||{});
 }
+function archivedTaskLabel(job) {
+  const label = document.createElement('small');
+  label.className = 'task-meta';
+  label.style.overflowWrap = 'anywhere';
+  label.textContent = `已取回本地 · 任务号 ${job.id}`;
+  return label;
+}
+
 function renderTaskItems(items) {
   taskTimeJobs.clear();items.forEach(job=>taskTimeJobs.set(taskKey(job),job));updateTaskTimes();
   updateCurrentTask(items.filter(job => job.kind !== 'upscale'));
@@ -2312,7 +2320,7 @@ function renderTaskItems(items) {
   runtime.autoUpscalesPending = items.some(job => job.upscale?.status === 'running');
   if (runtime.autoUpscalesPending && !wasUpscaling) queueMicrotask(() => tasksPoller.wake());
 
-  const signature = JSON.stringify(items.map((job) => [taskKey(job), job.kind, job.filename, job.execution_device, job.error, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.remoteCleanupPending, job.remoteCleanupError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, upscaleRecord(job.id)]));
+  const signature = JSON.stringify(items.map((job) => [taskKey(job), job.kind, job.filename, job.execution_device, job.error, job.received_local, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.remoteCleanupPending, job.remoteCleanupError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, upscaleRecord(job.id)]));
   const active = items.filter((job) => job.cloud ? !['done','failed','error','canceled','cancelled'].includes(job.status) : ["queued", "running"].includes(job.status)).length;
   if (!["overview", "workbench"].includes(runtime.page)) return;
   qs(".task-count").textContent = active ? String(active) : "";
@@ -2323,7 +2331,7 @@ function renderTaskItems(items) {
   const previous = new Map([...list.children].map((card) => [card.dataset.taskKey, card]));
   const cards = [];
   for (const job of (runtime.page === "workbench" ? items : [])) {
-    const cardSignature = JSON.stringify([job.id, job.kind, job.filename, job.execution_device, job.error, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, upscaleRecord(job.id)]);
+    const cardSignature = JSON.stringify([job.id, job.kind, job.filename, job.execution_device, job.error, job.received_local, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, upscaleRecord(job.id)]);
     const key = taskKey(job);
     const old = previous.get(key);
     if (old?.dataset.signature === cardSignature) { cards.push(old); previous.delete(key); continue; }
@@ -2341,6 +2349,17 @@ function renderTaskItems(items) {
       const status = state[job.phase || job.status] || taskStatusLabel(job);
       meta.textContent = [status, job.execution_device, job.filename, job.error || job.message].filter(Boolean).join(' · ');
       content.append(title, meta);
+      if (job.received_local) content.append(archivedTaskLabel(job));
+      if (job.status === 'done' && job.output && job.output_available !== false) {
+        const preview = document.createElement('button');
+        preview.type = 'button';
+        preview.textContent = '查看超分成片';
+        preview.addEventListener('click', () => playTaskInPreview(job));
+        const actions = document.createElement('div');
+        actions.className = 'task-variants';
+        actions.append(preview);
+        content.append(actions);
+      }
       card.className = 'task-card';
       card.dataset.jobId = job.id;
       card.dataset.taskKey = key;
@@ -2350,7 +2369,7 @@ function renderTaskItems(items) {
       continue;
     }
     const outputAvailable = Boolean(job.output) && job.output_available !== false;
-    const selectable = job.pendingSubmission || outputAvailable || (job.cloud && ['failed','error'].includes(job.status)) || (job.cloud ? cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status)) || (job.status === "done" && Boolean(job.output));
+    const selectable = job.pendingSubmission || outputAvailable || (job.cloud && ['failed','error'].includes(job.status)) || (job.cloud ? cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status)) || (job.status === "done" && Boolean(job.output) && !job.received_local);
     card.className = `task-card${job.status === "canceled" ? " is-cancelled" : ""}${selectable ? " can-preview" : ""}`;
     card.dataset.jobId = job.id;
     card.dataset.taskKey = key;
@@ -2378,7 +2397,7 @@ function renderTaskItems(items) {
     if (outputAvailable) {
       thumbnail.append(createThumbnail(job));
     } else if (job.status === "done" && job.output) {
-      thumbnail.textContent = "文件缺失";
+      thumbnail.textContent = job.received_local ? "已取回本地" : "文件缺失";
     } else {
       thumbnail.textContent = taskStatusLabel(job);
     }
@@ -2397,6 +2416,7 @@ function renderTaskItems(items) {
     if (acceleration) meta.textContent += ` · ${acceleration}`;
     if(job.remoteNode)meta.textContent += ` · ${job.source_name||computePool.label(job.sourceBase)} · ${job.localPath?'已自动保存本机':job.archiveError?'保存待重试':job.status==='done'?'正在自动保存':'任务已保存'}${job.archiveError?` · ${job.archiveError}`:''}${job.remoteCleanupPending?` · 云端待清理：${job.remoteCleanupError||'等待确认'}`:job.remoteCleaned?' · 云端已清理':''}`;
     copy.append(title, meta, elapsed);
+    if (job.received_local) copy.append(archivedTaskLabel(job));
     if (job.status === 'done' && outputAvailable) {
       const variants = document.createElement('div');
       variants.className = 'task-variants';

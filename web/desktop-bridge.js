@@ -219,7 +219,7 @@ try {
   }
   window.MinimaxBrowser={canManage:boot.canManage,serviceControl:Boolean(boot.serviceControl && boot.canManage),compatibility:Boolean(boot.compatibility),version:boot.version,assetBase:new URL('./',import.meta.url).href,openPage};
   document.body.dataset.canManage=String(Boolean(boot.canManage));
-  await import(new URL('studio/demo-runtime.js?v=20261201-upscale-task-list',import.meta.url).href);
+  await import(new URL('studio/demo-runtime.js?v=20261201-video-retention',import.meta.url).href);
   browserControls();
   if (boot.serverUpdates?.supported && boot.canManage) {
     const {installServerUpdates}=await import(new URL('server-updates.js',import.meta.url).href);

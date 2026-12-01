@@ -67,7 +67,8 @@ export class ComputePool {
         const activeIds=new Set(active.map(j=>j.id));
         for(const [id,pick] of Object.entries(this.assignments))if(pick.address===node.address&&activeIds.has(id))pick.observed=true;
         // 已观察任务退出活动队列后不再为它预留负载；未知提交仍固定来源。
-        const reservations=Object.values(this.assignments).filter(p=>p.address===node.address&&!p.observed&&Date.now()-p.at<30000).length;
+        // 等待空闲分配的任务在提交前持续占用节点（节点助手正在优化），提交后按原规则 30 秒过期。
+        const reservations=Object.values(this.assignments).filter(p=>p.address===node.address&&!p.observed&&(p.hold||Date.now()-p.at<30000)).length;
         this.states.set(node.address,{online:true,ready:status.ready===true,running,queued,reservations,checkedAt:Date.now(),status});
       }catch(error){this.states.set(node.address,{online:false,ready:false,checkedAt:Date.now(),error:error.message});}
     })).then(()=>{this.cache();this.changed();return this.snapshot();}).finally(()=>{this.refreshing=null;});
@@ -97,6 +98,32 @@ export class ComputePool {
     };
     const pending=this.serial.then(action,action);this.serial=pending.catch(()=>{});return pending;
   }
+  // 等到有空闲节点（无运行、排队及刚分配的任务）才分配；节点上的 AI 助手和 GPU 都不与其他任务争用。
+  async acquireIdle(requestId,{check=()=>{},waiting=()=>{},interval=3000}={}) {
+    let notified=false;
+    for(;;){
+      check();
+      const action=async()=>{
+        const previous=this.assignments[requestId];
+        if(previous)return previous.address;
+        await this.refresh();
+        const available=this.snapshot().filter(n=>n.enabled&&n.online&&n.ready);
+        if(!available.length)throw new Error('没有可用的算力节点');
+        const idle=available.filter(n=>!(n.running||0)&&!(n.queued||0)&&!(n.reservations||0)).sort((a,b)=>a.sequence-b.sequence);
+        if(!idle.length)return '';
+        const selected=idle[this.turn++%idle.length];
+        this.assignments[requestId]={address:selected.address,at:Date.now(),observed:false,hold:true};
+        const state=this.states.get(selected.address);state.reservations=(state.reservations||0)+1;
+        this.cache();this.changed();return selected.address;
+      };
+      const pending=this.serial.then(action,action);this.serial=pending.catch(()=>{});
+      const address=await pending;
+      if(address)return address;
+      if(!notified){notified=true;await waiting();}
+      await new Promise(resolve=>setTimeout(resolve,interval));
+    }
+  }
+  settle(requestId){const pick=this.assignments[requestId];if(pick?.hold){pick.hold=false;pick.at=Date.now();this.cache();}}
   release(requestId){const pick=this.assignments[requestId];if(!pick)return;const state=this.states.get(pick.address);if(state)state.reservations=Math.max(0,(state.reservations||0)-1);delete this.assignments[requestId];this.cache();}
   label(base){return this.nodes.find(n=>n.address===base)?.name||base;}
 }

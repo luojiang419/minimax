@@ -10,6 +10,7 @@ import sqlite3
 import threading
 import time
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
@@ -121,41 +122,64 @@ class LanStorage:
         return {**{key: value for key, value in item.items() if key != 'path'},
                 'thumbnail_url': f"/api/lan/materials/{item['sha256']}/thumbnail"}
 
+    def local_video_source(self, work):
+        name = work.get('source_filename')
+        if work.get('task_kind') != 'video' or work.get('source_node') or not name or Path(name).name != name:
+            return None
+        source = self.output_dir / name
+        return source if source.is_file() and source.stat().st_size == work['size'] else None
+
+    @staticmethod
+    def save_checked_copy(source, destination, digest):
+        temporary = destination.with_suffix(destination.suffix + '.saving')
+        with source.open('rb') as incoming, temporary.open('wb') as outgoing:
+            shutil.copyfileobj(incoming, outgoing, 1024 * 1024)
+            outgoing.flush()
+            os.fsync(outgoing.fileno())
+        if file_digest(temporary) != digest:
+            temporary.unlink()
+            raise ValueError('作品保存校验失败，源文件保留')
+        temporary.replace(destination)
+
+    def work_file(self, work):
+        path = Path(work['local_path'])
+        if path.is_file():
+            return path
+        with self.lock:
+            current = self.runtime.store.get('works', work['id'])
+            if not current:
+                return None
+            path = Path(current['local_path'])
+            if path.is_file():
+                return path
+            source = self.local_video_source(current)
+            if source is None or file_digest(source) != current['sha256']:
+                return None
+            path.parent.mkdir(parents=True, exist_ok=True)
+            self.save_checked_copy(source, path, current['sha256'])
+            return path
+
     def publish(self, source: Path, work: dict):
         with self.lock:
             directory = self.directory()
             directory.mkdir(parents=True, exist_ok=True)
-            from .video_names import upscaled_source_stem
+            from .video_names import upscaled_source_stem, video_date_prefix
             remote_stem = Path(work.get('source_filename', '')).stem
             original_stem = upscaled_source_stem(remote_stem)
             variant = remote_stem[len(original_stem):] if work.get('isUpscaleVariant') and original_stem is not None else ''
-            filename = f"lan-{work['id']}{variant}{source.suffix.lower()}"
+            prefix = video_date_prefix(datetime.fromtimestamp(work['created_at'])) if work.get('task_kind') == 'video' else 'lan'
+            filename = f"{prefix}-{work['id']}{variant}{source.suffix.lower()}"
             destination = directory / filename
             digest = file_digest(source)
             if source.resolve() != destination.resolve():
-                temporary = destination.with_suffix(destination.suffix + '.saving')
-                with source.open('rb') as incoming, temporary.open('wb') as outgoing:
-                    shutil.copyfileobj(incoming, outgoing, 1024 * 1024)
-                    outgoing.flush()
-                    os.fsync(outgoing.fileno())
-                if file_digest(temporary) != digest:
-                    temporary.unlink()
-                    raise ValueError('作品保存校验失败，源文件保留')
-                temporary.replace(destination)
+                self.save_checked_copy(source, destination, digest)
             share = self.runtime.config.data['shared_directory']
             personal = ''
             if self.runtime.config.data['server_enabled'] and work.get('owner_id') == self.runtime.config.data['device_id']:
                 local = self.output_dir / filename
                 self.output_dir.mkdir(parents=True, exist_ok=True)
                 if local.resolve() != destination.resolve():
-                    temporary = local.with_suffix(local.suffix + '.saving')
-                    with source.open('rb') as incoming, temporary.open('wb') as outgoing:
-                        shutil.copyfileobj(incoming, outgoing, 1024 * 1024)
-                        outgoing.flush()
-                        os.fsync(outgoing.fileno())
-                    if file_digest(temporary) != digest:
-                        raise ValueError('服务器本机副本保存校验失败，源文件保留')
-                    temporary.replace(local)
+                    self.save_checked_copy(source, local, digest)
                 personal = str(local)
             record = {**work, 'filename': filename, 'local_path': str(destination), 'sha256': digest,
                       'local_copy_path': personal,

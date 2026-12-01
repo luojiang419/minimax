@@ -22,7 +22,7 @@ from urllib.parse import quote, unquote, urlsplit, urlencode
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 
-from .lan_assistant import AssistantBalancer, local_execution
+from .lan_assistant import AssistantBalancer, AssistantBusy, BUSY_MESSAGE, busy_response, local_execution, uses_local_model
 from .lan_config import LanConfig, LanDiscovery
 from .lan_storage import CollaborationStore, LanStorage, file_digest
 from .lan_tasks import ADAPTERS, FINAL, SUCCESS, LanTaskBroker
@@ -31,12 +31,18 @@ LOG = logging.getLogger(__name__)
 ASSET_FIELDS = ('first_frame', 'last_frame', 'reference_images', 'reference_videos', 'reference_audios', 'control_video')
 
 
+def url_path(path):
+    """作品路径含中文文件名（如“本地H3-…”）；urllib 只接受 ASCII URL，按路径编码，已编码的不重复编码。"""
+    return quote(unquote(path), safe='/')
+
+
 class LanRuntime:
     def __init__(self, root, jobs, *, input_dir, output_dir, image_studio=None, clone_manager=None, busy_extra=lambda: False):
         self.root, self.jobs = Path(root), jobs
         self.image_studio, self.clone_manager = image_studio, clone_manager
         self.busy_extra = busy_extra
         self.config = LanConfig(self.root)
+        self.worker_key = self.worker_keys().get('worker_key', '')
         self.store = CollaborationStore(self.root)
         self.storage = LanStorage(self, input_dir, output_dir)
         self.execution_lock = threading.RLock()
@@ -52,6 +58,10 @@ class LanRuntime:
         self.listener_thread = None
         self.discovery = LanDiscovery(self.info, port=int(os.environ.get('MINIMAX_LAN_DISCOVERY_PORT', '47863')))
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def worker_keys(self):
+        path = self.root / 'config/lan-worker-keys.json'
+        return json.loads(path.read_text(encoding='utf-8')) if path.is_file() else {}
 
     def local_assistant_info(self):
         from .assistant_settings import load_assistant_settings
@@ -69,12 +79,15 @@ class LanRuntime:
         return {**{key: data[key] for key in ('device_id', 'device_name', 'user_name', 'compute_enabled', 'server_enabled')},
                 'address': address,
                 'port': self.port, 'busy': self.busy(), 'assistant_available': self.local_assistant_info()['enabled'],
-                'assistant_running': self.assistant_active,
-                'compute_enabled': data['compute_enabled'] and not bool(data['server']),
-                'shared_directory': data['shared_directory']}
+                'assistant_running': self.assistant_active, 'assistant_local': uses_local_model(self.root),
+                'compute_enabled': bool(self.worker_key) or data['compute_enabled'] and not (data['server'] or self.config.cluster_only),
+                'shared_directory': data['shared_directory'], 'cluster_only': self.config.cluster_only}
 
     def busy(self):
-        if self.busy_extra() or self.assistant_active:
+        return bool(self.assistant_active) or self.generation_busy()
+
+    def generation_busy(self):
+        if self.busy_extra():
             return True
         if self.jobs.list_active_jobs():
             return True
@@ -103,6 +116,10 @@ class LanRuntime:
                     if node['id'] != cluster['node_id'] and node.get('gpu') and node.get('enabled', True):
                         nodes.append({'base_url': node['public_url'].rstrip('/'),
                                       'device_name': node.get('name', node['id']), 'cluster_key': cluster['secret'], 'configured': True})
+        keys = self.worker_keys().get('nodes', {})
+        for node in nodes:
+            if key := keys.get(node['base_url']):
+                node['cluster_key'] = key
         return list({node['base_url']: node for node in nodes}.values())
 
     def connected_server(self):
@@ -116,17 +133,27 @@ class LanRuntime:
 
     def execution_nodes(self):
         own = {'base_url': '', 'device_name': self.config.data['device_name']}
-        peers = self.configured_nodes() if self.config.data['server_enabled'] else [
-            peer for peer in self.discovery.devices() if peer.get('compute_enabled')]
-        return [own, *peers]
+        if self.config.data['server_enabled']:
+            nodes = self.configured_nodes()
+            return nodes if self.config.cluster_only else [*nodes, own]
+        return [own, *(peer for peer in self.discovery.devices() if peer.get('compute_enabled'))]
 
     def node_info(self, node):
         if not node['base_url']:
-            return {**self.info(), 'compute_enabled': True}
+            return {**self.info(), 'compute_enabled': not self.config.cluster_only}
         try:
-            info = self.rpc(node, '/api/lan/info', method='GET', timeout=3)
+            try:
+                info = self.rpc(node, '/api/lan/info', method='GET', timeout=3)
+            except HTTPException as exc:
+                if exc.status_code != 404 or not node.get('configured'):
+                    raise
+                status = self.rpc(node, '/api/status', method='GET', timeout=3)
+                queue = status.get('queue') or {}
+                return {'compute_enabled': status.get('ready') is True,
+                        'busy': bool(queue.get('running_count') or queue.get('queued_count')),
+                        'generation_api': True}
             # 手动添加的原计算 API 保持原有接单能力；LAN 发现端口遵守共享开关。
-            if node.get('configured') and (urlsplit(node['base_url']).port or 80) != info['port']:
+            if node.get('configured') and not info.get('cluster_only') and (urlsplit(node['base_url']).port or 80) != info['port']:
                 info['compute_enabled'] = True
             return info
         except (HTTPException, OSError, ValueError):
@@ -194,7 +221,11 @@ class LanRuntime:
         if work.get('source_node'):
             return
         if work.get('isUpscaleVariant'):
-            self.local_request('/api/works/' + quote('file:' + work['source_filename'], safe=':'), method='DELETE')
+            try:
+                self.local_request('/api/works/' + quote('file:' + work['source_filename'], safe=':'), method='DELETE')
+            except HTTPException as exc:
+                if exc.status_code != 404:
+                    raise
             return
         if work['media_type'] == 'image' and work.get('source_image_id'):
             self.local_request('/api/image-studio/images/' + work['source_image_id'], method='DELETE')
@@ -214,7 +245,7 @@ class LanRuntime:
                         self.clone_manager._discard_task_locked(work['source_job_id'])
 
     def media_digest(self, path, headers=None):
-        request = urllib.request.Request(self.local_url + path,
+        request = urllib.request.Request(self.local_url + url_path(path),
             headers={'X-Minimax-Lan-Execute': self.internal_key, **(headers or {})})
         digest, size = hashlib.sha256(), 0
         with self.opener.open(request, timeout=180) as source:
@@ -292,12 +323,35 @@ class LanRuntime:
                     assets.append({'metadata': asset, 'data': base64.b64encode((folder / asset['file']).read_bytes()).decode()})
             result['_lan_clone_assets'] = assets
         elif kind == 'upscale':
-            work = next((work for work in self.store.rows('works') if work['filename'] == result['filename']), None)
-            source = Path(work['local_path']) if work else self.storage.output_dir / result['filename']
-            if Path(result['filename']).name != result['filename']:
-                raise ValueError('超分原片文件名无效')
+            _, source = self.upscale_source(result)
             result['_lan_upscale_source'] = base64.b64encode(source.read_bytes()).decode()
         return result
+
+    def upscale_source(self, payload):
+        if digest := payload.get('material_sha256'):
+            material = self.storage.material(digest)
+            if not material:
+                raise HTTPException(404, '已上传的超分原片不存在')
+            source = Path(material['path'])
+            if source.suffix.lower() != '.mp4':
+                raise HTTPException(400, '仅支持超分 MP4 原片')
+            return None, source
+        identifier = payload.get('work_id')
+        filename = payload.get('filename')
+        if identifier:
+            work = self.store.get('works', identifier)
+            if not work:
+                raise HTTPException(404, '超分原片不存在')
+        else:
+            if not isinstance(filename, str) or Path(filename).name != filename or not filename.lower().endswith('.mp4'):
+                raise HTTPException(400, '超分原片文件名无效')
+            work = next((item for item in self.store.rows('works') if item['filename'] == filename), None)
+        source = Path(work['local_path']) if work else self.storage.output_dir / filename
+        if work and (work['media_type'] != 'video' or work.get('isUpscaleVariant')) or source.suffix.lower() != '.mp4':
+            raise HTTPException(400, '仅支持超分 MP4 原片')
+        if not source.is_file():
+            raise HTTPException(404, '超分原片不存在')
+        return work, source
 
     def archive_inputs(self, payload, kind):
         payload = dict(payload)
@@ -344,7 +398,8 @@ class LanRuntime:
             payload['source_image_id'] = identifier
         if kind == 'upscale':
             content = base64.b64decode(payload.pop('_lan_upscale_source'))
-            filename = 'lan-upscale-input-' + hashlib.sha256(content).hexdigest() + '.mp4'
+            fingerprint = hashlib.sha256(payload['request_id'].encode() + content).hexdigest()
+            filename = f'lan-upscale-input-{fingerprint}.mp4'
             self.storage.output_dir.mkdir(parents=True, exist_ok=True)
             (self.storage.output_dir / filename).write_bytes(content)
             payload['filename'] = filename
@@ -385,6 +440,10 @@ class LanRuntime:
     def guard_worker(self, request):
         if hmac.compare_digest(request.headers.get('x-minimax-lan-execute', ''), self.internal_key):
             return
+        if self.worker_key:
+            if hmac.compare_digest(request.headers.get('x-minimax-cluster-key', ''), self.worker_key):
+                return
+            raise HTTPException(403, '集群算力节点访问密钥无效')
         cluster_path = self.root / 'config/cluster.json'
         if cluster_path.exists():
             cluster = json.loads(cluster_path.read_text(encoding='utf-8-sig'))
@@ -414,6 +473,8 @@ class LanRuntime:
         self.listener_thread.start()
 
     def start(self, app):
+        if self.worker_key:
+            return
         if self.config.data['compute_enabled'] or self.config.data['server_enabled']:
             self.start_listener(app)
         self.discovery.start()
@@ -469,11 +530,12 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
     def save_settings(payload: dict, request: Request):
         local(request)
         allowed = {key: value for key, value in payload.items()
-                   if key in {'device_name', 'user_name', 'access_code', 'compute_enabled', 'server_enabled'}}
+                   if key in {'device_name', 'user_name', 'access_code', 'compute_enabled', 'server_enabled', 'cluster_only'}}
         if runtime.config.data['server'] and any(key in allowed for key in ('device_name', 'user_name')):
             runtime.rpc(runtime.config.data['server'], '/api/lan/session/identity',
                         {**runtime.owner(), **{key: allowed[key] for key in ('device_name', 'user_name') if key in allowed}})
-        runtime.config.save(allowed)
+        with runtime.execution_lock:
+            runtime.config.save(allowed)
         if runtime.config.data['compute_enabled'] or runtime.config.data['server_enabled']:
             runtime.start_listener(app)
         return state(request)
@@ -523,7 +585,11 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
         info = runtime.local_assistant_info()
         from .assistant_settings import load_assistant_settings
         enabled = load_assistant_settings(runtime.root / 'config/assistant-settings.json')['enabled']
-        info['optimization_enabled'] = enabled and (info['enabled'] or bool(runtime.configured_nodes()) if runtime.config.data['server_enabled'] else info['enabled'])
+        if runtime.config.cluster_only:
+            info['providers'] = []
+            info['enabled'] = enabled and bool(runtime.assistants.candidates())
+        info['optimization_enabled'] = enabled and (info['enabled'] or not runtime.config.cluster_only and
+            runtime.config.data['server_enabled'] and bool(runtime.configured_nodes()))
         if runtime.config.data['server_enabled']:
             info['enabled'] = info['optimization_enabled']
         return info
@@ -535,7 +601,10 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
     @router.post('/assistant/optimize')
     def optimize(payload: dict, request: Request):
         assistant_owner(request)
-        return runtime.assistants.optimize(payload)
+        try:
+            return runtime.assistants.optimize(payload)
+        except AssistantBusy as exc:
+            return busy_response(exc)
 
     @router.post('/assistant/chat')
     def chat(payload: dict, request: Request):
@@ -547,6 +616,9 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
         runtime.guard_worker(request)
         from .prompt_optimizer import optimize_preferred_prompt
         with runtime.execution_lock:
+            # 本地模型与生成共用本机 GPU：正在生成时拒绝（未执行），服务器改派或稍后重试。
+            if uses_local_model(runtime.root) and runtime.generation_busy():
+                return busy_response(AssistantBusy(BUSY_MESSAGE))
             runtime.assistant_active += 1
         try:
             with local_execution():
@@ -590,6 +662,17 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
             if row is None:
                 row = {'id': identifier, 'kind': payload['kind'], 'owner_id': payload['owner_id'],
                        'canceled_before_submit': True, 'record': {'status': 'canceled', 'message': '接收前已取消'}}
+            elif row['kind'] == 'upscale':
+                row = runtime.broker.worker_status(identifier, resume_upscale=False)
+                if row['record']['status'] in FINAL and row['record']['status'] != 'canceled':
+                    directory = runtime.storage.output_dir
+                    source = directory / row['temporary_source']
+                    for result in directory.glob(source.stem + '-*.mp4'):
+                        result.unlink(missing_ok=True)
+                    source.unlink(missing_ok=True)
+                    row['confirmed'] = True
+                    row['media_paths'] = []
+                    row['record'] = {'status': 'canceled', 'message': '超分已取消'}
             elif row['record']['status'] not in FINAL:
                 row['record'] = runtime.local_request(ADAPTERS[row['kind']][1] + row['raw_id'], method='DELETE')
             runtime.store.save('workers', identifier, row)
@@ -602,7 +685,7 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
         if not row or row['record']['status'] not in SUCCESS and not (row['kind'].startswith('image') and row['record']['status'] in FINAL and row['record'].get('images')):
             raise HTTPException(409, '作品尚未生成完成')
         path = runtime.broker.media_paths(row)[index]
-        response = runtime.opener.open(urllib.request.Request(runtime.local_url + path,
+        response = runtime.opener.open(urllib.request.Request(runtime.local_url + url_path(path),
             headers={'X-Minimax-Lan-Execute': runtime.internal_key}), timeout=180)
         def chunks():
             with response:
@@ -765,7 +848,10 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
         work = runtime.store.get('works', identifier)
         if not work:
             raise HTTPException(404, '作品不存在')
-        return FileResponse(work['local_path'], filename=work['filename'])
+        path = runtime.storage.work_file(work)
+        if path is None:
+            raise HTTPException(410, '作品文件已不存在')
+        return FileResponse(path, filename=work['filename'])
 
     @router.get('/works/{identifier}/path')
     def work_path(identifier: str, request: Request):
@@ -773,7 +859,14 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
         if not work:
             raise HTTPException(404, '作品不存在')
         # 连接客户端只拿共享路径，绝不把服务器盘符作为自己的路径打开。
-        path = work['shared_path'] if runtime.session(request) else work.get('local_copy_path') or work['local_path']
+        archive = runtime.storage.work_file(work)
+        if archive is None:
+            raise HTTPException(410, '作品文件已不存在')
+        if runtime.session(request):
+            path = work['shared_path']
+        else:
+            personal = work.get('local_copy_path')
+            path = personal if personal and Path(personal).is_file() else str(archive)
         if not path:
             raise HTTPException(409, '服务器尚未配置其他设备可访问的共享路径，请下载作品')
         return {'path': path}
@@ -783,31 +876,60 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
         work = runtime.store.get('works', identifier)
         if not work:
             raise HTTPException(404, '作品不存在')
+        path = runtime.storage.work_file(work)
+        if path is None:
+            raise HTTPException(410, '作品文件已不存在')
         if work['media_type'] == 'image':
-            return FileResponse(work['local_path'])
+            return FileResponse(path)
         from .thumbnails import video_thumbnail
-        return FileResponse(video_thumbnail(Path(work['local_path']), runtime.root / 'outputs/lan-thumbnails'))
+        return FileResponse(video_thumbnail(path, runtime.root / 'outputs/lan-thumbnails'))
 
     @router.post('/works/{identifier}/reference')
     def work_reference(identifier: str):
         work = runtime.store.get('works', identifier)
         if not work:
             raise HTTPException(404, '作品不存在')
+        path = runtime.storage.work_file(work)
+        if path is None:
+            raise HTTPException(410, '作品文件已不存在')
         item = runtime.storage.material(work['sha256']) or runtime.storage.upload(
-            Path(work['local_path']).read_bytes(), work['filename'], work['sha256'])
+            path.read_bytes(), work['filename'], work['sha256'])
         return {**runtime.storage.public_material(item), 'media_type': work['media_type']}
 
     @router.delete('/works/{identifier}')
-    def delete_shared_work(identifier: str):
-        with runtime.storage.lock:
+    def delete_shared_work(identifier: str, include_upscale: bool = False):
+        with runtime.broker.lock, runtime.storage.lock:
             work = runtime.store.get('works', identifier)
+            if not work and include_upscale:
+                work = next((item for task in runtime.store.rows('tasks') if task['status'] in FINAL
+                             for item in task.get('works', []) if item['id'] == identifier), None)
             if not work:
                 raise HTTPException(404, '作品不存在')
-            runtime.cleanup_work_source(work)
-            Path(work['local_path']).unlink(missing_ok=True)
-            runtime.store.delete('works', identifier)
+            job_ids = {work['job_id']}
+            if include_upscale and work['media_type'] == 'video' and not work.get('isUpscaleVariant'):
+                for task in runtime.store.rows('tasks'):
+                    if task['kind'] != 'upscale':
+                        continue
+                    payload = task['payload']
+                    if payload.get('work_id') == identifier or not payload.get('work_id') and payload.get('filename') == work['filename']:
+                        job_ids.add(task['id'])
+                        if task['status'] not in FINAL:
+                            runtime.broker.cancel(task['id'])
+            works = runtime.store.rows('works')
+            for item in works:
+                if item['id'] == identifier or include_upscale and item['job_id'] in job_ids:
+                    runtime.cleanup_work_source(item)
+                    Path(item['local_path']).unlink(missing_ok=True)
+                    runtime.store.delete('works', item['id'])
+            remaining = {item['job_id'] for item in runtime.store.rows('works')}
+            for job_id in job_ids - remaining:
+                task = runtime.store.get('tasks', job_id)
+                if task and task['status'] in FINAL:
+                    runtime.store.delete('tasks', job_id)
             return {'deleted': True}
 
+    from .lite_client_api import install_client_routes
+    install_client_routes(router, runtime)
     app.include_router(router)
     from .lan_transfer import install_transfer
     install_transfer(app, runtime)
@@ -821,6 +943,12 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
                 return await call_next(request)
             if not runtime.listener_server:
                 runtime.local_url = f"http://127.0.0.1:{request.scope.get('server', ('', 7860))[1]}"
+            if runtime.worker_key:
+                if path == '/api/lan/info' or path.startswith('/api/lan/worker/'):
+                    runtime.guard_worker(request)
+                elif path.startswith('/api/lan/'):
+                    raise HTTPException(404, '当前设备仅提供集群算力执行')
+                return await call_next(request)
             # 本地管理接口、身份发现与节点执行保持属于当前设备，连接后生成接口统一代理到服务器。
             local_path = path.startswith(('/api/lan/local/', '/api/lan/worker/')) or path in {'/api/lan/info', '/api/lan/session'}
             server = runtime.connected_server()
@@ -879,9 +1007,33 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
                         raise HTTPException(403, '客户机只使用服务器配置，不能修改服务器助手')
                 request.scope['client'] = ('127.0.0.1', request.client.port)
             own = owner or runtime.owner()
-            # 公共 API Key 的生成、计费和作品隔离继续由原接口负责。
+            if runtime.config.cluster_only and method == 'POST' and (
+                owner is not None and path in {'/api/comfy/start', '/api/comfy/restart'}
+                or path in {'/api/image-studio/atlas/jobs', '/api/clone/tasks/depth', '/api/clone/tasks/segment',
+                            '/api/clone/openjutsu/tasks', '/api/clone/queue', '/api/clone/interval-batches'}
+                or path.startswith('/api/image-studio/atlas/jobs/') and path.endswith(('/run', '/retry'))
+                or path.startswith('/api/clone/openjutsu/tasks/') and path.endswith('/upscale')
+                or path.startswith('/api/clone/interval-batches/') and path.endswith('/retry')
+            ):
+                raise HTTPException(409, '仅使用集群算力节点模式下，此操作无法在服务器本机执行')
+            # 公共 API Key 的计费和作品隔离由原接口负责。
             if request.headers.get('authorization') and owner is None:
+                if runtime.config.cluster_only and method == 'POST' and path in {
+                    '/api/generate', '/api/generate-upload', '/api/image-studio/jobs',
+                    '/api/image-studio/local-edits', '/v1/images/generations', '/v1/images/edits'
+                }:
+                    raise HTTPException(409, '请通过工作台或局域网协作提交集群生成任务')
                 return await call_next(request)
+            if method == 'DELETE' and path == '/api/job-history/failed':
+                deleted = await asyncio.to_thread(runtime.broker.clear_abnormal_videos, owner and owner['device_id'])
+                if owner is None:
+                    response = await call_next(request)
+                    if response.status_code != 200:
+                        return response
+                    data = json.loads(b''.join([part async for part in response.body_iterator]))
+                    deleted.extend(data['deleted_ids'])
+                deleted = list(dict.fromkeys(deleted))
+                return JSONResponse({'deleted_ids': deleted, 'deleted_count': len(deleted)})
             enabled = (runtime.config.data['server_enabled'] or runtime.config.data['compute_enabled']
                        or runtime.config.data['works_directory'] or any(peer.get('compute_enabled') for peer in runtime.discovery.devices()))
             async def original_task(kind):
@@ -920,6 +1072,8 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
                 kind = 'upscale' if path == '/api/upscale' else 'image-edit' if path.endswith('local-edits') else 'image' if 'image-studio' in path else 'clone' if '/clone/' in path else 'video'
                 # 旧深度/区域克隆引用服务器本机的中间任务，继续由原流程执行，保持这些接口和资源关联。
                 if kind == 'clone' and payload.get('input_mode') != 'materials':
+                    if runtime.config.cluster_only:
+                        raise HTTPException(409, '请使用素材参考模式，将克隆任务交给集群算力节点')
                     return await original_task('clone')
                 if path.endswith('generate-prepared'):
                     payload['prepare_prompt'] = True
@@ -932,7 +1086,11 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
                     if method == 'DELETE':
                         return JSONResponse(runtime.broker.cancel(row['id']))
                     if method == 'GET' and match[3] and row.get('works'):
-                        return FileResponse(row['works'][0]['local_path'], filename=row['works'][0]['filename'])
+                        work = runtime.store.get('works', row['works'][0]['id'])
+                        output = await asyncio.to_thread(runtime.storage.work_file, work) if work else None
+                        if output is None:
+                            raise HTTPException(410, '作品文件已不存在')
+                        return FileResponse(output, filename=work['filename'])
                     if method == 'GET':
                         return JSONResponse(runtime.broker.present(row))
                 kind = 'image' if match[1] == 'image-studio/jobs' else 'clone' if match[1] == 'clone/tasks' else 'video'
@@ -1012,7 +1170,7 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
                     if path == '/api/jobs':
                         items = [item for item in items if item['status'] not in FINAL]
                     ids = {row['id'] for row in runtime.store.rows('tasks')}
-                    ids.update(row['raw_id'] for row in runtime.store.rows('workers'))
+                    ids.update(row['raw_id'] for row in runtime.store.rows('workers') if row.get('raw_id'))
                     data[key] = items + [item for item in data.get(key, []) if item.get('id') not in ids]
                     direct_map = {item['id']: item for item in direct}
                     data[key] = [runtime.direct.decorate(item, direct_map[item['id']]) if item['id'] in direct_map else item for item in data[key]]

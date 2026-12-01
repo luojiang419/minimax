@@ -60,13 +60,44 @@ def checked_prompt(prompt,references):
     return prompt.strip()
 
 class BatchTasks:
-    def __init__(self,jobs,*,root,output_dir,input_dir,optimize=optimize_preferred_prompt,poll_seconds=1,ensure_backend=lambda:None,recover=True):
+    def __init__(self,jobs,*,root,output_dir,input_dir,optimize=optimize_preferred_prompt,poll_seconds=1,ensure_backend=lambda:None,recover=True,lan_runtime=lambda:None):
         self.jobs=jobs;self.root=Path(root);self.output_dir=Path(output_dir).resolve();self.input_dir=Path(input_dir).resolve()
         self.directory=self.root/'outputs/批量任务';self.directory.mkdir(parents=True,exist_ok=True)
         self.database=self.root/'outputs/batch-tasks.sqlite3';self.lock=threading.RLock();self.optimize=optimize;self.poll_seconds=poll_seconds
-        self.ensure_backend=ensure_backend;self.closing=threading.Event();self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='batch-tasks');self.futures={}
+        self.lan_runtime=lan_runtime;self.ensure_backend=ensure_backend;self.closing=threading.Event();self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='batch-tasks');self.futures={}
         with self.connect() as db:db.execute('CREATE TABLE IF NOT EXISTS batches (id TEXT PRIMARY KEY, request_id TEXT UNIQUE NOT NULL, data TEXT NOT NULL)')
         if recover:self.recover()
+
+    def generation_job(self, identifier, *, cancel=False):
+        lan = self.lan_runtime()
+        task = lan.store.get('tasks', identifier) if lan else None
+        if task:
+            return lan.broker.cancel(identifier) if cancel else lan.broker.present(task)
+        return self.jobs.cancel(identifier) if cancel else self.jobs.get(identifier)
+
+    def submit_generation(self, batch, payload, identifier):
+        lan = self.lan_runtime()
+        if lan and lan.config.data['server_enabled']:
+            return lan.broker.create('video', {**payload, 'request_id': identifier, 'assistant_prepared': True},
+                                     batch.get('lan_owner') or lan.owner())
+        self.ensure_backend()
+        return self.jobs.create(payload, request_id=identifier)
+
+    def generated_file(self, job):
+        if job.get('lan'):
+            lan = self.lan_runtime()
+            work = lan.broker.video_work(job)
+            source = lan.storage.work_file(work) if work else None
+        else:
+            url = unquote(str(job.get('output', ''))).replace('\\', '/')
+            if not url.startswith('/outputs/'):
+                raise ValueError('生成结果路径无效')
+            source = (self.output_dir / url[len('/outputs/'):]).resolve()
+            if not source.is_relative_to(self.output_dir):
+                raise ValueError('生成视频路径不在输出目录')
+        if source is None or not source.is_file():
+            raise ValueError('生成视频文件不存在')
+        return source
 
     def recover(self):
         for batch in self.list(full=True):
@@ -108,7 +139,7 @@ class BatchTasks:
         batch['directory']=str(self.folder(batch));batch['total']=len(batch['items']);batch['completed']=sum(i['status']=='completed' for i in batch['items'])
         for item in batch['items']:
             if item.get('job_id'):
-                job=self.jobs.get(item['job_id'])
+                job=self.generation_job(item['job_id'])
                 if job:
                     state=record(job);item['progress']=state.get('progress',0);item['message']=state.get('message','')
         return batch
@@ -147,7 +178,7 @@ class BatchTasks:
         if used!=identities:raise ValueError('仍有未明确归属的参考图，不能开始批次')
         return request_id,name,assets,prepared,{'resolution':resolution,'duration':duration,'steps':steps,'imageMode':mode,'seed':settings.get('seed','')},text
 
-    def create(self,metadata,uploads,document=None):
+    def create(self,metadata,uploads,document=None,*,lan_owner=None):
         request_id,name,assets,items,settings,text=self.validate(metadata)
         signature=hashlib.sha256(json.dumps(metadata,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
         with self.lock:
@@ -184,6 +215,7 @@ class BatchTasks:
                     (target/'提示词'/f'{item["label"]}-原始需求.txt').write_text(item['prompt'],encoding='utf-8')
                     if item['optimized']:(target/'提示词'/f'{item["label"]}-优化提示词.txt').write_text(item['optimized'],encoding='utf-8')
                 batch={'schema':'studio.batch-tasks/v1','id':identifier,'request_id':request_id,'signature':signature,'name':name,'folder':folder,'created_at':time.time(),'updated_at':time.time(),'status':'running' if metadata.get('auto_start') is True else 'ready','settings':settings,'document_text':text,'document_path':document_path,'assets':stored,'items':items,'error':None}
+                if lan_owner:batch['lan_owner']=lan_owner
                 self._save(batch)
             except Exception:
                 with self.connect() as db:db.execute('DELETE FROM batches WHERE id=?',(identifier,))
@@ -253,10 +285,7 @@ class BatchTasks:
 
     def _archive(self,identifier,item,job):
         with self.lock:batch=self._get(identifier)
-        folder=self.folder(batch);url=unquote(str(job.get('output',''))).replace('\\','/')
-        if not url.startswith('/outputs/'):raise ValueError('生成结果路径无效')
-        source=(self.output_dir/url[len('/outputs/'):]).resolve()
-        if not source.is_relative_to(self.output_dir) or not source.is_file():raise ValueError('生成视频文件不存在或路径不在输出目录')
+        folder=self.folder(batch);source=self.generated_file(job)
         destination=folder/'视频'/f'{item["label"]}{source.suffix.lower()}'
         temporary=destination.with_name(destination.name+'.new');shutil.copy2(source,temporary);os.replace(temporary,destination)
         with destination.open('rb') as stream:digest=hashlib.file_digest(stream,'sha256').hexdigest()
@@ -268,16 +297,16 @@ class BatchTasks:
                 with self.lock:batch=self._get(identifier)
                 active=next((item for item in batch['items'] if item.get('job_id') and item['status'] not in ITEM_FINAL),None)
                 if active:
-                    job=self.jobs.get(active['job_id'])
+                    job=self.generation_job(active['job_id'])
                     if not job:
                         if batch['status']=='stopping':self._update(identifier,active['key'],status='canceled');continue
                         if batch['status']=='paused':return
                         if active['status']=='submitting':
-                            payload,_=self._payload(batch,active);payload['prompt']=checked_prompt(active['optimized'],active['references']);self.ensure_backend();job=self.jobs.create(payload,request_id=active['job_id'])
+                            payload,_=self._payload(batch,active);payload['prompt']=checked_prompt(active['optimized'],active['references']);job=self.submit_generation(batch,payload,active['job_id'])
                         else:self._update(identifier,active['key'],status='failed',error='生成记录丢失，请核对后手动重试');continue
                     job=record(job)
                     if batch['status']=='stopping' and job['status'] not in FINAL:
-                        self.jobs.cancel(active['job_id']);job=record(self.jobs.get(active['job_id']))
+                        job=record(self.generation_job(active['job_id'],cancel=True))
                     if job['status']=='done':self._archive(identifier,active,job)
                     elif job['status'] in {'error','canceled'}:self._update(identifier,active['key'],status='canceled' if job['status']=='canceled' else 'failed',error=str(job.get('error') or job.get('message') or '生成失败'))
                     else:self.closing.wait(self.poll_seconds)
@@ -306,7 +335,6 @@ class BatchTasks:
                     with self.lock:current=self._get(identifier)
                     if current['status']!='running':continue
                     self._update(identifier,item['key'],status='starting')
-                    self.ensure_backend()
                     # 先持久化确定的 job_id，再入队；崩溃后按同一 ID 查询，避免重复生成。
                     job_id=str(uuid.uuid5(uuid.UUID(identifier),item['key']+':'+str(item.get('retry',0))))
                     payload['prompt']=prompt
@@ -314,7 +342,7 @@ class BatchTasks:
                         current=self._get(identifier)
                         if current['status']!='running':continue
                         row=next(i for i in current['items'] if i['key']==item['key']);row.update(job_id=job_id,status='submitting');self._save(current)
-                        self.jobs.create(payload,request_id=job_id)
+                        self.submit_generation(current,payload,job_id)
                         row['status']='generating';self._save(current)
                 except Exception as error:self._update(identifier,item['key'],status='failed',error=str(error)[:3000])
         except Exception as error:self._update(identifier,status='partial_failed',error=str(error)[:3000])
@@ -347,7 +375,8 @@ def install_routes(app,jobs,*,root,output_dir,input_dir,optimize=optimize_prefer
             if control and control.state.get('action')=='start' and control.future and not control.future.done():control.future.result(timeout=700)
             comfy.ensure_running()
     from .batch_versions import VersionedBatchTasks
-    manager=VersionedBatchTasks(jobs,root=root,output_dir=output_dir,input_dir=input_dir,optimize=optimize,ensure_backend=ensure_backend,recover=False)
+    manager=VersionedBatchTasks(jobs,root=root,output_dir=output_dir,input_dir=input_dir,optimize=optimize,ensure_backend=ensure_backend,recover=False,
+                                lan_runtime=lambda:getattr(app.state,'lan',None))
     app.state.batch_tasks=manager
     def access(request):
         from .qwen_keys import public_request
@@ -383,7 +412,11 @@ def install_routes(app,jobs,*,root,output_dir,input_dir,optimize=optimize_prefer
     def create(request:Request,metadata:str=Form(...),images:list[UploadFile]=File(default=[]),document:UploadFile|None=File(None)):
         access(request)
         if len(metadata)>4000000:raise HTTPException(413,'批次信息过大')
-        return invoke(lambda:manager.create(json.loads(metadata),[image.file for image in images],(document.filename,document.file) if document and document.filename else None))
+        lan = manager.lan_runtime()
+        owner = lan.session(request) if lan else None
+        return invoke(lambda:manager.create(json.loads(metadata),[image.file for image in images],
+                                            (document.filename,document.file) if document and document.filename else None,
+                                            lan_owner=owner))
     @app.post('/api/batch-tasks/{identifier}/draft')
     def save_draft(identifier:str,request:Request,metadata:str=Form(...),images:list[UploadFile]=File(default=[]),document:UploadFile|None=File(None)):
         access(request)

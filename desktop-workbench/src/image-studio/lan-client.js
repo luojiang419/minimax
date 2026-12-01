@@ -24,12 +24,22 @@ export async function lanAssistantCommand(base, name, args={}) {
   }
   const route = name === 'chat_assistant_api' ? 'chat' : ['optimize_server_prompt','optimize_assistant_prompt'].includes(name) ? 'optimize' : '';
   if (!route) throw new Error('已连接服务器，本地 AI 助手不可选；请在服务器上修改配置');
-  const response = await fetch(`${base}/api/lan/assistant/${route}`, {
-    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(args.request||{}),
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(typeof data.detail==='string'?data.detail:'服务器助手请求失败');
-  return data;
+  for (;;) {
+    const response = await fetch(`${base}/api/lan/assistant/${route}`, {
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(args.request||{}),signal:args.signal,
+    });
+    const data = await response.json();
+    // 本地模型助手所在设备正在生成：请求未执行，等待后重试，不当作优化失败。
+    if (response.status === 409 && Number(data.retry_after) > 0) {
+      await args.waiting?.(typeof data.detail==='string'?data.detail:'等待 AI 助手空闲');
+      args.check?.();
+      await new Promise(resolve => setTimeout(resolve, Number(data.retry_after) * 1000));
+      args.check?.();
+      continue;
+    }
+    if (!response.ok) throw new Error(typeof data.detail==='string'?data.detail:'服务器助手请求失败');
+    return data;
+  }
 }
 
 export async function assertLanTarget(expected,base,probe=true){

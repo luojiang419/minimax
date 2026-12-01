@@ -1,4 +1,4 @@
-"""本地和云端共用的 LWai 视频序号协议。"""
+"""本地和云端共用的视频序号，兼容历史 LWai 文件名。"""
 
 from __future__ import annotations
 
@@ -10,7 +10,10 @@ from pathlib import Path
 
 _UPSCALE_SUFFIX = r"(?:-dlss5?-[0-9]+(?:\.[0-9]{1,2})?x|(?:-topaz-[a-z0-9-]+|-vosr2|-seedvr2)?-2x)"
 _UPSCALED = re.compile(_UPSCALE_SUFFIX + r"$", re.IGNORECASE)
-_NAME = re.compile(rf"^(?:(?:本地H3|优云H3)-)?(\d+)-LWai-\d{{8}}-\d{{6}}{_UPSCALE_SUFFIX}?\.mp4$", re.IGNORECASE)
+_NAME = re.compile(
+    rf"^(?:H3-\d{{8}}-\d{{6}}-(\d+)(?:-cloud)?|(?:(?:本地H3|优云H3)-)?(\d+)-LWai-\d{{8}}-\d{{6}})"
+    rf"{_UPSCALE_SUFFIX}?\.mp4$", re.IGNORECASE,
+)
 
 
 def upscaled_source_stem(stem: str) -> str | None:
@@ -24,7 +27,7 @@ def _next_number(directory: Path) -> int:
         previous = int(counter.read_text(encoding="ascii").strip())
     except (OSError, ValueError):
         previous = 0
-    existing = max((int(match.group(1)) for path in directory.iterdir()
+    existing = max((int(match.group(1) or match.group(2)) for path in directory.iterdir()
                     if (match := _NAME.fullmatch(path.name))), default=0)
     number = max(previous, existing) + 1
     temporary = directory / f".lwai-sequence.{os.getpid()}.tmp"
@@ -57,7 +60,11 @@ def reserve_video_name(directory: Path, *, now: datetime | None = None) -> str:
         number = _next_number(directory)
     finally:
         lock.unlink(missing_ok=True)
-    return f"本地H3-{number:03d}-LWai-{(now or datetime.now()).strftime('%Y%m%d-%H%M%S')}.mp4"
+    return f"{video_date_prefix(now or datetime.now())}-{number:03d}.mp4"
+
+
+def video_date_prefix(moment: datetime) -> str:
+    return f"H3-{moment:%Y%m%d-%H%M%S}"
 
 
 def promote_generated_video(source: Path, directory: Path) -> Path:

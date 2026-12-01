@@ -26,6 +26,9 @@ _state_lock = threading.RLock()
 _release_requested = threading.Event()
 _process = None
 _server = None
+# 生成提示词优化是下一次提交的前置步骤，生成交接不得取消；由 _state_lock 保护。
+_protected = False
+_holding_gpu = False
 _state = {"phase": "idle", "message": "本地模型未加载，对话时自动加载"}
 
 class AnalysisContextExceeded(RuntimeError):
@@ -75,8 +78,32 @@ def free_port():
         return sock.getsockname()[1]
 
 def _check_release():
-    if _release_requested.is_set() or _server and residency.release_requested(OUTPUT_DIR, _server['process'].pid):
+    if _release_requested.is_set():
         raise RuntimeError("本地助手已卸载并让出资源，本次推理已停止；对话和原始提示词保留")
+    server = _server  # 生成交接可能在其他线程清空 _server
+    if server and residency.release_requested(OUTPUT_DIR, server['process'].pid):
+        # 等待 GPU 的提示词优化只交出旧进程，取得 GPU 后重新加载，不中止本次优化。
+        if _protected and not _holding_gpu:
+            return
+        raise RuntimeError("本地助手已卸载并让出资源，本次推理已停止；对话和原始提示词保留")
+
+
+def yield_for_generation():
+    """生成任务请求 GPU 时调用。仅处理正在进行的提示词优化，其余情况返回 None 由调用方卸载。
+
+    已持有 GPU 锁的优化继续完成，生成任务在 GPU 锁上等待；尚未取得 GPU 的优化先释放旧进程显存，
+    取得 GPU 后重新加载，本次请求不取消。
+    """
+    with _state_lock:
+        if not (_protected and _lock.locked()):
+            return None
+        if _holding_gpu:
+            return False
+        if not _server:
+            return False
+        _dispose_server()
+        _state.update(phase='waiting', message='已为生成任务让出显存，GPU 空闲后继续优化提示词')
+        return True
 
 def _dispose_server():
     global _server
@@ -324,7 +351,7 @@ def _server_process(command, row, runtime, context, gpu_layers, directory, env, 
             stack.close()
             raise
     try:
-        residency.register(OUTPUT_DIR, _server['process'], {**_state, 'model_id': row['id'], 'busy': True})
+        residency.register(OUTPUT_DIR, _server['process'], {**_state, 'model_id': row['id'], 'busy': True, 'protected': _protected})
         yield _server["process"], f"http://127.0.0.1:{_server['port']}", _server["token"], fresh
     except BaseException:
         _dispose_server()
@@ -494,13 +521,15 @@ def _llama(row, messages, max_tokens, temperature, json_mode, directory, respons
     raise RuntimeError("本地模型自动调整已达次数上限，已停止加载并释放资源；请分批优化或选择较小模型")
 
 
-def complete(model_id, messages, *, max_tokens=8192, temperature=0, json_mode=False, response_schema=None):
+def complete(model_id, messages, *, max_tokens=8192, temperature=0, json_mode=False, response_schema=None,
+             preemptible=True):
+    """preemptible=False 用于生成提示词优化：生成任务交接时等待其完成，而不是中止。"""
     messages = _messages(messages)
     if not messages:
         raise ValueError("请填写优化消息")
     if type(max_tokens) is not int or not 128 <= max_tokens <= 16384:
         raise ValueError("本地助手输出上限须为 128–16384 tokens")
-    return _run(model_id, messages, max_tokens, temperature, json_mode, response_schema)
+    return _run(model_id, messages, max_tokens, temperature, json_mode, response_schema, preemptible=preemptible)
 
 
 def load(model_id):
@@ -508,64 +537,110 @@ def load(model_id):
     return status()
 
 
-def _run(model_id, messages, max_tokens, temperature, json_mode, response_schema, preload=False):
+@contextmanager
+def _gpu_lock(path):
+    """受保护的优化在等待生成任务期间不占显存：拿不到锁时先释放常驻进程再等待。"""
+    from .process_lock import InterProcessLock
+    global _holding_gpu
+    lock = None
+    if _protected:
+        try:
+            lock = InterProcessLock(path, 0, _check_release).__enter__()
+        except TimeoutError:
+            with _state_lock:
+                if _server:
+                    _dispose_server()
+                _state.update(phase="waiting", message="正在等待生成任务释放 GPU，完成后继续优化提示词")
+    if lock is None:
+        lock = InterProcessLock(path, 1800, _check_release).__enter__()
+    try:
+        with _state_lock:
+            _holding_gpu = True
+            if _server and (_server['process'].poll() is not None
+                            or residency.release_requested(OUTPUT_DIR, _server['process'].pid)):
+                # 等锁期间被其他服务交接的旧进程，取得 GPU 后清理并重新加载。
+                _dispose_server()
+            if _protected and _server:
+                residency.register(OUTPUT_DIR, _server['process'], {**_state, 'busy': True, 'protected': True})
+        yield
+    finally:
+        with _state_lock:
+            _holding_gpu = False
+        lock.__exit__(None, None, None)
+
+
+def _run(model_id, messages, max_tokens, temperature, json_mode, response_schema, preload=False, preemptible=True):
+    global _protected
     with _lock:
+        with _state_lock:
+            _protected = not preemptible and not preload
+        try:
+            return _run_locked(model_id, messages, max_tokens, temperature, json_mode, response_schema, preload)
+        finally:
+            with _state_lock:
+                _protected = False
+
+
+def _run_locked(model_id, messages, max_tokens, temperature, json_mode, response_schema, preload):
+    global _holding_gpu
+    with _state_lock:
         if _server and _server['process'].poll() is not None:
             _dispose_server()
-        row = local_assistant_models.get_model(model_id)
-        if _has_images(messages) or preload and (row.get('supports_vision') or local_assistant_models.ASSETS.get(model_id, {}).get('dependencies')):
-            row = {**row, "mmproj": local_assistant_models.vision_projector(row)}
-        _release_requested.clear()
+    row = local_assistant_models.get_model(model_id)
+    if _has_images(messages) or preload and (row.get('supports_vision') or local_assistant_models.ASSETS.get(model_id, {}).get('dependencies')):
+        row = {**row, "mmproj": local_assistant_models.vision_projector(row)}
+    _release_requested.clear()
+    with _state_lock:
+        _state.update(phase="waiting", model=row.get("name", model_id), model_id=model_id, prompt_tokens=None,
+                      message="正在等待本机计算资源")
+        if not (_server and _server['process'].poll() is None):
+            _state.update(context_tokens=None, gpu_layers=None, offloaded_layers=None, device_name=None)
+    def download_progress(received):
         with _state_lock:
-            _state.update(phase="waiting", model=row.get("name", model_id), model_id=model_id, prompt_tokens=None,
-                          message="正在等待本机计算资源")
-            if not (_server and _server['process'].poll() is None):
-                _state.update(context_tokens=None, gpu_layers=None, offloaded_layers=None, device_name=None)
-        def download_progress(received):
-            with _state_lock:
-                _state.update(phase="preparing", message=f"正在自动补齐 RTX GPU 推理组件 · {received / 1024**2:.1f} MiB")
+            _state.update(phase="preparing", message=f"正在自动补齐 RTX GPU 推理组件 · {received / 1024**2:.1f} MiB")
 
-        try:
-            engine = local_assistant_models.ensure_runtime(_check_release, download_progress)
-            if not engine:
-                raise ValueError("本地推理组件不可用，请在优化模型管理中下载")
-        except Exception:
-            with _state_lock:
-                _state.update(phase="idle", message="本地模型未加载")
-            raise
-        from .process_lock import InterProcessLock
-        from .gpu_scheduler import release_local_models_for_auxiliary, _release_standalone_image_models
-        from .comfy_client import ComfyClient
-        logs = local_assistant_models.ROOT / "logs"
-        logs.mkdir(parents=True, exist_ok=True)
-        # GPU 锁覆盖加载、扩容、生成及退出确认。不会启动或结束其他软件进程。
-        with InterProcessLock(OUTPUT_DIR / "runtime/clone-gpu.lock", 1800, _check_release):
-            _check_release()
-            shared = residency.read(OUTPUT_DIR)
-            if shared and shared['owner'] != os.getpid():
-                residency.release(OUTPUT_DIR)
-            if engine.get("gpu") and not (_server and _server['process'].poll() is None):
-                _release_standalone_image_models(OUTPUT_DIR)
-                client = ComfyClient()
-                try:
-                    release_local_models_for_auxiliary(OUTPUT_DIR, client)
-                finally:
-                    client._startup_executor.shutdown(wait=False)
+    try:
+        engine = local_assistant_models.ensure_runtime(_check_release, download_progress)
+        if not engine:
+            raise ValueError("本地推理组件不可用，请在优化模型管理中下载")
+    except Exception:
+        with _state_lock:
+            _state.update(phase="idle", message="本地模型未加载")
+        raise
+    from .gpu_scheduler import release_local_models_for_auxiliary, _release_standalone_image_models
+    from .comfy_client import ComfyClient
+    logs = local_assistant_models.ROOT / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    # GPU 锁覆盖加载、扩容、生成及退出确认。不会启动或结束其他软件进程。
+    with _gpu_lock(OUTPUT_DIR / "runtime/clone-gpu.lock"):
+        _check_release()
+        shared = residency.read(OUTPUT_DIR)
+        if shared and shared['owner'] != os.getpid():
+            residency.release(OUTPUT_DIR)
+        if engine.get("gpu") and not (_server and _server['process'].poll() is None):
+            _release_standalone_image_models(OUTPUT_DIR)
+            client = ComfyClient()
             try:
-                result = _llama(row, messages, max_tokens, temperature, json_mode, logs, response_schema,
-                                **({'preload': True} if preload else {}))
-                if not preload and (not isinstance(result, str) or not result.strip()):
-                    raise RuntimeError("本地助手返回了空内容")
-                _check_release()
-                with _state_lock:
-                    _state.update(phase='resident', message='本地模型已加载，连续对话保持常驻；生成任务提交时自动卸载')
-                if _server:
+                release_local_models_for_auxiliary(OUTPUT_DIR, client)
+            finally:
+                client._startup_executor.shutdown(wait=False)
+        try:
+            result = _llama(row, messages, max_tokens, temperature, json_mode, logs, response_schema,
+                            **({'preload': True} if preload else {}))
+            if not preload and (not isinstance(result, str) or not result.strip()):
+                raise RuntimeError("本地助手返回了空内容")
+            _check_release()
+            with _state_lock:
+                # 结果已完整返回；此后生成任务可立即卸载常驻模型。
+                _holding_gpu = False
+                _state.update(phase='resident', message='本地模型已加载，连续对话保持常驻；生成任务提交时自动卸载')
+                if _server and _server['process'].poll() is None:
                     residency.register(OUTPUT_DIR, _server['process'], {**_state, 'busy': False})
-                return result.strip()
-            except BaseException:
-                _dispose_server()
-                with _state_lock:
-                    _state.update(phase="idle", message="本地模型已卸载，资源已释放")
-                raise
+            return result.strip()
+        except BaseException:
+            _dispose_server()
+            with _state_lock:
+                _state.update(phase="idle", message="本地模型已卸载，资源已释放")
+            raise
 
 atexit.register(close)

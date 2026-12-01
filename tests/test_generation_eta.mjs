@@ -54,6 +54,16 @@ test('底部文字按真实阶段点亮，采样100%仍属于生成，解码与�
   assert.equal(items[3]['aria-current'],'step');
   eta.renderPipeline(pipeline,{status:'running',cloud:true});
   assert.equal(items.some(item => item.classes.has('is-active')),false);
+  delete pipeline.dataset.pipelineKind;
+  eta.renderPipeline(pipeline,{status:'running',phase:'upscale',sampling_timing:null,message:'等待自动超分完成后统一保存作品'});
+  assert.equal(items[3]['aria-current'],'step');
+});
+
+test('局域网任务等待自动超分时不沿用原片过期计时显示合成保存超时', () => {
+  const stale = {...active, phase:'upscale', message:'等待自动超分完成后统一保存作品',
+    sampling_timing:{...active.sampling_timing, stage:'save', completed_steps:8, estimated_completion_at:500}};
+  assert.equal(eta.presentation(stale,6000), null);
+  assert.equal(eta.presentation({...stale, sampling_timing:null},6000), null);
 });
 
 test('云端只使用平台剩余时间，按快照倒计时且过期/终态不伪造进度',()=>{

@@ -9,7 +9,7 @@ import threading
 import copy
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 import uvicorn
 
@@ -30,6 +30,10 @@ VIDEO=Path(os.environ['MINIMAX_LAN_TEST_VIDEO']).read_bytes()
 class FakeJobs:
     def list_active_jobs(self):
         return [row for row in jobs.values() if row.get('kind','video')=='video' and time.time() - row['created_at'] < 1.6 and row['status'] != 'canceled']
+
+
+    def forget_transferred(self, job_id):
+        jobs.pop(job_id, None)
 
 
 class FakeImages:
@@ -104,15 +108,25 @@ def upscale(payload:dict):
     filename=Path(payload['filename']).stem+'-2x.mp4'
     (root/'outputs/web'/filename).write_bytes(VIDEO)
     row={'task_id':identifier,'kind':'upscale','status':'running','created_at':time.time(),'name':filename,'output':'/outputs/'+filename}
+    row['delay']=payload.get('_fixture_delay', 1.6)
+    events.append({'type':'upscale','id':identifier})
     jobs[identifier]=row
     return {'task_id':identifier,'status':'running'}
 
 
 @app.get('/api/upscale/{identifier}')
 def upscale_status(identifier):
-    row=jobs[identifier]
-    if time.time()-row['created_at']>1.6:row['status']='done'
+    row=jobs.get(identifier)
+    if row is None: raise HTTPException(404, '超分任务不存在')
+    if time.time()-row['created_at']>row['delay']:row['status']='done'
     return row
+
+
+@app.post('/test/forget-upscales')
+def forget_upscales():
+    for identifier in [key for key, row in jobs.items() if row.get('kind') == 'upscale']:
+        jobs.pop(identifier)
+    return {'ok': True}
 
 
 @app.post('/api/generate')
@@ -135,7 +149,9 @@ def generate(payload: dict):
 
 @app.get('/api/jobs/{identifier}')
 def job(identifier):
-    row = jobs[identifier]
+    row = jobs.get(identifier)
+    if row is None:
+        raise HTTPException(404, '任务不存在')
     if time.time() - row['created_at'] > 1.6 and row['status'] != 'canceled':
         row['status'] = 'done'
     if row.get('upscale_due') and time.time()>row['upscale_due']:

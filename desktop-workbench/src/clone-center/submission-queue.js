@@ -13,6 +13,9 @@ const clearReleased = owner => { try { localStorage.removeItem(releaseKey(owner)
 // 返回浏览器的页面缓存时重新恢复持久化队列，不复用已经释放的所有者。
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 // IndexedDB 保留 File/Blob 快照；准备与提交串行，生成交给各引擎已有队列。
+// 页面可设置调度钩子：gate(data,context) 在开始准备前等待资源（例如本地助手等上一条生成完成）；
+// canPrefetch(data)/prefetch(data,context) 让不占本机 GPU 的 API 助手提前并发准备后续任务，
+// 返回的字段写回快照，轮到该任务时直接提交，不再重复优化。
 export class SubmissionQueue {
   constructor(name, run, changed = () => {}, submitted = () => {}) {
     this.name = window.MinimaxCloudPortal||window.parent?.MinimaxCloudPortal
@@ -22,6 +25,9 @@ export class SubmissionQueue {
     this.submitted = submitted;
     this.items = [];
     this.controllers = new Map();
+    this.prefetching = new Map();
+    this.prefetchLimit = 3;
+    this.current = null;
     this.busy = false;
     this.operations = 0;
     this.owned = false;
@@ -216,6 +222,7 @@ export class SubmissionQueue {
       await this.write(item);
       this.items.push(item);
       this.changed();
+      if (this.busy) this.schedulePrefetch();
       this.drain();
       return item;
     });
@@ -249,7 +256,7 @@ export class SubmissionQueue {
       const item=this.items.find(row=>row.id===id);
       if (!item || !['error','canceled'].includes(item.status)) return;
       if (item.phase==='submitting') throw new Error('提交结果未确认，请先检查服务端生成记录，避免重复任务');
-      Object.assign(item,{status:'queued',phase:'queued',message:'等待重新准备素材',error:null,upload:null,completed_at:null});
+      Object.assign(item,{status:'queued',phase:'queued',message:'等待重新准备素材',error:null,upload:null,completed_at:null,prepared:false});
       await this.write(item);this.changed();this.drain();
     });
   }
@@ -275,6 +282,46 @@ export class SubmissionQueue {
     });
   }
 
+  // API 助手不占本机 GPU：串行提交的同时提前并发准备后续任务，结果写回快照。
+  schedulePrefetch() {
+    if (!this.prefetch || !this.busy || !this.owned || this.closed || this.lockError) return;
+    for (const item of this.items) {
+      if (this.prefetching.size >= this.prefetchLimit) return;
+      if (item === this.current || item.status !== 'queued' || item.prepared || this.prefetching.has(item.id)) continue;
+      if ((this.canRun && !this.canRun(item.data)) || !this.canPrefetch?.(item.data)) continue;
+      const task = this.prefetchItem(item).finally(() => { this.prefetching.delete(item.id); this.schedulePrefetch(); });
+      this.prefetching.set(item.id, task);
+    }
+  }
+
+  async prefetchItem(item) {
+    const controller = new AbortController();
+    this.controllers.set(item.id, controller);
+    const check = () => {
+      if (this.lockError) throw this.lockError;
+      if (this.closed) throw new Error('生成队列已关闭，请刷新后重试');
+      if (item.status !== 'queued') throw new Error('任务已取消');
+    };
+    try {
+      Object.assign(item, {phase:'prompt', message:'正在提前准备提示词'});
+      await this.write(item); this.changed();
+      const patch = await this.prefetch(item.data, {check, signal:controller.signal, requestId:item.id});
+      check();
+      if (patch) Object.assign(item.data, patch);
+      Object.assign(item, {prepared:true, phase:'queued', message:patch ? '提示词已准备，等待提交生成' : '等待提交生成'});
+      await this.write(item);
+    } catch {
+      // 提前准备失败不改变任务状态；轮到该任务时按正常流程重新准备并报告错误。
+      if (item.status === 'queued' && !this.closed && !this.lockError) {
+        Object.assign(item, {prepared:true, phase:'queued', message:'等待准备提示词'});
+        await this.write(item).catch(() => {});
+      }
+    } finally {
+      if (this.controllers.get(item.id) === controller) this.controllers.delete(item.id);
+      this.changed();
+    }
+  }
+
   async drain() {
     if (this.busy || this.closed || this.lockError) return;
     if (!this.items.some(item => ['queued','running'].includes(item.status))) return;
@@ -284,6 +331,10 @@ export class SubmissionQueue {
       if (!await this.acquire()) return;
       let item;
       while ((item = this.items.find(row => row.status === 'queued' && (!this.canRun || this.canRun(row.data))))) {
+        this.current = item;
+        // 正在提前准备的任务等其完成，避免同一任务重复调用助手。
+        if (this.prefetching.has(item.id)) { await this.prefetching.get(item.id); continue; }
+        this.schedulePrefetch();
         const controller = new AbortController();
         this.controllers.set(item.id, controller);
         const check = () => {
@@ -291,18 +342,25 @@ export class SubmissionQueue {
           if (this.closed) throw new Error('生成队列已关闭，请刷新后重试');
           if (item.status === 'canceled') throw new Error('任务已取消');
         };
+        const stage = async (phase,message) => {
+          check();Object.assign(item,{phase,message});await this.write(item);this.changed();
+        };
         try {
           Object.assign(item, {status:'running', phase:'prompt', message:'正在准备提示词', started_at:Date.now()/1000});
           await this.write(item);
           check(); this.changed();
+          // 例如本地助手与生成共用 GPU：等上一条生成完成后再开始优化，避免中途被卸载。
+          if (this.gate) {
+            await this.gate(item.data, {check, signal:controller.signal, requestId:item.id, stage});
+            check();
+            if (item.phase === 'waiting') await stage('prompt', '正在准备提示词');
+          }
           let submissionStarted=false;
           const result = await this.run(item.data, {
             check,
             signal:controller.signal,
             requestId:item.id,
-            stage:async (phase,message) => {
-              check();Object.assign(item,{phase,message});await this.write(item);this.changed();
-            },
+            stage,
             submitting:async () => {
               check();
               submissionStarted=true;
@@ -332,6 +390,11 @@ export class SubmissionQueue {
       }
     } catch (error) {
       if (!this.lockError && !this.closed) throw error;
-    } finally { this.busy = false; await this.releaseIdle(); }
+    } finally {
+      this.current = null;
+      // 写回提前准备结果仍需持有队列锁。
+      await Promise.allSettled([...this.prefetching.values()]);
+      this.busy = false; await this.releaseIdle();
+    }
   }
 }

@@ -2,7 +2,7 @@ use serde_json::Value;
 pub fn visible(work: &Value, scope: &Value) -> bool {
     if work["cloud"].as_bool()!=Some(true) {
         let filename=work["filename"].as_str().unwrap_or("");
-        return scope["engine"]!="platform_h3" && !filename.starts_with("优云H3-") && !filename.starts_with("cloud-h3-");
+        return scope["engine"]!="platform_h3" && !super::video_names::cloud_archive_name(filename);
     }
     let owner=scope["ownerId"].as_str().unwrap_or("");
     if work["provider"]=="platform" {return !owner.is_empty() && work["ownerId"].as_str()==Some(owner);}

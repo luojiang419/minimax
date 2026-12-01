@@ -188,7 +188,7 @@ class JobPersistenceTests(unittest.TestCase):
         stored = JobStore(self.database).get(job.id)
         self.assertEqual(stored["message"], "生成完成")
         self.assertEqual(stored["status"], "done")
-        self.assertRegex(stored["output"], r"^/outputs/本地H3-\d{3,}-LWai-\d{8}-\d{6}\.mp4$")
+        self.assertRegex(stored["output"], r"^/outputs/H3-\d{8}-\d{6}-\d{3,}\.mp4$")
         self.assertTrue((Path(self.temp_dir.name) / stored["output"].split("/")[-1]).is_file())
 
     def test_legacy_metadata_and_orphan_video_ids_are_migrated_once(self) -> None:

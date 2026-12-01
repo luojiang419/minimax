@@ -11,6 +11,8 @@ import re
 import time
 import urllib.error
 import urllib.request
+from contextlib import contextmanager
+from contextvars import ContextVar
 from ctypes import wintypes
 from pathlib import Path
 from typing import Callable
@@ -157,14 +159,30 @@ def _responses_body(chat_body: dict, model: str) -> dict:
     return {"model": model, "instructions": system, "input": input_value}
 
 
+_generation_prompt = ContextVar('generation_prompt', default=False)
+
+
+@contextmanager
+def generation_prompt():
+    """标记生成提示词优化：本地助手推理不因生成任务交接而中止，生成任务等待其完成。"""
+    token = _generation_prompt.set(True)
+    try:
+        yield
+    finally:
+        _generation_prompt.reset(token)
+
+
 def _provider_completion(provider: dict, api_key: str) -> Completion:
     if provider['baseUrl'] == 'local://assistant':
         from .local_assistant_runtime import complete as local_complete
+        # 在创建时确定，优化步骤即使转入其他线程执行也保持保护。
+        preemptible = not _generation_prompt.get()
         def complete_local(_stage: str, body: dict, _multimodal: bool) -> str:
             return local_complete(provider['defaultModel'], body.get('messages', []),
                                   max_tokens=body.get('max_tokens', 8192),
                                   temperature=body.get('temperature', 0),
-                                  json_mode=(body.get('response_format') or {}).get('type') == 'json_object')
+                                  json_mode=(body.get('response_format') or {}).get('type') == 'json_object',
+                                  preemptible=preemptible)
         return complete_local
     responses = provider["apiType"] == "OpenAI Responses API"
     endpoint = f"{_normalize_provider_base_url(provider['baseUrl'])}/{'responses' if responses else 'chat/completions'}"
@@ -818,7 +836,8 @@ def optimize_preferred_prompt(request: dict) -> dict:
             if identity in attempted:
                 continue
             attempted.add(identity)
-            completion = _provider_completion(provider, api_key)
+            with generation_prompt():
+                completion = _provider_completion(provider, api_key)
 
             def timed_complete(stage, body, multimodal):
                 start = time.monotonic()

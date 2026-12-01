@@ -21,3 +21,34 @@ def test_only_real_repair_reports_installation(tmp_path):
     with patch('app.comfy_client.ROOT_DIR',tmp_path),patch('app.h3_dependencies.prepare_h3_dependencies',prepare):
         client._prepare_dependencies()
     assert states==['checking_dependencies','preparing_dependencies','preparing_dependencies']
+
+
+def test_completed_version_skips_startup_until_upgrade(tmp_path):
+    import json
+    import pytest
+    from app.h3_dependencies import prepare_h3_startup
+
+    comfy = tmp_path / 'vendor/ComfyUI'
+    comfy.mkdir(parents=True)
+    (comfy / 'main.py').touch()
+    version = tmp_path / 'web/studio/version.json'
+    version.parent.mkdir(parents=True)
+    version.write_text('{"version":"0.4.201"}')
+    marker = tmp_path / 'outputs/runtime/h3-startup-check.json'
+    with patch('app.h3_dependencies.prepare_h3_dependencies') as prepare, \
+         patch('app.arm_compat.prepare_optional_dependencies') as optional:
+        prepare_h3_startup(tmp_path, comfy, None, None)
+        prepare_h3_startup(tmp_path, comfy, None, None)
+        assert prepare.call_count == optional.call_count == 1
+        assert json.loads(marker.read_text()) == {'version': '0.4.201'}
+
+        version.write_text('{"version":"0.4.202"}')
+        prepare.side_effect = RuntimeError('first check failed')
+        with pytest.raises(RuntimeError, match='first check failed'):
+            prepare_h3_startup(tmp_path, comfy, None, None)
+        assert json.loads(marker.read_text()) == {'version': '0.4.201'}
+        prepare.side_effect = None
+        prepare_h3_startup(tmp_path, comfy, None, None)
+        prepare_h3_startup(tmp_path, comfy, None, None)
+        assert prepare.call_count == 3 and optional.call_count == 2
+        assert json.loads(marker.read_text()) == {'version': '0.4.202'}

@@ -1,15 +1,10 @@
 <section class="page depth-tool" data-page="depth-video" aria-label="深度视频提取">
   <div class="depth-layout">
-    <header class="depth-header">
-      <div><div class="depth-breadcrumb">影视工具箱 <span>›</span> 深度视频提取</div>
-      <h1>深度视频提取</h1><p>选择原片区间，提取并调整深度视频，再发送到视频创作。</p></div>
-      <span class="depth-demo" title="使用灰度样片演示交互">布局演示</span>
-    </header>
     <div class="depth-grid">
       <div class="depth-main">
         <section class="depth-card depth-preview">
           <div class="depth-card-head">
-            <div><h2>视频预览</h2><span class="depth-sub" id="depth-frame-summary">双画面同步播放</span></div>
+            <h1>深度视频提取</h1>
             <div class="depth-segment" aria-label="预览方式">
               <button type="button" data-view="source">原片</button>
               <button type="button" data-view="compare" aria-pressed="true">对比</button>
@@ -51,18 +46,22 @@
           <button type="button" data-depth-pane="adjust" aria-pressed="false">深度调参</button>
         </div>
         <div class="depth-pane" id="depth-extract-pane">
-          <div class="depth-range-box"><h3>提取区间</h3><div class="depth-range-fields">
-            <label>起点（秒）<input type="number" id="depth-in" min="0" step=".1" value="0"></label>
-            <label>终点（秒）<input type="number" id="depth-out" min=".1" step=".1" value="6"></label>
-          </div><span id="depth-range-info" class="depth-sub">选中 6.0 秒</span></div>
-          <label class="depth-field">深度模式<select id="depth-mode"><option value="professional">专业 · 保留空间结构</option><option value="portrait">人像 · 优先保留人物动作</option></select></label>
-          <label class="depth-field">深度模型<select id="depth-model"><option value="small">Small · 快速</option><option value="base">Base · 高质量</option></select></label>
+          <div class="depth-pane-body">
+            <div class="depth-range-box"><h3>提取区间</h3><div class="depth-range-fields">
+              <label>起点（秒）<input type="number" id="depth-in" min="0" step=".1" value="0"></label>
+              <label>终点（秒）<input type="number" id="depth-out" min=".1" step=".1" value="6"></label>
+            </div><span id="depth-range-info" class="depth-sub">选中 6.0 秒</span></div>
+            <label class="depth-field">深度模式<select id="depth-mode"><option value="professional">专业 · 保留空间结构</option><option value="portrait">人像 · 优先保留人物动作</option></select></label>
+            <label class="depth-field">深度模型<select id="depth-model"><option value="small">Small · 快速</option><option value="base">Base · 高质量</option></select></label>
+          </div>
           <button class="depth-button depth-primary depth-wide" type="button" id="depth-extract">重新提取</button>
         </div>
         <div class="depth-pane" id="depth-adjust-pane" hidden>
-          <p class="depth-sub depth-adjust-help">拖动滑块预览变化，应用后更新可发送的视频。</p>
-          <div id="depth-sliders"></div>
-          <label class="depth-invert"><input id="depth-invert" type="checkbox">黑白反相</label>
+          <div class="depth-pane-body">
+            <p class="depth-sub depth-adjust-help">拖动滑块预览变化，应用后更新可发送的视频。</p>
+            <div id="depth-sliders"></div>
+            <label class="depth-invert"><input id="depth-invert" type="checkbox">黑白反相</label>
+          </div>
           <div class="depth-adjust-actions">
             <button class="depth-button depth-secondary" id="depth-reset" type="button">恢复默认</button>
             <button class="depth-button depth-primary" id="depth-apply" type="button">应用参数</button>
@@ -70,6 +69,6 @@
         </div>
       </aside>
     </div>
-    <p class="depth-status" id="depth-status" role="status">演示使用灰度样片，可试用区间提取、参数应用和素材发送。</p>
+    <p class="depth-status" id="depth-status" role="status">演示使用灰度样片。</p>
   </div>
 </section>

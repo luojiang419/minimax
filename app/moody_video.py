@@ -6,11 +6,26 @@ import json
 import math
 import shutil
 import subprocess
+import sys
 import time
 import uuid
 from pathlib import Path
+from urllib.parse import quote
 
 DEFAULTS = {'scale': 1.75, 'multiplier': 4, 'speed': 1.0}
+REQUIRED_NODES = ('MiniMaxLocalRIFE', 'RIFE VFI', 'VHS_VideoCombine', 'SimpleMath+')
+
+
+def linux_runtime_ready():
+    from .comfy_client import ComfyClient
+    client = ComfyClient()
+    try:
+        return all(name in client._get_json('/object_info/' + quote(name, safe=''), timeout=2)
+                   for name in REQUIRED_NODES)
+    except (OSError, ValueError):
+        return False
+    finally:
+        client._startup_executor.shutdown(wait=False)
 
 
 def parameters(value=None):
@@ -45,7 +60,6 @@ def build(root, input_name, model_alias, values, prefix):
 def run(source, target, settings, *, root, emit=lambda *_: None):
     from .external_models import alias_path
     from .workflow_center import Center
-    from .workflow_runtime import RecipeClient
     values = parameters(settings.get('moody_fps'))
     center = Center(root)
     resource = center.resources().get('rife49', {})
@@ -53,16 +67,25 @@ def run(source, target, settings, *, root, emit=lambda *_: None):
     if not resource.get('ready') or hashlib.sha256(path.read_bytes()).hexdigest() != resource['sha256']:
         raise ValueError('缺少已校验的 RIFE 4.9 权重，请在模型资源中补齐')
     alias = alias_path('rife', str(path), root)
-    client = RecipeClient(root)
+    base = Path(root) / 'outputs/runtime/workflow-backend'
+    if sys.platform == 'linux':
+        from .config import COMFY_INPUT_DIR, COMFY_OUTPUT_DIR
+        from .comfy_client import ComfyClient
+        client = ComfyClient()
+        input_dir, output_dir = COMFY_INPUT_DIR, COMFY_OUTPUT_DIR
+    else:
+        from .workflow_runtime import RecipeClient
+        client = RecipeClient(root)
+        input_dir, output_dir = base / 'input', base / 'output'
     try:
         emit(0, '正在准备 Moody 原工作流的放大和补帧节点')
         client.ensure_running()
         info = client._get_json('/object_info')
-        if any(name not in info for name in ('MiniMaxLocalRIFE', 'RIFE VFI', 'VHS_VideoCombine')):
-            raise ValueError('Moody 放大补帧节点未就绪，请补齐扩展环境')
+        missing = [name for name in REQUIRED_NODES if name not in info]
+        if missing:
+            raise ValueError('Moody 放大补帧节点未就绪：' + '、'.join(missing))
         token = uuid.uuid4().hex
-        base = Path(root) / 'outputs/runtime/workflow-backend'
-        input_file = base / 'input' / ('moody-' + token + '.mp4')
+        input_file = input_dir / ('moody-' + token + '.mp4')
         shutil.copy2(source, input_file)
         graph = build(root, input_file.name, alias, values, 'MoodyFPS/' + token)
         receipt = base / 'receipts' / (token + '.json')
@@ -90,7 +113,7 @@ def run(source, target, settings, *, root, emit=lambda *_: None):
                            for item in row.get(key, []) if str(item.get('filename', '')).endswith('.mp4') and item.get('type') == 'output'), None)
             if not output:
                 raise RuntimeError('Moody 工作流没有登记视频输出')
-            folder = (base / 'output').resolve()
+            folder = output_dir.resolve()
             video = (folder / output.get('subfolder', '') / output['filename']).resolve()
             if not video.is_relative_to(folder) or not video.is_file():
                 raise ValueError('Moody 工作流输出路径无效')

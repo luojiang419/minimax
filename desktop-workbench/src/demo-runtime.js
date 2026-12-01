@@ -8,7 +8,7 @@ import {bindWorksBatch} from './works-batch.js?v=20261130-ctrl-delete';
 let worksBatch;
 import {cloudTaskVisible,currentCloudScope,workVisible} from './cloud-scope.js';
 import {cloudErrorText, taskFailureText} from './cloud-error-zh.js';
-import {RemoteTaskArchive, ResultSaveQueue} from './remote-tasks.js?v=20261028-node-progress';
+import {hideLanExecutions, RemoteTaskArchive, ResultSaveQueue} from './remote-tasks.js?v=20261201-lan-video';
 import { bindAssistantChat } from "./assistant-chat.js";
 import { bindLocalAssistant, localAssistantCommand } from './local-assistant.js';
 import { bindQwenKeySettings } from './qwen-key-settings.js';
@@ -2093,7 +2093,7 @@ window.addEventListener('task-persistence-error', event => {qs('.workbench-subti
 function cachedTaskItems(){
   const rows=[...visiblePendingTasks().filter(row=>!row.clone&&(!isPlatform()||row.cloud)),...savedCloudTasks(true),...(!isPlatform()?[...remoteArchive.rows().filter(row=>row.kind!=='image'),...(runtime.visibleLocalTasks||[])]:[])];
   // 兼容旧服务和已保存的远端历史：超分文件只作为原任务的可选版本。
-  const tasks=rows.filter(row=>!row.isUpscaleVariant && !(String(row.id).startsWith('file:')&&isUpscaleVideo(taskVideoName(row))));
+  const tasks=hideLanExecutions(rows).filter(row=>!row.isUpscaleVariant && !(String(row.id).startsWith('file:')&&isUpscaleVideo(taskVideoName(row))));
   return [...new Map(tasks.map(row=>[taskKey(row),row])).values()].sort((a,b)=>(b.created_at||0)-(a.created_at||0)).slice(0,100);
 }
 function renderCachedTasks(){renderTaskItems(cachedTaskItems());}
@@ -4824,7 +4824,8 @@ const overviewPoller = createPoller(refreshOverview, () => runtime.page === "ove
 const tasksPoller = createPoller(async()=>{
   if(!taskStateReady)return;
   if(isNode())await Promise.all(computePool.nodes.filter(n=>n.enabled).map(n=>remoteArchive.watch(n.address))).catch(notifyError);
-  remoteArchive.sync({selfDeviceId:window.MinimaxLan?.device_id||'',localBase:LOCAL_API}).catch(()=>{});
+  remoteArchive.sync({selfDeviceId:window.MinimaxLan?.device_id||'',localBase:LOCAL_API,
+    coordinatedVideo:Boolean(window.MinimaxLan?.server_enabled && window.MinimaxLan?.cluster_only)}).catch(()=>{});
   await loadTasks();
 }, () => runtime.activeJobIds.size || runtime.autoUpscalesPending ? 3000 : 15000, () => true);
 const previewPoller=createPoller(refreshNodeTaskPreview,()=>3000,()=>!document.hidden&&runtime.page==='workbench'&&isNode());

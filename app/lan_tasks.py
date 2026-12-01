@@ -83,6 +83,8 @@ class LanTaskBroker:
         if row['kind'] == 'video' and row['status'] in SUCCESS:
             work = self.video_work(row)
             storage = self.runtime.storage
+            if work and not item.get('execution_task_id'):
+                item['execution_task_id'] = work.get('source_job_id')
             item['output_available'] = bool(work and (
                 Path(work['local_path']).is_file() or storage.local_video_source(work)
             ))
@@ -350,6 +352,8 @@ class LanTaskBroker:
                                                      'payload', 'node', 'created_at', 'cancel_requested')}
                 if row['kind'] == 'video':
                     from .lan import ASSET_FIELDS
+                    if raw_id := worker.get('raw_id'):
+                        metadata['execution_task_id'] = raw_id
                     metadata.update({key: row['payload'][key] for key in ASSET_FIELDS if key in row['payload']})
                 if row['kind'] == 'clone':
                     metadata['request'] = row['request']

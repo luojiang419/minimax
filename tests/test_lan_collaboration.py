@@ -560,6 +560,7 @@ def test_cluster_priority_and_cluster_only_for_host_and_clients(devices):
         assert {row['execution_device'] for row in done} == {'cloud-priority', 'cluster-secondary'}
         assert {row['device_name'] for row in done} == {server['name'], client_a['name'], client_d['name']}
         for row in done:
+            assert row['execution_task_id'] == row['works'][0]['source_job_id']
             assert file_digest(row['works'][0]['local_path']) == row['works'][0]['sha256']
         assert [event['id'] for event in local_generations()] == [fallback['id']]
 

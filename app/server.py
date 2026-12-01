@@ -1424,7 +1424,7 @@ def main() -> None:
 
     # 后台先补齐依赖，Web 立即可连接并显示进度；轻量客户端跳过。
     from .config import COMFY_DIR
-    if (COMFY_DIR / "main.py").is_file() and (cluster is None or cluster.nodes[cluster.node_id].get('gpu')):
+    if not lan.config.cluster_only and (COMFY_DIR / "main.py").is_file() and (cluster is None or cluster.nodes[cluster.node_id].get('gpu')):
         from .h3_auto_acceleration import startup_maintenance
         Thread(target=startup_maintenance, args=(ROOT_DIR, jobs._comfy), daemon=True,
                          name='h3-upgrade-maintenance').start()

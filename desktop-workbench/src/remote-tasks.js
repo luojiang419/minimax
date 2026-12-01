@@ -26,6 +26,12 @@ export class ResultSaveQueue {
   }
 }
 
+export function hideLanExecutions(rows) {
+  const executionIds = new Set(rows.filter(row => row.lan && row.kind !== 'clone')
+    .flatMap(row => [row.id, row.execution_task_id]).filter(Boolean));
+  return rows.filter(row => row.lan || row.cloud || !row.remoteNode || row.kind !== 'video' || !executionIds.has(row.id));
+}
+
 export class RemoteTaskArchive {
   tasks=new Map();sources=new Map();busy=false;
   constructor(invoke, fetchJson, changed=()=>{}, queue=new ResultSaveQueue()) {
@@ -77,6 +83,7 @@ export class RemoteTaskArchive {
     const row={...previous,id:raw.id,archiveKey,sourceBase:base,remoteNode:true,kind,
       status:kind==='image'?'done':status,media_type:kind==='image'?'image':'video',
       lan:raw.lan??previous.lan,device_name:raw.device_name||previous.device_name,user_name:raw.user_name||previous.user_name,
+      execution_task_id:raw.execution_task_id||previous.execution_task_id,
       mode:raw.mode||previous.mode|| (kind==='clone'?'克隆创作':'references'),
       cluster:raw.cluster??previous.cluster,origin_node:raw.origin_node||previous.origin_node,
       source_name:raw.source_name||previous.source_name,source_code:raw.source_code||previous.source_code,
@@ -132,7 +139,7 @@ export class RemoteTaskArchive {
       }
     });
   }
-  async sync({selfDeviceId='',localBase=''}={}){
+  async sync({selfDeviceId='',localBase='',coordinatedVideo=false}={}){
     if(this.busy)return;this.busy=true;
     try {
       await Promise.all([...this.sources.values()].map(async source=>{
@@ -143,7 +150,7 @@ export class RemoteTaskArchive {
           catch{/* 旧计算API尚未提供LAN身份时，继续按既有来源同步。 */}
         }
         const endpoints=[['video','/api/job-history?limit=100&order=desc','items'],['video','/api/jobs','items'],['clone','/api/clone/tasks','items'],['image','/api/image-studio/images','images'],['image-job','/api/image-studio/jobs','jobs']];
-        await Promise.all(endpoints.map(async([kind,path,key])=>{
+        await Promise.all(endpoints.filter(([kind])=>!coordinatedVideo || kind!=='video').map(async([kind,path,key])=>{
           try {
             const result=await this.fetchJson(base,path);
             for(const raw of result[key]||[]){

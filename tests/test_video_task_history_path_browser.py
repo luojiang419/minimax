@@ -226,3 +226,41 @@ def test_lan_manual_upscale_resumes_after_reload(server_role, delete_while_runni
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_lan_video_card_replaces_archived_execution_copy():
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    broker = {'id': 'lan-video', 'kind': 'video', 'lan': True, 'status': 'running',
+              'device_name': 'Canvas-Device', 'execution_task_id': 'worker-video', 'created_at': 300}
+    archived = [
+        {'id': identifier, 'archiveKey': f'http://node:7860|video|{identifier}',
+         'sourceBase': 'http://node:7860', 'remoteNode': True, 'kind': 'video',
+         'status': 'running', 'created_at': 299}
+        for identifier in ('worker-video', 'independent-video')
+    ]
+    origin = f'http://127.0.0.1:{server.server_port}'
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel='msedge', headless=True)
+            page = browser.new_page(viewport={'width': 1440, 'height': 960})
+            page.route('**/api/**', lambda route: route.fulfill(json={'items': [], 'total': 0}))
+            page.route('**/api/jobs', lambda route: route.fulfill(json={'items': [broker]}))
+            page.route('**/api/job-history?**', lambda route: route.fulfill(json={'items': [broker], 'total': 1}))
+            page.route(origin + '/', lambda route: route.fulfill(
+                response=(response := route.fetch()), body=response.text().replace('</head>', '''
+                <script>
+                window.__serviceRunning = true;
+                localStorage.setItem('minimax-remote-node-tasks-v1', JSON.stringify(ROWS));
+                </script></head>'''.replace('ROWS', json.dumps(archived)), 1)))
+            page.goto(origin)
+            page.locator('.dock [data-target="workbench"]').click()
+            primary = page.locator('.task-card[data-job-id="lan-video"]')
+            expect(primary).to_contain_text('Canvas-Device')
+            expect(page.locator('.task-card[data-job-id="worker-video"]')).to_have_count(0)
+            expect(page.locator('.task-card[data-job-id="independent-video"]')).to_be_visible()
+            expect(page.locator('.task-card')).to_have_count(2)
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()

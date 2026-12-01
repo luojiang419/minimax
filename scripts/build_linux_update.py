@@ -28,6 +28,10 @@ REQUIRED={'app/server.py','app/comfy_client.py','app/managed_service.py','app/h3
 REQUIRED.update({'scripts/shot-dependencies.json','scripts/shot_dependencies.py','web/shot-model.js','web/shot-model-worker.js',
                  'web/shot-model-manifest.js','web/studio/shot-model-manifest.js','web/clone-center/vendor/ort/ort.wasm.min.mjs','web/clone-center/vendor/ort/ort-wasm-simd-threaded.mjs'})
 REQUIRED.update({'app/prompt_intent.py', 'app/prompt_rules/user-intent.json'})
+H3_PROMPTS = tuple(f'app/prompt_rules/h3/{name}' for name in (
+    'base-cn.txt', 'ref-cn.txt', 'director-cn.txt', 'clone-cn.txt',
+))
+REQUIRED.update(H3_PROMPTS)
 REQUIRED.add('web/studio/status-refresh.js')
 REQUIRED.add('web/studio/manifest.json')
 REQUIRED.add('app/camera_guide.py')
@@ -95,6 +99,11 @@ def build(output: Path,release_version: str,notes: str,root: Path=ROOT):
         path=root/name
         if path.is_symlink() or not path.is_file():continue
         files[name]=path.read_bytes()
+    prompt_source = root / 'desktop-workbench/src-tauri/prompts'
+    for name in H3_PROMPTS:
+        path = prompt_source / Path(name).name
+        if path.is_file():
+            files[name] = path.read_bytes()
     for path in (root/'deploy/compute-node/runtime').iterdir():
         name='deployment/'+path.name
         if path.is_file() and managed_path(name):files[name]=path.read_bytes()

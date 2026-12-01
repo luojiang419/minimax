@@ -27,7 +27,9 @@ from .assistant_settings import load_assistant_settings
 from . import prompt_intent
 
 ROOT = Path(__file__).resolve().parents[1]
-PROMPT_DIR = ROOT / "desktop-workbench" / "src-tauri" / "prompts"
+PACKAGED_PROMPT_DIR = ROOT / "app" / "prompt_rules" / "h3"
+PROMPT_DIR = (PACKAGED_PROMPT_DIR if PACKAGED_PROMPT_DIR.is_dir()
+              else ROOT / "desktop-workbench" / "src-tauri" / "prompts")
 H3_PROMPT_MAX_CHARS = 7000
 
 Completion = Callable[[str, dict, bool], str]

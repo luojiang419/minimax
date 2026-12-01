@@ -1,7 +1,7 @@
 /* 业务界面来自桌面源，仅处理浏览器能力差异。 */
-body[data-browser-workbench][data-can-manage="false"] #minimax-plan [data-setting]:not([data-setting="app"]),
-body[data-browser-workbench][data-can-manage="false"] #minimax-plan .settings-nav-group,
-body[data-browser-workbench][data-can-manage="false"] #minimax-plan .settings-search-wrap,
+body[data-browser-workbench][data-can-manage="false"]:not([data-settings-preview]) #minimax-plan [data-setting]:not([data-setting="app"]),
+body[data-browser-workbench][data-can-manage="false"]:not([data-settings-preview]) #minimax-plan .settings-nav-group,
+body[data-browser-workbench][data-can-manage="false"]:not([data-settings-preview]) #minimax-plan .settings-search-wrap,
 body[data-browser-workbench][data-can-manage="false"] #minimax-plan [data-setting-pane="update"],
 body[data-browser-workbench][data-can-manage="false"] #minimax-plan .quick-performance,
 body[data-browser-workbench] #minimax-plan [data-browser-unavailable] { display:none !important; }

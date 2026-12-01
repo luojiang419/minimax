@@ -174,7 +174,8 @@ const SETTINGS_GROUP_PANES = {
   diagnostics: ['about'],
 };
 function showSettingsGroup(group, target) {
-  if (window.MinimaxBrowser?.canManage === false && group !== "app") return;
+  const browser = window.MinimaxBrowser;
+  if (browser?.canManage === false && !browser.settingsPreview && group !== 'app') return;
   if (root.dataset.publicEdition === 'video-clone' && group === 'qwen-api') return;
   const panes = SETTINGS_GROUP_PANES[group];
   if (!panes) return;
@@ -188,17 +189,19 @@ function showSettingsGroup(group, target) {
     else button.removeAttribute('aria-current');
   });
   qsa('[data-setting-pane]').forEach(pane => pane.classList.toggle('active', panes.includes(pane.dataset.settingPane)));
-  if (group === 'files') loadStorageSettings();
-  if (group === 'cluster') clusterSettingsUI.load();
-  if (group === 'lan') lanSettingsUI.load();
-  if (group === 'works-storage') lanSettingsUI.loadStorage().catch(notifyError);
-  if (group === 'upload-cache') lanSettingsUI.loadCache().catch(notifyError);
   if (group === 'generation') upscaleSettingsUI.load();
-  if (group === 'qwen-api') qwenKeySettings.load();
-  if (group === 'api-config' || group === 'assistant') void refreshCompanions();
-  if (group === 'api-config') void generationApiSettings.refresh({showError:true});
-  if (group === 'assistant') generationApiSettings.selectCategory('assistant');
-  if (['workflows','model-composer','model-downloads'].includes(group)) workflowCenterUI.load(group);
+  if (!browser?.settingsPreview) {
+    if (group === 'files') loadStorageSettings();
+    if (group === 'cluster') clusterSettingsUI.load();
+    if (group === 'lan') lanSettingsUI.load();
+    if (group === 'works-storage') lanSettingsUI.loadStorage().catch(notifyError);
+    if (group === 'upload-cache') lanSettingsUI.loadCache().catch(notifyError);
+    if (group === 'qwen-api') qwenKeySettings.load();
+    if (group === 'api-config' || group === 'assistant') void refreshCompanions();
+    if (group === 'api-config') void generationApiSettings.refresh({showError:true});
+    if (group === 'assistant') generationApiSettings.selectCategory('assistant');
+    if (['workflows','model-composer','model-downloads'].includes(group)) workflowCenterUI.load(group);
+  }
   const page = qs('[data-page="settings"]');
   if (target) {
     target.closest('details')?.setAttribute('open', '');
@@ -668,7 +671,8 @@ function showPage(name) {
   qs('.film-toolbox-trigger').classList.toggle('active',name==='ai-set');
   localStorage.setItem("minimax-page", name);
   if (name === 'settings') {
-    if (window.MinimaxBrowser?.canManage === false) showSettingsGroup('app');
+    if (window.MinimaxBrowser?.settingsPreview) upscaleSettingsUI.load();
+    else if (window.MinimaxBrowser?.canManage === false) showSettingsGroup('app');
     else {
       upscaleSettingsUI.load();
       queueMicrotask(() => generationApiSettings.refreshCards());

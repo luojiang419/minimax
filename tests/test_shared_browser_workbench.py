@@ -387,14 +387,33 @@ def test_same_workbench_on_desktop_and_mobile(studio,width,height):
     assert not dialogs,dialogs
 
 
-def test_browser_has_no_settings_page_or_configuration_writes(studio):
+def test_browser_can_browse_all_settings_without_configuration_writes(studio):
     page,_,data,errors,dialogs=install(studio,admin=False)
-    expect(page.locator('.dock [data-target="settings"]')).to_be_hidden()
-    expect(page.locator('.page[data-page="settings"]')).to_be_hidden()
-    page.evaluate('localStorage.setItem("minimax-page","settings")')
+    page.locator('.dock [data-target="settings"]').click()
+    expect(page.locator('[data-setting="generation"]')).to_have_attribute('aria-current','page')
+    expect(page.locator('[data-setting-pane="engine"]')).to_be_visible()
+    expect(page.locator('.performance-default-steps')).to_have_value('12')
+    expect(page.locator('.performance-default-steps')).to_be_disabled()
+    for group in ('connection','cluster','lan','assistant','assistant-models','api-config',
+                  'qwen-api','files','works-storage','upload-cache','app','diagnostics'):
+        page.locator(f'[data-setting="{group}"]').click()
+        expect(page.locator(f'[data-setting="{group}"]')).to_have_attribute('aria-current','page')
+    expect(page.locator('.settings-nav-group')).to_be_visible()
+    page.locator('.settings-nav-group summary').click()
+    page.locator('[data-setting="workflows"]').click()
+    expect(page.locator('[data-setting-pane="workflows"]')).to_contain_text('工作流预设')
+    page.locator('.settings-search').fill('默认采样步数')
+    page.locator('.settings-search-results button').first.click()
+    expect(page.locator('[data-setting="generation"]')).to_have_attribute('aria-current','page')
+    page.locator('[data-setting="app"]').click()
+    page.locator('.appearance-reduce-motion').click()
+    expect(page.locator('.appearance-reduce-motion')).to_have_attribute('aria-pressed','true')
     page.reload()
-    expect(page.locator('.page[data-page="overview"]')).to_be_visible()
-    assert not any(name=='save_assistant_providers' for name,_ in data['commands'])
+    expect(page.locator('.page[data-page="settings"]')).to_be_visible()
+    expect(page.locator('[data-setting="generation"]')).to_have_attribute('aria-current','page')
+    page.locator('[data-setting="app"]').click()
+    expect(page.locator('.appearance-reduce-motion')).to_have_attribute('aria-pressed','true')
+    assert not data['commands'],data['commands']
     assert not errors,errors
     assert not dialogs,dialogs
 

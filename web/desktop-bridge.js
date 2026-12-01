@@ -155,17 +155,18 @@ function browserControls() {
     const element=query(selector);
     if (element) (element.closest('.setting') || element).dataset.browserUnavailable='true';
   }
-  for (const selector of ['[data-setting-pane="engine"]',...(!boot.serverUpdates?.supported?['[data-setting-pane="update"]']:[])]) {
-    root.querySelectorAll(selector).forEach(element=>element.dataset.browserUnavailable='true');
-  }
+  if (!boot.serverUpdates?.supported) query('[data-setting-pane="update"]').dataset.browserUnavailable='true';
   query('.topaz-pick').dataset.browserUnavailable='true';
   if (!boot.serviceControl || !boot.canManage) {
     query('.settings-stop-service').dataset.browserUnavailable='true';
     query('.settings-restart-service').dataset.browserUnavailable='true';
   }
   query('.settings-open-canvas').textContent='API 文档';
-  query('[data-setting-pane="service"] .settings-section').dataset.browserUnavailable='true';
-  query('[data-setting-pane="about"] .settings-section .setting').dataset.browserUnavailable='true';
+  if (!window.MinimaxBrowser.fullSettings) {
+    query('[data-setting-pane="engine"]').dataset.browserUnavailable='true';
+    query('[data-setting-pane="service"] .settings-section').dataset.browserUnavailable='true';
+    query('[data-setting-pane="about"] .settings-section .setting').dataset.browserUnavailable='true';
+  }
   query('.about-service-state').closest('.setting').querySelector('small').textContent=`Python API · ${origin}`;
   query('[data-setting-pane="window"] .settings-pane-head h2').textContent='浏览器全屏';
   query('[data-setting-pane="window"] .settings-pane-head p').textContent='全屏与显示偏好仅保存在当前浏览器';
@@ -190,6 +191,14 @@ function browserControls() {
   query('.brand-version').textContent=boot.serverUpdates?.supported?`Linux v${boot.serverUpdates.version} · Web`:`v${boot.version} · Web`;
   query('.aux-runtime-state').textContent='由服务主机自动管理';
   root.querySelectorAll('.start-service').forEach(element=>element.title=boot.serviceControl?'启动当前服务器的生成后端，网页保持在线':'Web 服务已连接');
+  if (window.MinimaxBrowser.settingsPreview) {
+    const panes = root.querySelectorAll('[data-setting-pane]:not([data-setting-pane="window"], [data-setting-pane="appearance"])');
+    for (const pane of panes) {
+      for (const scope of [pane, pane.shadowRoot]) {
+        scope?.querySelectorAll('button, input, select, textarea').forEach(control => {control.disabled = true;});
+      }
+    }
+  }
 }
 
 try {
@@ -217,8 +226,22 @@ try {
   for (const [source,target] of [['minimax-web-video-draft-v1','minimax-workbench-draft'],['minimax-web-works-page-size','minimax-works-size']]) {
     if (!localStorage.getItem(target) && localStorage.getItem(source)) localStorage.setItem(target,localStorage.getItem(source));
   }
-  window.MinimaxBrowser={canManage:boot.canManage,serviceControl:Boolean(boot.serviceControl && boot.canManage),compatibility:Boolean(boot.compatibility),version:boot.version,assetBase:new URL('./',import.meta.url).href,openPage};
+  const fullSettings = !boot.compatibility && !boot.publicRelease?.enabled;
+  const settingsPreview = fullSettings && !boot.canManage;
+  window.MinimaxBrowser={canManage:boot.canManage,fullSettings,settingsPreview,serviceControl:Boolean(boot.serviceControl && boot.canManage),compatibility:Boolean(boot.compatibility),version:boot.version,assetBase:new URL('./',import.meta.url).href,openPage};
   document.body.dataset.canManage=String(Boolean(boot.canManage));
+  document.body.toggleAttribute('data-settings-preview', settingsPreview);
+  if (settingsPreview) {
+    query('[data-page="settings"] .page-head .badge').textContent = '服务器设置仅查看 · 应用偏好可保存';
+    for (const key of ['workflows', 'model-composer', 'model-downloads']) {
+      const header = document.createElement('div');
+      header.className = 'settings-pane-head';
+      const heading = document.createElement('h2');
+      heading.textContent = query(`[data-setting="${key}"]`).textContent;
+      header.append(heading);
+      query(`[data-setting-pane="${key}"]`).append(header);
+    }
+  }
   await import(new URL('studio/demo-runtime.js?v=20261201-video-retention',import.meta.url).href);
   browserControls();
   if (boot.serverUpdates?.supported && boot.canManage) {

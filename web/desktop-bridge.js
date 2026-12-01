@@ -231,6 +231,8 @@ try {
   window.MinimaxBrowser={canManage:boot.canManage,fullSettings,settingsPreview,serviceControl:Boolean(boot.serviceControl && boot.canManage),compatibility:Boolean(boot.compatibility),version:boot.version,assetBase:new URL('./',import.meta.url).href,openPage};
   document.body.dataset.canManage=String(Boolean(boot.canManage));
   document.body.toggleAttribute('data-settings-preview', settingsPreview);
+  query('[data-setting="works-storage"]').remove();
+  query('[data-setting-pane="works-storage"]').remove();
   if (settingsPreview) {
     query('[data-page="settings"] .page-head .badge').textContent = '服务器设置仅查看 · 应用偏好可保存';
     for (const key of ['workflows', 'model-composer', 'model-downloads']) {

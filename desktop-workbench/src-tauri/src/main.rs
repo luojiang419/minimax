@@ -363,6 +363,20 @@ async fn open_work_video_path(source_filename: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn pick_works_storage_directory(current_path: String, shared: bool) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let title = if shared { "选择网络共享文件夹" } else { "选择作品保存目录" };
+        let mut dialog = rfd::FileDialog::new().set_title(title);
+        if !current_path.is_empty() {
+            dialog = dialog.set_directory(current_path);
+        }
+        dialog.pick_folder().map(|path| path.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|error| format!("选择作品文件夹失败：{error}"))
+}
+
+#[tauri::command]
 async fn open_collaboration_path(path: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let target = PathBuf::from(path);
@@ -2970,6 +2984,7 @@ fn main() {
             assistant::get_assistant_settings,
             assistant::set_assistant_enabled,
             open_work_video_path,
+            pick_works_storage_directory,
             open_collaboration_path,
             lan_device_identity,
             lan_client::lan_client_endpoint,

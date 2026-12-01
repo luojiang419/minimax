@@ -33,6 +33,7 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 5px;
   min-width: 0;
+  container-type: inline-size;
   padding: 15px 16px 16px;
   border: 1px solid var(--mm-line);
   border-radius: var(--mm-radius);
@@ -48,14 +49,33 @@
   font-size: 13px;
 }
 
+#minimax-plan .works-storage-input-row,
+#minimax-plan .works-storage-path-actions {
+  display: flex;
+  gap: 8px;
+}
+
+#minimax-plan .works-storage-input-row {
+  margin-top: 6px;
+}
+
 #minimax-plan .works-storage-location input {
-  width: 100%;
+  flex: 1;
   min-width: 0;
   min-height: 42px;
-  margin-top: 6px;
   padding: 9px 11px;
   border-radius: 6px;
   font-size: 13px;
+}
+
+#minimax-plan .works-storage-path-actions button {
+  padding-inline: 10px;
+  white-space: nowrap;
+}
+
+@container (max-width: 350px) {
+  #minimax-plan .works-storage-input-row { flex-wrap: wrap; }
+  #minimax-plan .works-storage-location input { flex-basis: 100%; }
 }
 
 #minimax-plan .works-storage-location input:not(:focus) {

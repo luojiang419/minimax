@@ -15,7 +15,7 @@ FILES = (
     'local-assistant.js', 'local-assistant.css', 'local-assistant-downloads.js',
     'video-source-editor.js', 'video-source-editor.css', 'clone-center/clip-timeline.js',
     'compute-pool.js', 'compute-pool.css',
-    'lan-settings.js', 'lan-settings.css', 'works-storage.css', 'lan-template.js', 'lan-client.js', 'lan-native.js',
+    'lan-settings.js', 'lan-settings.css', 'lan-template.js', 'lan-client.js', 'lan-native.js',
     'cluster-settings.js', 'cluster-settings.css',
     'image-download.js',
     'video-comparison.js', 'video-comparison-dialog.js', 'video-comparison.css',

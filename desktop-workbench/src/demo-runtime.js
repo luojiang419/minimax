@@ -175,6 +175,7 @@ const SETTINGS_GROUP_PANES = {
 };
 function showSettingsGroup(group, target) {
   const browser = window.MinimaxBrowser;
+  if (browser && group === 'works-storage') return;
   if (browser?.canManage === false && !browser.settingsPreview && group !== 'app') return;
   if (root.dataset.publicEdition === 'video-clone' && group === 'qwen-api') return;
   const panes = SETTINGS_GROUP_PANES[group];

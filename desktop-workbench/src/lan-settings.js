@@ -199,6 +199,16 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
   window.addEventListener('pagehide',()=>clearInterval(timer),{once:true});
 
   const storage=root.querySelector('[data-setting-pane="works-storage"]');
+  const loadStorage=storage && bindWorksStorageSettings(storage,{request,post,invoke,load});
+  const cache=root.querySelector('[data-setting-pane="upload-cache"]');
+  cache.innerHTML='<h2>缓存管理</h2><p class="subtitle">管理本机为上传服务器准备的素材缓存。</p><p data-cache-info></p><button class="secondary" data-cache-refresh>刷新</button> <button class="secondary" data-cache-clear>清理上传缓存</button><p class="subtitle">清理范围仅为工作台的上传缓存目录，原始素材和已保存作品保留。</p><p role="status"></p>';
+  async function loadCache(){const data=await request('/api/lan/local/cache');cache.querySelector('[data-cache-info]').textContent=`${data.count} 个缓存文件 · ${(data.bytes/1024/1024).toFixed(1)} MB`;}
+  cache.querySelector('[data-cache-refresh]').onclick=action(loadCache);
+  cache.querySelector('[data-cache-clear]').onclick=action(async()=>{await request('/api/lan/local/cache',{method:'DELETE'});await loadCache();cache.querySelector('[role=status]').textContent='本地上传缓存已清理';});
+  return {load,loadStorage,loadCache,state:()=>state};
+}
+
+function bindWorksStorageSettings(storage,{request,post,invoke,load}) {
   const storageStyle=document.createElement('link');
   storageStyle.rel='stylesheet';
   storageStyle.href=new URL('./works-storage.css',import.meta.url).href;
@@ -215,16 +225,28 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
         <section class="setting works-storage-location">
           <label for="works-storage-directory"><strong>本机保存目录</strong></label>
           <p id="works-storage-directory-help">支持本地磁盘、网络驱动器和局域网共享目录。</p>
-          <input id="works-storage-directory" name="works_directory" type="text" dir="ltr"
-            aria-describedby="works-storage-directory-help" autocomplete="off" spellcheck="false"
-            placeholder="D:\作品 或 /data/works">
+          <div class="works-storage-input-row">
+            <input id="works-storage-directory" name="works_directory" type="text" dir="ltr"
+              aria-describedby="works-storage-directory-help" autocomplete="off" spellcheck="false"
+              placeholder="D:\作品">
+            <div class="works-storage-path-actions">
+              <button class="secondary" type="button" data-pick-storage aria-label="更换本机保存目录">更换路径</button>
+              <button class="secondary" type="button" data-open-storage aria-label="打开本机保存目录">打开路径</button>
+            </div>
+          </div>
         </section>
         <section class="setting works-storage-location">
           <label for="works-storage-shared-directory"><strong>其他设备访问路径</strong></label>
-          <p id="works-storage-shared-help">填写团队可访问的共享路径，可与本机保存目录不同。</p>
-          <input id="works-storage-shared-directory" name="shared_directory" type="text" dir="ltr"
-            aria-describedby="works-storage-shared-help" autocomplete="off" spellcheck="false"
-            placeholder="\\192.168.1.10\团队作品">
+          <p id="works-storage-shared-help">选择团队可访问的网络共享文件夹，可与本机保存目录不同。</p>
+          <div class="works-storage-input-row">
+            <input id="works-storage-shared-directory" name="shared_directory" type="text" dir="ltr"
+              aria-describedby="works-storage-shared-help" autocomplete="off" spellcheck="false"
+              placeholder="\\192.168.1.10\团队作品">
+            <div class="works-storage-path-actions">
+              <button class="secondary" type="button" data-pick-storage aria-label="更换其他设备访问路径">更换路径</button>
+              <button class="secondary" type="button" data-open-storage aria-label="打开其他设备访问路径" disabled>打开路径</button>
+            </div>
+          </div>
         </section>
       </div>
       <footer class="works-storage-actions">
@@ -234,25 +256,56 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
     </form>`;
   const storageForm=storage.querySelector('form');
   const storageStatus=storageForm.querySelector('[role=status]');
+  function status(message,result='') {
+    storageStatus.dataset.result=result;
+    storageStatus.textContent=message;
+  }
+  const fields=[...storageForm.querySelectorAll('input')];
+  for (const input of fields) {
+    const row=input.closest('.works-storage-input-row');
+    const open=row.querySelector('[data-open-storage]');
+    const shared=input.name==='shared_directory';
+    input.addEventListener('input',()=>{
+      open.disabled=shared && !input.value.trim();
+    });
+    row.querySelector('[data-pick-storage]').onclick=async()=>{
+      try {
+        const path=await invoke('pick_works_storage_directory',{currentPath:input.value.trim(),shared});
+        if (path) {
+          input.value=path;
+          input.dispatchEvent(new Event('input'));
+          status('已选择路径，点击「保存位置」应用。');
+        }
+      } catch(error) {
+        status(String(error.message || error),'error');
+      }
+    };
+    open.onclick=async()=>{
+      try {
+        const path=input.value.trim();
+        if (path) await invoke('open_collaboration_path',{path});
+        else await invoke('open_generated_directory');
+      } catch(error) {
+        status(String(error.message || error),'error');
+      }
+    };
+  }
   storageForm.onsubmit=async event=>{
     event.preventDefault();
-    storageStatus.dataset.result='';
-    storageStatus.textContent='正在保存…';
+    status('正在保存…');
     try {
       await post('/api/lan/local/storage',Object.fromEntries(new FormData(storageForm)));
-      storageStatus.dataset.result='success';
-      storageStatus.textContent='已保存，新作品将使用更新后的目录。';
+      status('已保存，新作品将使用更新后的目录。','success');
       await load();
     } catch(error) {
-      storageStatus.dataset.result='error';
-      storageStatus.textContent=error.message;
+      status(String(error.message || error),'error');
     }
   };
-  const cache=root.querySelector('[data-setting-pane="upload-cache"]');
-  cache.innerHTML='<h2>缓存管理</h2><p class="subtitle">管理本机为上传服务器准备的素材缓存。</p><p data-cache-info></p><button class="secondary" data-cache-refresh>刷新</button> <button class="secondary" data-cache-clear>清理上传缓存</button><p class="subtitle">清理范围仅为工作台的上传缓存目录，原始素材和已保存作品保留。</p><p role="status"></p>';
-  async function loadStorage(){const values=await request('/api/lan/local/storage');for(const input of storageForm.querySelectorAll('input'))input.value=values[input.name]||'';}
-  async function loadCache(){const data=await request('/api/lan/local/cache');cache.querySelector('[data-cache-info]').textContent=`${data.count} 个缓存文件 · ${(data.bytes/1024/1024).toFixed(1)} MB`;}
-  cache.querySelector('[data-cache-refresh]').onclick=action(loadCache);
-  cache.querySelector('[data-cache-clear]').onclick=action(async()=>{await request('/api/lan/local/cache',{method:'DELETE'});await loadCache();cache.querySelector('[role=status]').textContent='本地上传缓存已清理';});
-  return {load,loadStorage,loadCache,state:()=>state};
+  return async()=>{
+    const values=await request('/api/lan/local/storage');
+    for (const input of fields) {
+      input.value=values[input.name] || '';
+      input.dispatchEvent(new Event('input'));
+    }
+  };
 }

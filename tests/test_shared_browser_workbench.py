@@ -395,10 +395,14 @@ def test_browser_can_browse_all_settings_without_configuration_writes(studio):
     expect(page.locator('.performance-default-steps')).to_have_value('12')
     expect(page.locator('.performance-default-steps')).to_be_disabled()
     for group in ('connection','cluster','lan','assistant','assistant-models','api-config',
-                  'qwen-api','files','works-storage','upload-cache','app','diagnostics'):
+                  'qwen-api','files','upload-cache','app','diagnostics'):
         page.locator(f'[data-setting="{group}"]').click()
         expect(page.locator(f'[data-setting="{group}"]')).to_have_attribute('aria-current','page')
     expect(page.locator('.settings-nav-group')).to_be_visible()
+    expect(page.locator('[data-setting="works-storage"],[data-setting-pane="works-storage"]')).to_have_count(0)
+    page.locator('.settings-search').fill('本机保存目录')
+    expect(page.locator('.settings-search-results')).to_contain_text('没有找到设置项')
+    page.locator('.settings-search').fill('')
     page.locator('.settings-nav-group summary').click()
     page.locator('[data-setting="workflows"]').click()
     expect(page.locator('[data-setting-pane="workflows"]')).to_contain_text('工作流预设')
@@ -418,10 +422,27 @@ def test_browser_can_browse_all_settings_without_configuration_writes(studio):
     assert not dialogs,dialogs
 
 
-def test_works_storage_settings_fit_narrow_screens_and_save_both_paths(studio):
-    page,_,_,errors,dialogs=install(studio)
+def test_local_works_storage_path_actions_and_save(studio):
+    page,base,_,errors=studio
     storage={'works_directory':r'D:\作品', 'shared_directory':r'\\studio\团队作品'}
     saves=[]
+
+    def native_page(route):
+        response=route.fetch()
+        bridge="""<script>
+        const invokeFixture=window.__TAURI__.core.invoke;
+        window.pathActions=[];
+        window.__TAURI__.core.invoke=(name,args={})=>{
+          if (name==='lan_device_identity') return Promise.resolve('desktop-fixture');
+          if (name==='pick_works_storage_directory') {
+            pathActions.push({name,...args});
+            return Promise.resolve(args.shared ? '//studio/新项目' : 'D:/项目/新作品');
+          }
+          if (name==='open_collaboration_path' || name==='open_generated_directory') pathActions.push({name,...args});
+          return invokeFixture(name,args);
+        };
+        </script>"""
+        route.fulfill(response=response,body=response.text().replace('</head>',bridge+'</head>',1))
 
     def storage_api(route):
         if route.request.method == 'POST':
@@ -429,8 +450,11 @@ def test_works_storage_settings_fit_narrow_screens_and_save_both_paths(studio):
             storage.update(saves[-1])
         route.fulfill(json=storage)
 
-    page.route('**/api/lan/local/storage', storage_api)
+    page.route('**/desktop/index.html',native_page)
+    page.route('**/api/lan/info',lambda route:route.fulfill(json={'device_id':'desktop-fixture'}))
+    page.route('**/api/lan/local/storage',storage_api)
     page.set_viewport_size({'width':1560,'height':900})
+    page.goto(base+'/desktop/index.html')
     page.locator('.dock [data-target="settings"]').click()
     page.locator('.settings-search').fill('本机保存目录')
     page.locator('.settings-search-results button').first.click()
@@ -439,6 +463,23 @@ def test_works_storage_settings_fit_narrow_screens_and_save_both_paths(studio):
     expect(local).to_have_value(storage['works_directory'])
     expect(shared).to_have_value(storage['shared_directory'])
     assert abs(local.bounding_box()['y'] - shared.bounding_box()['y']) < 2
+    page.get_by_role('button',name='更换本机保存目录').click()
+    expect(local).to_have_value('D:/项目/新作品')
+    page.get_by_role('button',name='打开本机保存目录').click()
+    page.get_by_role('button',name='更换其他设备访问路径').click()
+    expect(shared).to_have_value('//studio/新项目')
+    page.get_by_role('button',name='打开其他设备访问路径').click()
+    local.fill('')
+    page.get_by_role('button',name='打开本机保存目录').click()
+    shared.fill('')
+    expect(page.get_by_role('button',name='打开其他设备访问路径')).to_be_disabled()
+    assert page.evaluate('window.pathActions') == [
+        {'name':'pick_works_storage_directory','currentPath':storage['works_directory'],'shared':False},
+        {'name':'open_collaboration_path','path':'D:/项目/新作品'},
+        {'name':'pick_works_storage_directory','currentPath':storage['shared_directory'],'shared':True},
+        {'name':'open_collaboration_path','path':'//studio/新项目'},
+        {'name':'open_generated_directory'},
+    ]
 
     page.set_viewport_size({'width':390,'height':844})
     assert local.bounding_box()['y'] < shared.bounding_box()['y']
@@ -451,7 +492,6 @@ def test_works_storage_settings_fit_narrow_screens_and_save_both_paths(studio):
     expect(page.locator('.works-storage-status')).to_contain_text('已保存')
     assert saves == [new_paths]
     assert not errors,errors
-    assert not dialogs,dialogs
 
 
 def test_running_older_service_supports_same_ui_without_restart(studio):

@@ -15,6 +15,19 @@
   background:var(--mm-panel,#222);
 }
 .generation-api-dialog::backdrop { background:#0008; }
+.generation-service-dialog {
+  width:min(390px,calc(100vw - 32px));box-sizing:border-box;padding:22px;
+  border:1px solid var(--mm-line,var(--line,#404040));border-radius:12px;
+  color:var(--mm-text,var(--text,#eee));background:var(--mm-panel,var(--panel,#222));
+}
+.generation-service-dialog::backdrop { background:#0008; }
+.generation-service-dialog h2 { margin:0;font-size:18px; }
+.generation-service-dialog p { margin:10px 0;color:var(--mm-muted,var(--muted,#aaa)); }
+.generation-service-dialog [role="status"]:empty { display:none; }
+.generation-service-dialog > div { display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:18px; }
+.generation-service-dialog button { padding:7px 12px;border:1px solid var(--mm-line,var(--line,#555));border-radius:6px;background:transparent;color:inherit;cursor:pointer;font:inherit; }
+.generation-service-dialog [data-start] { background:var(--mm-green,var(--green,#8ddab1));color:#16231b; }
+.generation-service-dialog button:disabled { opacity:.5;cursor:default; }
 .generation-api-dialog h2,.generation-api-dialog h3 { margin:0; }
 .generation-api-dialog .provider-form { margin-top:14px; }
 .generation-api-dialog .generation-api-actions { justify-content:flex-end; margin-top:16px; }

@@ -1,5 +1,6 @@
 import {bindImageWorkflowSelector} from './workflow-selector.js?v=0.4.182';
 import {loadExampleMaterials} from '../workflow-examples.js';
+import {offlineWorkflowChoices,rememberWorkflowChoices} from '../workflow-choices.js';
 import {taskSeconds,durationText} from './task-time.js';
 import {SubmissionQueue} from './submission-queue.js';
 import {uploadJson,uploadText,createUploadPanel} from './media-upload.js';
@@ -36,14 +37,35 @@ const maxReferences = () => {
   return imageWorkflows.find(w=>w.id===selectedWorkflowId())?.max_references
     ?? ($('imageModel').value==='minimax-image'?16:$('imageModel').value==='zimage'?1:$('imageModel').value==='krea2'?3:20);
 };
-let imageWorkflows=[];
+let imageWorkflows=[],workflowRevision=0,workflowServiceConnected=false;
 const imageWorkflowPicker=bindImageWorkflowSelector($('imageWorkflow'),$('imageModel'),$('steps'),{onUseExample:useImageWorkflowExample});
 const selectedWorkflowId=()=>imageWorkflowPicker.id();
+function applyWorkflowChoices(data,provisional=false){
+  imageWorkflows=(data.workflows||[]).filter(w=>w.type==='图片');
+  imageWorkflowPicker.update(data,{provisional});applyImageWorkflow();
+}
+function showOfflineWorkflows(){
+  workflowServiceConnected=false;
+  applyWorkflowChoices(offlineWorkflowChoices(API,'图片',endpointMode!=='node'),true);
+}
 async function refreshWorkflows(){
+  const revision=++workflowRevision;
   try{
-    const data=await api('/api/image-studio/workflows');imageWorkflows=(data.workflows||[]).filter(w=>w.type==='图片');
-    imageWorkflowPicker.update(data);applyImageWorkflow();checkBackend();
-  }catch{}
+    const data=await api('/api/image-studio/workflows',{signal:AbortSignal.timeout(5000)});
+    if(revision!==workflowRevision)return;
+    const connected=workflowServiceConnected;
+    workflowServiceConnected=true;
+    if(Array.isArray(data.workflows)){
+      rememberWorkflowChoices(API,'图片',data);
+      applyWorkflowChoices(data);
+    }
+    checkBackend();
+    if(!connected)prepareSelectedModel();
+  }catch{
+    if(revision!==workflowRevision)return;
+    if(workflowServiceConnected)showOfflineWorkflows();
+    if(useWorkbenchServiceCheck&&endpointMode==='local')parent.postMessage({type:'image-studio-offline-workflows',revision},'*');
+  }
 }
 function applyImageWorkflow(reset=false){
   const previousModel=$('imageModel').value;imageWorkflowPicker.apply(reset);
@@ -54,11 +76,17 @@ function applyImageWorkflow(reset=false){
   renderReferences();
 }
 $('imageWorkflow').addEventListener('change',()=>{applyImageWorkflow(true);updateFields();checkBackend();prepareSelectedModel();});
-window.addEventListener('message',event=>{if(event.source===parent&&event.data?.type==='workflow-center-changed')refreshWorkflows();});
-window.addEventListener('focus',refreshWorkflows);const initialWorkflowsReady=new Promise(resolve=>setTimeout(()=>refreshWorkflows().finally(resolve),0));
+window.addEventListener('message',event=>{
+  if(event.source!==parent)return;
+  if(event.data?.type==='workflow-center-changed')refreshWorkflows();
+  if(event.data?.type==='image-studio-offline-workflows-result'&&event.data.revision===workflowRevision&&!workflowServiceConnected)
+    applyWorkflowChoices(event.data.catalog,true);
+});
+window.addEventListener('focus',refreshWorkflows);
+const initialWorkflowsReady=new Promise(resolve=>setTimeout(()=>{showOfflineWorkflows();refreshWorkflows().finally(resolve);},0));
 async function prepareSelectedModel(){
   const panel=$('modelPreparation');
-  if(generationImagePicker.selected() || $('imageModel').value!=='minimax-image'){
+  if(!workflowServiceConnected || generationImagePicker.selected() || $('imageModel').value!=='minimax-image'){
     modelPrepareToken++;
     modelPreparing=null;
     panel.hidden=true;
@@ -90,7 +118,6 @@ async function prepareSelectedModel(){
     if(token===modelPrepareToken)modelPreparing=null;
   }
 }
-initialWorkflowsReady.then(prepareSelectedModel);
 let noticeTimer;
 let editorRevision = 0;
 let useWorkbenchServiceCheck = embedded && ['local','node'].includes(new URLSearchParams(location.search).get('endpointMode'));
@@ -124,13 +151,18 @@ window.addEventListener('focus', refreshGenerationProfiles);
 function notice(text, persistent=false) { $('notice').textContent=text; $('notice').hidden=false; clearTimeout(noticeTimer); if(!persistent) noticeTimer=setTimeout(()=>$('notice').hidden=true,6000); }
 function applyApiEndpoint(endpoint) {
   const base=normalizeApiBase(endpoint.apiBase);
+  const previousMode=endpointMode;
   endpointMode=endpoint.endpointMode||endpointMode;
-  if(!base||base===API)return false;
+  if(!base||(base===API&&previousMode===endpointMode))return false;
   const previous=API;API=base;
   for(const image of [...state.images,...state.jobs.flatMap(job=>job.images||[]),...(state.selected?[state.selected]:[])])image.url=rebaseServiceUrl(image.url,previous,base);
   for(const ref of state.references)ref.url=rebaseServiceUrl(ref.url,previous,base);
   rebaseServiceMedia(document,previous,base);
   queueMicrotask(refreshGenerationProfiles);
+  queueMicrotask(()=>{
+    if(previousMode!==endpointMode||endpointMode!=='local')showOfflineWorkflows();
+    refreshWorkflows();
+  });
   return true;
 }
 async function api(path, options={}) {
@@ -781,25 +813,29 @@ async function submitLocalEdit(source,payload){
 }
 $('form').addEventListener('submit',async event=>{
   event.preventDefault();if(state.submitting)return;
-  await initialWorkflowsReady;if(state.submitting)return;
   if(referencesLoading){notice('参考图片正在读取，请稍候');return;}
   if (generationImagePicker.selected()) {
     try { await submitImageApi(); }
     catch (error) { notice(error.message, true); }
     return;
   }
-  if($('imageModel').value==='krea2'&&state.references.length>3){notice('Krea2 支持最多 3 张风格参考图，请移除多余参考图');return;}
-  const seed=$('seed').value.trim();if(seed&&(!/^\d+$/.test(seed)||BigInt(seed)>9007199254740991n)){notice('Seed 请输入 0～9007199254740991 的整数，留空随机');return;}
-  if(state.references.length>maxReferences()){notice(`此工作流支持最多 ${maxReferences()} 张参考图，请先移除多余素材`);return;}
-  let prompt;
-  try {
-    validateReferences($('prompt').value,'references',imageReferenceEntries());
-    prompt=normalizeUserReferences($('prompt').value,imageReferenceEntries()).text.replace(/<Picture (\d+)>/g,'参考图$1').trim();
-    if(!prompt)throw Error('请先描述想生成的画面');
-  } catch(error) { notice(error.message);return; }
-  const payload={workflow_id:selectedWorkflowId(),model:$('imageModel').value,optimize_prompt:true,prompt,size:$('size').value,steps:Number($('steps').value),n:Number($('count').value),...(seed?{seed:Number(seed)}:{}),...($('transparent').checked?{transparent:true}:{}),image:state.references.map(ref=>ref.url)};
   state.submitting=true;$('generate').disabled=true;
   try {
+    const service=await requestGenerationService(API,useWorkbenchServiceCheck,{offerStart:true});
+    if(!service.allowed){
+      if(service.started){notice('生成服务已启动，可以继续生成图片');refreshWorkflows();}
+      return;
+    }
+    applyApiEndpoint(service);
+    await initialWorkflowsReady;
+    if(!$('form').reportValidity())return;
+    if($('imageModel').value==='krea2'&&state.references.length>3){notice('Krea2 支持最多 3 张风格参考图，请移除多余参考图');return;}
+    const seed=$('seed').value.trim();if(seed&&(!/^\d+$/.test(seed)||BigInt(seed)>9007199254740991n)){notice('Seed 请输入 0～9007199254740991 的整数，留空随机');return;}
+    if(state.references.length>maxReferences()){notice(`此工作流支持最多 ${maxReferences()} 张参考图，请先移除多余素材`);return;}
+    validateReferences($('prompt').value,'references',imageReferenceEntries());
+    const prompt=normalizeUserReferences($('prompt').value,imageReferenceEntries()).text.replace(/<Picture (\d+)>/g,'参考图$1').trim();
+    if(!prompt)throw Error('请先描述想生成的画面');
+    const payload={workflow_id:selectedWorkflowId(),model:$('imageModel').value,optimize_prompt:true,prompt,size:$('size').value,steps:Number($('steps').value),n:Number($('count').value),...(seed?{seed:Number(seed)}:{}),...($('transparent').checked?{transparent:true}:{}),image:state.references.map(ref=>ref.url)};
     const item=await pendingQueue.add({payload,apiBase:API,endpointMode,serviceCheck:useWorkbenchServiceCheck,lanServerId:connectedLan()?.device_id||''},
       {prompt:payload.prompt,size:payload.size,total:payload.n,completed:0,images:[]});
     showJob(normalizeJob(item));renderJobs();renderGallery();
@@ -871,7 +907,7 @@ document.querySelectorAll('[data-copy-prompt]').forEach(button=>button.addEventL
   catch{field.focus();field.select();notice('提示词已选中，请按 Ctrl+C 复制');}
 }));
 $('form').addEventListener('keydown',event=>{
-  if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&!event.isComposing){event.preventDefault();if(!$('generate').disabled)$('form').requestSubmit();}
+  if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&!event.isComposing){event.preventDefault();if(!$('generate').disabled)$('form').requestSubmit($('generate'));}
 });
 $('useReference').onclick=restoreSelectedImage;
 async function restoreSelectedImage(){
@@ -963,7 +999,6 @@ window.addEventListener('message',event=>{
   const theme=event.data.theme;
   if(['night','ivory','pure'].includes(theme))document.body.dataset.theme=theme;
   useWorkbenchServiceCheck=event.data.serviceCheck===true;
-  endpointMode=event.data.endpointMode || endpointMode;
   if(typeof event.data.nativeDownload==='boolean')nativeDownload=event.data.nativeDownload;
   if(applyApiEndpoint(event.data)){
     refresh().catch(()=>{state.connectionFailed=true;});checkBackend();

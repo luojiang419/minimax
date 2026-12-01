@@ -25,6 +25,7 @@ def test_old_web_and_embedded_copies_are_repaired_without_changing_source(tmp_pa
     shutil.copy2(ROOT/'desktop-workbench/package.json', tmp_path/'desktop-workbench/package.json')
     (tmp_path/'scripts').mkdir()
     shutil.copy2(ROOT/'scripts/shot-dependencies.json',tmp_path/'scripts/shot-dependencies.json')
+    shutil.copy2(ROOT/'scripts/workflow-model-catalog.json',tmp_path/'scripts/workflow-model-catalog.json')
     source = tmp_path/'desktop-workbench/src'
     canonical = (source/'submission-queue.js').read_bytes()
     (tmp_path/'web').mkdir()

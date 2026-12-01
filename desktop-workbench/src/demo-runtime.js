@@ -3,6 +3,7 @@ import {loadExampleMaterials} from './workflow-examples.js';
 import {mountCloneHeader} from './clone-toolbar.js';
 import {bindClusterSettings,clusterLabel} from './cluster-settings.js';
 import {bindWorkflowCenter,bindVideoWorkflowSelector} from './workflow-center.js?v=0.4.182';
+import {checkGenerationService,promptToStartGenerationService,startBrowserGenerationService} from './generation-service.js';
 import {bindImageDownloads} from './image-download.js';
 import {bindWorksBatch} from './works-batch.js?v=20261130-ctrl-delete';
 let worksBatch;
@@ -142,7 +143,7 @@ const lanSettingsUI = bindLanSettings(root, {
     sendLanContext();
   },
 });
-const videoWorkflowUI=bindVideoWorkflowSelector(root,()=>API,{onUseExample:useVideoWorkflowExample,prepare:async()=>{
+const videoWorkflowUI=bindVideoWorkflowSelector(root,()=>API,{onUseExample:useVideoWorkflowExample,readLocalChoices:readLocalWorkflowChoices,useBundled:()=>!isNode(),prepare:async()=>{
   // 首次读取也必须先发现实际端口，不能抢在服务地址初始化之前访问默认端口。
   await Promise.resolve();
   await ensureLocalEndpoint();
@@ -809,26 +810,67 @@ async function connectCloneFrame() {
     runtime.cloneConnecting=false;
   }
 }
-async function generationServiceAvailable() {
+async function readLocalWorkflowChoices() {
+  if (window.MinimaxBrowser || isNode() || connectedLan()) return;
+  const catalog = await invoke('workflow_center',{request:{action:'offline_choices'}});
+  if (Array.isArray(catalog?.workflows)) return catalog;
+}
+
+async function canGenerate() {
   try {
     if (isNode()) API = await computePool.primary(API);
     await ensureLocalEndpoint(true);
-    const service = window.MinimaxBrowser
-      ? await invoke('service_status')
-      : await probeNode(API).then(() => ({running:true,web_url:API}));
-    runtime.serviceStatus = service;
-    syncLocalEndpoint(service);
-    if (service?.running) return true;
-  } catch {}
+    if (isNode()) {
+      await probeNode(API);
+      return true;
+    }
+    return await checkGenerationService(API);
+  } catch { return false; }
+}
+
+async function generationServiceAvailable() {
+  if (await canGenerate()) return true;
   window.alert(isNode()
     ? '算力节点后端服务未连接，请先启动节点后端服务并检查连接后再点击生成。'
     : '后端服务未启动，请在概览页点击“启动服务”后再点击生成。');
   return false;
 }
+
+async function startGenerationService() {
+  if (isNode() || connectedLan() || window.MinimaxBrowser) {
+    await startBrowserGenerationService(API);
+    await refreshOverview({force:true});
+  } else {
+    const service=await invoke('service_status');
+    if (service.running) {
+      await startBrowserGenerationService(API);
+      await refreshOverview({force:true});
+    } else if (!await runServiceCommand('start_service','启动中')) {
+      if (runtime.serviceCommandError) throw new Error(runtime.serviceCommandError);
+      return false;
+    }
+  }
+  window.dispatchEvent(new Event('workflow-center-changed'));
+  return true;
+}
 window.addEventListener('message', async event => {
   const frames = [qs('.clone-center-frame'), qs('.image-studio-frame')];
   const frame = frames.find(item => item?.hasAttribute('src') && event.source === item.contentWindow && event.origin === new URL(item.src).origin);
   if (!frame) return;
+  if (event.data?.type === 'image-studio-offline-workflows' && frame === qs('.image-studio-frame')) {
+    const catalog=await readLocalWorkflowChoices().catch(()=>null);
+    if (catalog) event.source.postMessage({type:'image-studio-offline-workflows-result',revision:event.data.revision,catalog},event.origin);
+    return;
+  }
+  if (event.data?.type === 'generation-service-start' && frame === qs('.image-studio-frame')) {
+    try {
+      const started=await startGenerationService();
+      event.source.postMessage({type:'generation-service-start-result',nonce:event.data.nonce,started},event.origin);
+    } catch (error) {
+      event.source.postMessage({type:'generation-service-start-result',nonce:event.data.nonce,error:String(error.message||error)},event.origin);
+    }
+    return;
+  }
   if (event.data?.type === 'service-endpoint-check') {
     try {
       await ensureLocalEndpoint(event.data.force === true);
@@ -839,7 +881,7 @@ window.addEventListener('message', async event => {
     return;
   }
   if (event.data?.type !== 'generation-service-check') return;
-  const allowed = await generationServiceAvailable();
+  const allowed = await (event.data.offerStart===true ? canGenerate() : generationServiceAvailable());
   event.source.postMessage({type:'generation-service-result',nonce:event.data.nonce,allowed,apiBase:API,endpointMode:isNode()?'node':'local'}, event.origin);
 });
 window.addEventListener('workbench-service-changed', () => refreshOverview());
@@ -2112,7 +2154,10 @@ async function enqueueVideoDraft(draft) {
   runtime.submitting = true;
   const button = qs('.generate'); button.disabled = true;
   try {
-    if (draft.engine === 'local' && !draft.generationApi && !(await generationServiceAvailable())) return;
+    if (draft.engine === 'local' && !draft.generationApi && !(await canGenerate())) {
+      await promptToStartGenerationService(startGenerationService);
+      return;
+    }
     // 服务检查可能发现实际监听地址，仍保留检查前的全部创作参数。
     draft.apiBase = API;
     const pending = await submissionQueue.add(draft, {mode:draft.mode, prompt:draft.brief, user_brief:draft.brief,
@@ -3794,6 +3839,9 @@ function renderOverview(service, apiStatus = null, resources = null) {
     }
     if (running && !wasRunning) {
       runtime.tasksLoadedAt = 0;
+      window.dispatchEvent(new Event('workflow-center-changed'));
+      const frame=qs('.image-studio-frame');
+      if (frame.hasAttribute('src')) frame.contentWindow?.postMessage({type:'workflow-center-changed'},new URL(frame.src).origin);
       Promise.allSettled([runtime.page === "works" ? loadWorks() : Promise.resolve(), loadTasks(), loadTodayCompleted(), loadConfig()]);
     }
 }
@@ -3866,10 +3914,12 @@ async function runServiceCommand(command, pendingLabel) {
   try {
     const result = await invoke(command);
     renderOverview(result.status);
+    return result.ok !== false;
   } catch (error) {
     runtime.serviceCommandError = String(error);
     qs(".hero-status p").textContent = String(error);
     if (runtime.page === "works") qs('.works-status').textContent = `服务操作失败：${error}`;
+    return false;
   } finally {
     runtime.serviceCommandRunning = false;
     worksStart.disabled = false;

@@ -1,8 +1,11 @@
 """隔离服务及 GPU 的功能页离线访问、生成检查和服务恢复验收。"""
+import json
 import threading
 from http.server import ThreadingHTTPServer
 
 from tests.test_cloud_h3_browser import BRIDGE, ROOT, Handler, sync_playwright
+from tests.test_image_studio_viewer_browser import expect
+from tests.test_workflow_picker_browser import catalog
 
 
 class OfflineHandler(Handler):
@@ -11,8 +14,10 @@ class OfflineHandler(Handler):
             bridge = BRIDGE + """<script>
               const originalInvoke=window.__TAURI__.core.invoke;
               window.__TAURI__.core.invoke=async(command,args={})=>{
-                if(command==='service_status')return {running:window.__serviceRunning,web_url:window.__apiBase||location.origin};
-                if(command==='start_service'){window.__commands.push(command);window.__serviceRunning=true;return {status:{running:true,web_url:window.__apiBase||location.origin}};}
+                if(['service_status','service_endpoint'].includes(command))return {running:window.__serviceRunning,web_url:window.__apiBase||location.origin};
+                if(command==='start_service'){window.__commands.push(command);await window.fixtureStart();window.__serviceRunning=true;return {status:{running:true,web_url:window.__apiBase||location.origin}};}
+                if(command==='workflow_center'&&args.request?.action==='offline_choices')return window.__localChoices;
+                if(command==='get_assistant_settings')return {enabled:false};
                 if(command==='list_local_works')return {items:[{id:'offline',filename:'offline.mp4',localPath:'C:/test/offline.mp4',offline:true}],total:1};
                 return originalInvoke(command,args);
               };
@@ -33,6 +38,15 @@ def test_offline_pages_and_generation_checks():
     evidence.mkdir(parents=True, exist_ok=True)
     running = False
     submissions = []
+    images = catalog('图片') + [{'id':'custom-krea','type':'图片','family':'Krea2','name':'本机 Krea 预设','steps':17,'supported':True}]
+    videos = [row for row in catalog('视频') if not row.get('nsfw')]
+    choices = {'defaults':{'图片':'','视频':''},'workflows':images+videos}
+    offline_choices = {**choices,'workflows':[{**row,'ready':None} for row in choices['workflows']]}
+
+    def start_service():
+        nonlocal running
+        running = True
+
     try:
         with sync_playwright() as pw:
             browser = pw.chromium.launch(channel='msedge', headless=True)
@@ -40,12 +54,11 @@ def test_offline_pages_and_generation_checks():
             errors, dialogs = [], []
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.on('dialog', lambda dialog: (dialogs.append(dialog.message), dialog.dismiss()))
+            page.expose_function('fixtureStart', start_service)
+            page.add_init_script('window.__localChoices = '+json.dumps(offline_choices))
 
             def api(route):
                 path = route.request.url.split('?')[0]
-                if path.endswith('/clone/assets'):
-                    route.fulfill(json={'id':'fixture-video'})
-                    return
                 if not running:
                     route.abort('connectionrefused')
                     return
@@ -57,8 +70,8 @@ def test_offline_pages_and_generation_checks():
                     submissions.append((path, route.request.post_data_json))
                 if path.endswith('/compile-prompt'):
                     route.fulfill(json={'prompt':route.request.post_data_json['prompt'], 'optimizer':{'source':'template'}, 'manifest':[]})
-                elif path.endswith('/tasks/generate-prepared'):
-                    route.fulfill(json={'id':'clone-ok', 'status':'queued'})
+                elif path.endswith('/workflows'):
+                    route.fulfill(json=choices)
                 elif path.endswith('/image-studio/jobs'):
                     route.fulfill(json={'id':'image-ok'} if route.request.method == 'POST' else {'jobs':[]})
                 elif path.endswith('/image-studio/images'):
@@ -76,7 +89,7 @@ def test_offline_pages_and_generation_checks():
 
             page.route('**/api/**', api)
             page.goto(f'http://127.0.0.1:{server.server_port}/')
-            for target in ('image', 'workbench', 'clone', 'works'):
+            for target in ('image', 'workbench', 'works'):
                 page.locator(f'.dock [data-target="{target}"]').click()
                 assert page.locator(f'[data-page="{target}"]').is_visible()
             page.wait_for_function("document.querySelector('.works-grid').textContent.includes('offline.mp4')")
@@ -84,54 +97,55 @@ def test_offline_pages_and_generation_checks():
             assert not page.evaluate("window.__commands.filter(x=>['start_service','start_aux_service','restart_service'].includes(x))")
             page.locator('.dock [data-target="image"]').click()
             image = page.frame_locator('.image-studio-frame')
+            expect(image.locator('#imageWorkflow option[value="custom-krea"]')).to_have_count(1)
+            image.get_by_role('button',name='图片生成工作流',exact=True).click()
+            menu = image.get_by_role('dialog',name='选择图片生成工作流',exact=True)
+            expect(menu.get_by_role('group')).to_have_count(5)
+            assert menu.get_by_role('group').evaluate_all('groups=>groups.map(group=>group.getAttribute("aria-label"))') == ['Qwen 2.1','H3 Image','Krea2','MOSS','可选工作流']
+            optional = menu.get_by_role('button',name='可选工作流',exact=True)
+            expect(optional).to_have_attribute('aria-expanded','false')
+            optional.click()
+            expect(menu.locator('[data-workflow-value="zit-i2i"]')).to_be_visible()
+            assert set(menu.locator('[data-workflow-value]').evaluate_all('rows=>rows.map(row=>row.dataset.workflowValue)')) == {'',*(row['id'] for row in images)}
+            menu.locator('[data-workflow-value="custom-krea"] .workflow-picker-choice').click()
+            expect(image.locator('#steps')).to_have_value('17')
+            image.locator('#generate').click()
+            dialog = image.get_by_role('dialog',name='生成服务未启动')
+            dialog.get_by_role('button',name='取消',exact=True).click()
+            expect(dialog).to_have_count(0)
+            assert not submissions and not running
             image.locator('#prompt-editor').fill('保留的图片草稿')
             assert not errors, errors
             assert image.locator('#form').evaluate('el=>el.checkValidity()'), image.locator('#form').evaluate('el=>[...el.elements].filter(x=>x.validity&&!x.validity.valid).map(x=>[x.id,x.value,x.validationMessage])')
-            with page.expect_event('dialog'):
-                image.locator('#generate').click()
-            assert len(dialogs) == 1 and '后端服务未启动' in dialogs[-1]
-            assert image.locator('#prompt').input_value() == '保留的图片草稿'
-            page.screenshot(path=str(evidence / 'image-offline.png'))
             page.locator('.dock [data-target="workbench"]').click()
-            page.locator('.reference-editor').fill('保留的视频草稿')
-            with page.expect_event('dialog'):
-                page.locator('.generate').click()
-            assert len(dialogs) == 2 and '后端服务未启动' in dialogs[-1]
-            page.locator('.dock [data-target="clone"]').click()
-            clone = page.frame_locator('.clone-center-frame')
-            clone.locator('#supplement-editor').fill('保留的克隆草稿')
-            clone.locator('#videoFile').set_input_files(str(ROOT / 'prototypes/clone-center/assets/sample.mp4'))
-            with page.expect_event('dialog'):
-                clone.locator('#generate').click()
-            assert len(dialogs) == 3 and '后端服务未启动' in dialogs[-1]
+            page.get_by_role('button',name='视频生成工作流',exact=True).click()
+            expect(page.locator('.workflow-picker-menu:visible [data-workflow-value="h3-ref-turbo4-flow"]')).to_be_visible()
+            page.keyboard.press('Escape')
+            page.locator('#creation-prompt-editor').fill('保留的视频草稿')
+            page.locator('.generate').click()
+            page.get_by_role('dialog',name='生成服务未启动').get_by_role('button',name='取消',exact=True).click()
             assert not submissions
-            assert clone.locator('#supplement').input_value() == '保留的克隆草稿'
-            assert clone.locator('#steps').get_attribute('min') == '4'
-            page.screenshot(path=str(evidence / 'clone-offline.png'))
-            # 手动启动服务，模拟 Rust 发出的连接同步事件；不重载 iframe。
-            running = True
-            page.evaluate("window.__apiBase='http://127.0.0.1:17860'")
-            page.locator('.dock [data-target="overview"]').click()
-            page.locator('.start-service').click()
-            page.evaluate("window.dispatchEvent(new Event('workbench-service-changed'))")
-            page.locator('.dock [data-target="clone"]').click()
-            assert clone.locator('#supplement').input_value() == '保留的克隆草稿'
-            clone.locator('#steps').evaluate("el=>el.value='8'")
-            with page.expect_response('**/api/clone/tasks/generate-prepared'):
-                clone.locator('#generate').click()
-            assert any(path.endswith('/tasks/generate-prepared') and body['steps'] == 8 for path, body in submissions)
             page.locator('.dock [data-target="image"]').click()
-            assert image.locator('#prompt').input_value() == '保留的图片草稿'
             image.locator('#generate').click()
-            image.locator('#notice').filter(has_text='图片任务已加入').wait_for()
-            assert any(path.endswith('/image-studio/jobs') and body['prompt'] == '保留的图片草稿' for path, body in submissions)
+            expect(dialog).to_be_visible()
+            page.screenshot(path=str(evidence / 'image-offline.png'))
+            page.evaluate("window.__apiBase='http://127.0.0.1:17860'")
+            dialog.get_by_role('button',name='启动生成服务',exact=True).click()
+            expect(dialog).to_have_count(0)
+            assert running and not submissions
+            assert page.evaluate("window.__commands.filter(x=>x==='start_service').length") == 1
+            assert image.locator('#prompt').input_value() == '保留的图片草稿'
+            expect(image.locator('#imageWorkflow')).to_have_value('custom-krea')
+            with page.expect_response(lambda r:r.request.method=='POST' and r.url.endswith('/api/image-studio/jobs')):
+                image.locator('#generate').click()
+            assert any(path.endswith('/image-studio/jobs') and body['prompt'] == '保留的图片草稿' and body['workflow_id']=='custom-krea' for path, body in submissions)
             image.locator('[data-image-id="fixture"]').click()
             assert image.locator('#preview').get_attribute('src') == 'http://127.0.0.1:17860/api/image-studio/images/fixture/file'
             page.locator('.dock [data-target="workbench"]').click()
             assert page.locator('.work-prompt').input_value() == '保留的视频草稿'
             with page.expect_response('**/api/generate-upload'):
                 page.locator('.generate').click()
-            assert len(dialogs) == 3, dialogs
+            assert not dialogs, dialogs
             # 云端视频无需本地服务。
             running = False
             page.evaluate('window.__serviceRunning=false')
@@ -141,7 +155,7 @@ def test_offline_pages_and_generation_checks():
             page.locator('.dock [data-target="workbench"]').click()
             page.locator('.generate').click()
             page.wait_for_function('window.__submitted!==null')
-            assert len(dialogs) == 3 and not errors, (dialogs, errors)
+            assert not dialogs and not errors, (dialogs, errors)
             browser.close()
     finally:
         server.shutdown()

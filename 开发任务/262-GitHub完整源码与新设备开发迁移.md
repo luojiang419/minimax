@@ -2,12 +2,31 @@
 
 # GitHub 完整源码与新设备开发迁移
 
-状态：2026-11-29 全部源代码与文档及381个本地分支已成功推送GitHub，远程提交逐项核对一致。
-下一步：新设备按迁移文档克隆 `sync/source-20261129`，或选择最新累计发布分支恢复已发布源码。
-TODO：无本轮源码同步遗留；各开发分支原有功能 TODO 和人工验收边界仍以对应任务文档为准。
-最近验证：2026-11-29 主工作区159个文件已纳入快照；68份Python AST、10份JSON、19份JavaScript语法检查及3张图片提交字节核对通过。待推送历史1452个blob（1444份文本）扫描发现22处测试夹具，逐项核对无真实凭据；未发现超过50MiB的新增blob。6个独立工作树快照已保存，原工作树与index状态逐项核对保持不变。未运行完整功能回归。
-Branch/Commit：当前 `sync/source-20261129`，源码快照提交 `34d9dfcc`；原主工作区分支 `feat/youyun-workbench-web` / `756a185f` 保留。最新公开累计发布分支 `release/workbench-0.4.199-upgrade-lifecycle` / `7821c708`。
-阻塞：暂无。
+状态：2026-12-01 已推送当前源码、任务文档及 413 个本地分支，GitHub 分支提交逐一核对一致。
+下一步：用 `git clone --branch sync/source-20261201 https://github.com/luojiang419/minimax.git` 恢复当前工作区快照，或按需要选择下表中的独立快照及累计发布分支。
+TODO：各功能的开发与验收进度见对应任务文档。
+最近验证：新增快照的 48 份 Python、37 份 JavaScript、12 份 JSON 验证通过，快照 diff 无空白错误。检查待推送历史中的 552 个新增 Git blob，42 处匹配均位于测试数据，未发现实际凭据或超过 50 MiB 的新增文件。
+分支与提交：源码快照 `sync/source-20261201` / `9576b0ee`，主工作区保留 `feat/launcher-latest-deployment` / `af04e594`。默认分支 `main` 快进至 `394c3a61`。最新公开累计发布分支 `release/workbench-0.4.203-cluster-only` / `c71564e5`。
+阻塞：20 个历史工作树目录已不存在，无法读取其可能残留的未提交文件。其已提交历史仍由本地分支覆盖并同步至 GitHub。
+
+## 2026-12-01 全部源码与任务文档同步
+
+- `git push --atomic --all origin` 一次成功，新建 31 个远程分支，正常快进 2 个。GitHub 共 415 个分支，本地 413 个分支的提交 SHA 全部匹配，保留 2 个仅远程存在的分支。
+- 核对 94 个可读工作树，原工作树的 HEAD 和 Git 状态一致。5 个独立工作树的当前内容与既有快照相同，复用已推送的快照。两个旧工作树中相同的批量缺失文件仍保存在其历史提交中。
+- 本轮为源码同步。安装包构建、软件发布和完整功能回归均未执行。
+
+| 快照分支 | 源码提交 | 文件变化数 |
+| --- | --- | --- |
+| `sync/source-20261201` | `9576b0ee` | 85 |
+| `sync/release-workbench-0.4.184-arm64-python-bootstrap-20261201` | `4779e32b` | 17 |
+| `sync/fix-tray-start-stop-toggle-20261201` | `e3f6e0d7` | 1 |
+| `sync/local356-eb5cc1f8-20261201` | `23f9cdfb` | 7 |
+| `sync/release-workbench-0.4.173-workflow-picker-20261201` | `4b9661eb` | 58 |
+| `sync/feat-linux-portable-deployment-20261201` | `ff52376d` | 2 |
+| `sync/build-local-assistant-queue-20261130-20261201` | `f0488647` | 7 |
+| `sync/deploy-youyun-workbench-20261201-20261201` | `95d1af45` | 11 |
+| `sync/fix-n004-public-settings-layout-20261201` | `3cdb1965` | 9 |
+| `sync/video-comparison-cache-build-60d7c7dc-20261201` | `13175847` | 6 |
 
 ## 2026-11-29 全部源码与文档同步
 

@@ -8,7 +8,7 @@ import pytest
 
 from app import prompt_optimizer
 from app import workflow_prompt_resources as resources
-from app.moody_video import build, parameters
+from app.moody_video import build, build_linux, parameters
 from app.workflow_wildcards import expand
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -127,3 +127,15 @@ def test_slop_preserves_director_encoder_and_author_sampling():
     assert graph['9']['inputs']['scheduler'] == 'simple'
     assert graph['17']['inputs']['sampler_name'] == 'res_multistep'
     assert '503' not in graph and '504' not in graph
+
+
+def test_linux_moody_uses_one_cuda_node_for_resize_and_interpolation():
+    values = parameters({'scale': 1.5, 'multiplier': 2, 'speed': 1.25})
+    graph = build_linux(ROOT, 'source.mp4', Path('/models/rife49.pth'), values, 'MoodyFPS/task')
+    assert graph['2'] == {'class_type': 'MiniMaxMoodyGPU', 'inputs': {
+        'frames': ['4', 0], 'model_path': str(Path('/models/rife49.pth')),
+        'scale': 1.5, 'multiplier': ['10', 0],
+    }}
+    assert '42' not in graph
+    assert graph['3']['inputs']['images'] == ['2', 0]
+    assert graph['62']['inputs']['value'] == 1.25

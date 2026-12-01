@@ -152,6 +152,7 @@ config/moss-runtime.json
 config/remote-node-sources.json
 config/cluster.json
 config/lan-collaboration.json
+config/lan-worker-keys.json
 config/remote-node-sources.json.bak
 config/remote-node-tasks.json
 config/remote-node-tasks.json.bak

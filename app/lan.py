@@ -42,6 +42,7 @@ class LanRuntime:
         self.image_studio, self.clone_manager = image_studio, clone_manager
         self.busy_extra = busy_extra
         self.config = LanConfig(self.root)
+        self.worker_key = self.worker_keys().get('worker_key', '')
         self.store = CollaborationStore(self.root)
         self.storage = LanStorage(self, input_dir, output_dir)
         self.execution_lock = threading.RLock()
@@ -57,6 +58,10 @@ class LanRuntime:
         self.listener_thread = None
         self.discovery = LanDiscovery(self.info, port=int(os.environ.get('MINIMAX_LAN_DISCOVERY_PORT', '47863')))
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def worker_keys(self):
+        path = self.root / 'config/lan-worker-keys.json'
+        return json.loads(path.read_text(encoding='utf-8')) if path.is_file() else {}
 
     def local_assistant_info(self):
         from .assistant_settings import load_assistant_settings
@@ -75,7 +80,7 @@ class LanRuntime:
                 'address': address,
                 'port': self.port, 'busy': self.busy(), 'assistant_available': self.local_assistant_info()['enabled'],
                 'assistant_running': self.assistant_active, 'assistant_local': uses_local_model(self.root),
-                'compute_enabled': data['compute_enabled'] and not (data['server'] or self.config.cluster_only),
+                'compute_enabled': bool(self.worker_key) or data['compute_enabled'] and not (data['server'] or self.config.cluster_only),
                 'shared_directory': data['shared_directory'], 'cluster_only': self.config.cluster_only}
 
     def busy(self):
@@ -111,6 +116,10 @@ class LanRuntime:
                     if node['id'] != cluster['node_id'] and node.get('gpu') and node.get('enabled', True):
                         nodes.append({'base_url': node['public_url'].rstrip('/'),
                                       'device_name': node.get('name', node['id']), 'cluster_key': cluster['secret'], 'configured': True})
+        keys = self.worker_keys().get('nodes', {})
+        for node in nodes:
+            if key := keys.get(node['base_url']):
+                node['cluster_key'] = key
         return list({node['base_url']: node for node in nodes}.values())
 
     def connected_server(self):
@@ -423,6 +432,10 @@ class LanRuntime:
     def guard_worker(self, request):
         if hmac.compare_digest(request.headers.get('x-minimax-lan-execute', ''), self.internal_key):
             return
+        if self.worker_key:
+            if hmac.compare_digest(request.headers.get('x-minimax-cluster-key', ''), self.worker_key):
+                return
+            raise HTTPException(403, '集群算力节点访问密钥无效')
         cluster_path = self.root / 'config/cluster.json'
         if cluster_path.exists():
             cluster = json.loads(cluster_path.read_text(encoding='utf-8-sig'))
@@ -452,6 +465,8 @@ class LanRuntime:
         self.listener_thread.start()
 
     def start(self, app):
+        if self.worker_key:
+            return
         if self.config.data['compute_enabled'] or self.config.data['server_enabled']:
             self.start_listener(app)
         self.discovery.start()
@@ -920,6 +935,12 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
                 return await call_next(request)
             if not runtime.listener_server:
                 runtime.local_url = f"http://127.0.0.1:{request.scope.get('server', ('', 7860))[1]}"
+            if runtime.worker_key:
+                if path == '/api/lan/info' or path.startswith('/api/lan/worker/'):
+                    runtime.guard_worker(request)
+                elif path.startswith('/api/lan/'):
+                    raise HTTPException(404, '当前设备仅提供集群算力执行')
+                return await call_next(request)
             # 本地管理接口、身份发现与节点执行保持属于当前设备，连接后生成接口统一代理到服务器。
             local_path = path.startswith(('/api/lan/local/', '/api/lan/worker/')) or path in {'/api/lan/info', '/api/lan/session'}
             server = runtime.connected_server()

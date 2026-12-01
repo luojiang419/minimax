@@ -199,14 +199,58 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
   window.addEventListener('pagehide',()=>clearInterval(timer),{once:true});
 
   const storage=root.querySelector('[data-setting-pane="works-storage"]');
-  storage.innerHTML='<h2>作品保存位置</h2><p class="subtitle">支持本地硬盘、网络驱动器和局域网共享目录。服务器作品统一保存在此。</p><label class="setting"><span>本机保存目录</span><input name="works_directory" placeholder="D:\\作品 或 \\\\192.168.1.10\\团队作品"></label><label class="setting"><span>其他设备访问路径</span><input name="shared_directory" placeholder="\\\\192.168.1.10\\团队作品"></label><p class="subtitle">服务器本机盘符与客户端共享路径可分别设置。客户端打开路径时使用共享访问路径。</p><button class="primary" data-save-storage>保存位置</button><p role="status"></p>';
-  storage.querySelector('[data-save-storage]').onclick=async()=>{
-    try {await post('/api/lan/local/storage',Object.fromEntries([...storage.querySelectorAll('input')].map(input=>[input.name,input.value])));storage.querySelector('[role=status]').textContent='保存成功，后续作品使用新目录';await load();}
-    catch(error){storage.querySelector('[role=status]').textContent=error.message;}
+  const storageStyle=document.createElement('link');
+  storageStyle.rel='stylesheet';
+  storageStyle.href=new URL('./works-storage.css',import.meta.url).href;
+  document.head.append(storageStyle);
+  storage.innerHTML=String.raw`
+    <header class="settings-pane-head works-storage-heading">
+      <div>
+        <h2>作品保存位置</h2>
+        <p>设置新作品存放的位置，以及协作设备打开作品时使用的路径。</p>
+      </div>
+    </header>
+    <form class="works-storage-form">
+      <div class="works-storage-locations">
+        <section class="setting works-storage-location">
+          <label for="works-storage-directory"><strong>本机保存目录</strong></label>
+          <p id="works-storage-directory-help">支持本地磁盘、网络驱动器和局域网共享目录。</p>
+          <input id="works-storage-directory" name="works_directory" type="text" dir="ltr"
+            aria-describedby="works-storage-directory-help" autocomplete="off" spellcheck="false"
+            placeholder="D:\作品 或 /data/works">
+        </section>
+        <section class="setting works-storage-location">
+          <label for="works-storage-shared-directory"><strong>其他设备访问路径</strong></label>
+          <p id="works-storage-shared-help">填写团队可访问的共享路径，可与本机保存目录不同。</p>
+          <input id="works-storage-shared-directory" name="shared_directory" type="text" dir="ltr"
+            aria-describedby="works-storage-shared-help" autocomplete="off" spellcheck="false"
+            placeholder="\\192.168.1.10\团队作品">
+        </section>
+      </div>
+      <footer class="works-storage-actions">
+        <p class="works-storage-status" role="status">保存位置仅影响之后生成的作品。</p>
+        <button class="primary" type="submit" data-save-storage>保存位置</button>
+      </footer>
+    </form>`;
+  const storageForm=storage.querySelector('form');
+  const storageStatus=storageForm.querySelector('[role=status]');
+  storageForm.onsubmit=async event=>{
+    event.preventDefault();
+    storageStatus.dataset.result='';
+    storageStatus.textContent='正在保存…';
+    try {
+      await post('/api/lan/local/storage',Object.fromEntries(new FormData(storageForm)));
+      storageStatus.dataset.result='success';
+      storageStatus.textContent='已保存，新作品将使用更新后的目录。';
+      await load();
+    } catch(error) {
+      storageStatus.dataset.result='error';
+      storageStatus.textContent=error.message;
+    }
   };
   const cache=root.querySelector('[data-setting-pane="upload-cache"]');
   cache.innerHTML='<h2>缓存管理</h2><p class="subtitle">管理本机为上传服务器准备的素材缓存。</p><p data-cache-info></p><button class="secondary" data-cache-refresh>刷新</button> <button class="secondary" data-cache-clear>清理上传缓存</button><p class="subtitle">清理范围仅为工作台的上传缓存目录，原始素材和已保存作品保留。</p><p role="status"></p>';
-  async function loadStorage(){const values=await request('/api/lan/local/storage');for(const input of storage.querySelectorAll('input'))input.value=values[input.name]||'';}
+  async function loadStorage(){const values=await request('/api/lan/local/storage');for(const input of storageForm.querySelectorAll('input'))input.value=values[input.name]||'';}
   async function loadCache(){const data=await request('/api/lan/local/cache');cache.querySelector('[data-cache-info]').textContent=`${data.count} 个缓存文件 · ${(data.bytes/1024/1024).toFixed(1)} MB`;}
   cache.querySelector('[data-cache-refresh]').onclick=action(loadCache);
   cache.querySelector('[data-cache-clear]').onclick=action(async()=>{await request('/api/lan/local/cache',{method:'DELETE'});await loadCache();cache.querySelector('[role=status]').textContent='本地上传缓存已清理';});

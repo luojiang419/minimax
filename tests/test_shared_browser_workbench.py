@@ -418,6 +418,42 @@ def test_browser_can_browse_all_settings_without_configuration_writes(studio):
     assert not dialogs,dialogs
 
 
+def test_works_storage_settings_fit_narrow_screens_and_save_both_paths(studio):
+    page,_,_,errors,dialogs=install(studio)
+    storage={'works_directory':r'D:\作品', 'shared_directory':r'\\studio\团队作品'}
+    saves=[]
+
+    def storage_api(route):
+        if route.request.method == 'POST':
+            saves.append(route.request.post_data_json)
+            storage.update(saves[-1])
+        route.fulfill(json=storage)
+
+    page.route('**/api/lan/local/storage', storage_api)
+    page.set_viewport_size({'width':1560,'height':900})
+    page.locator('.dock [data-target="settings"]').click()
+    page.locator('.settings-search').fill('本机保存目录')
+    page.locator('.settings-search-results button').first.click()
+    local=page.get_by_label('本机保存目录',exact=True)
+    shared=page.get_by_label('其他设备访问路径',exact=True)
+    expect(local).to_have_value(storage['works_directory'])
+    expect(shared).to_have_value(storage['shared_directory'])
+    assert abs(local.bounding_box()['y'] - shared.bounding_box()['y']) < 2
+
+    page.set_viewport_size({'width':390,'height':844})
+    assert local.bounding_box()['y'] < shared.bounding_box()['y']
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    new_paths={'works_directory':r'D:\项目\长片成片\2026\制作组\最终版本',
+               'shared_directory':r'\\studio\项目\长片成片\最终版本'}
+    local.fill(new_paths['works_directory'])
+    shared.fill(new_paths['shared_directory'])
+    shared.press('Enter')
+    expect(page.locator('.works-storage-status')).to_contain_text('已保存')
+    assert saves == [new_paths]
+    assert not errors,errors
+    assert not dialogs,dialogs
+
+
 def test_running_older_service_supports_same_ui_without_restart(studio):
     page,_,data,errors,dialogs=install(studio,compatibility=True)
     page.locator('.dock [data-target="works"]').click()

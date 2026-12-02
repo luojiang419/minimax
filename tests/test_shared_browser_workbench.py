@@ -611,6 +611,36 @@ def test_model_provisioning_and_verification_percentage_in_center(studio):
     assert not errors,errors
 
 
+def test_cloud_video_retention_options_save_and_reload(studio):
+    page, _, _, errors, _ = install(studio)
+    policy = {'hours':0}
+    page.route('**/api/workbench/command/storage_paths', lambda route:route.fulfill(json={
+        'output':'test/output','database':'test/jobs.sqlite3','video_retention_hours':policy['hours']}))
+
+    def save(route):
+        policy.update(route.request.post_data_json)
+        route.fulfill(json=policy)
+
+    page.route('**/api/workbench/command/set_video_retention', save)
+    page.locator('.dock [data-target="settings"]').click()
+    page.locator('[data-setting="files"]').click()
+    select = page.get_by_role('combobox', name='云端视频自动清理')
+    expect(select).to_have_value('0')
+    assert select.locator('option:not([disabled])').all_text_contents() == [
+        '不清理', '2 小时', '4 小时', '6 小时', '12 小时',
+    ]
+    for hours in (2,4,6,12,0):
+        with page.expect_response('**/api/workbench/command/set_video_retention'):
+            select.select_option(str(hours))
+        expect(page.locator('.video-retention-state')).to_have_text('已保存')
+        assert policy == {'hours':hours}
+    page.reload()
+    page.locator('.dock [data-target="settings"]').click()
+    page.locator('[data-setting="files"]').click()
+    expect(select).to_have_value('0')
+    assert not errors
+
+
 def test_nsfw_setting_refreshes_video_workflow_menu(studio):
     page, _, data, errors, _ = install(studio)
     adult = {"id": "mystic-fl-flow", "name": "Mystic", "type": "视频", "ready": True,

@@ -1,9 +1,11 @@
 """远程下载确认协议：服务端签发文件收据，客户端落盘核验后才允许清理。"""
 import hashlib
+import json
 import re
 import secrets
 import time
 from pathlib import Path
+from threading import Lock
 from urllib.parse import unquote, quote
 
 from fastapi import APIRouter, HTTPException, Request
@@ -12,8 +14,28 @@ from fastapi import APIRouter, HTTPException, Request
 class VideoRetention:
     def __init__(self, root, store, output_dir):
         self.store, self.output_dir = store, Path(output_dir)
-        self.enabled = (Path(root) / 'config/retain-transferred-videos').is_file()
+        config = Path(root) / 'config'
+        self.policy = config / 'video-retention.json'
+        self.lock = Lock()
+        if self.policy.is_file():
+            self.hours = json.loads(self.policy.read_text(encoding='utf-8'))['hours']
+        else:
+            self.hours = 2 if (config / 'retain-transferred-videos').is_file() else None
         self.next_sweep = 0
+
+    @property
+    def enabled(self):
+        return self.hours is not None
+
+    def set_hours(self, hours):
+        if type(hours) is not int or hours not in {0, 2, 4, 6, 12}:
+            raise ValueError('自动清理时长须为 2、4、6、12 小时或不清理')
+        from .browser_settings import write_json
+        with self.lock:
+            write_json(self.policy, {'hours': hours})
+            self.hours = hours
+            self.next_sweep = 0
+        return {'hours': hours}
 
     def path(self, output):
         filename = unquote(output.removeprefix('/outputs/'))
@@ -33,7 +55,7 @@ class VideoRetention:
             if not self.store.get('video-cleanup', key):
                 finished = completed_at or (path.stat().st_mtime if path.is_file() else now)
                 self.store.save('video-cleanup', key, {'key':key, 'name':path.name, 'sha256':receipt['sha256'],
-                    'size':receipt['size'], 'cleanup_at':max(now, finished + 7200)})
+                    'size':receipt['size'], 'finished_at':finished})
         for task_id in task_ids:
             if not self.store.get('retrieved-videos', task_id):
                 self.store.save('retrieved-videos', task_id, {'id': task_id, 'received_at': now})
@@ -47,17 +69,21 @@ class VideoRetention:
 
     def sweep(self, now=None):
         now = time.time() if now is None else now
-        if not self.enabled or now < self.next_sweep:
-            return
-        self.next_sweep = now + 60
         from .lan_storage import file_digest
-        for row in self.store.rows('video-cleanup'):
-            if row['cleanup_at'] > now:
-                continue
-            path = self.output_dir / row['name']
-            if path.is_file() and path.stat().st_size == row['size'] and file_digest(path) == row['sha256']:
-                path.unlink(missing_ok=True)
-            self.store.delete('video-cleanup', row['key'])
+        with self.lock:
+            if not self.hours or now < self.next_sweep:
+                return
+            self.next_sweep = now + 60
+            for row in self.store.rows('video-cleanup'):
+                path = self.output_dir / row['name']
+                if path.is_file():
+                    stat = path.stat()
+                    finished = row.get('finished_at', stat.st_mtime)
+                    if finished + self.hours * 3600 > now:
+                        continue
+                    if stat.st_size == row['size'] and file_digest(path) == row['sha256']:
+                        path.unlink(missing_ok=True)
+                self.store.delete('video-cleanup', row['key'])
 
 
 def install_transfer(app, runtime):

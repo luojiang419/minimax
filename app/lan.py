@@ -476,8 +476,7 @@ class LanRuntime:
 
     def start(self, app):
         if self.worker_key:
-            if self.retention.enabled:
-                self.broker.start()
+            self.broker.start()
             return
         if self.config.data['compute_enabled'] or self.config.data['server_enabled']:
             self.start_listener(app)

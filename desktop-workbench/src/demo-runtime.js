@@ -4183,6 +4183,11 @@ async function loadStorageSettings() {
     const [paths, cache, settings] = await Promise.all([invoke("storage_paths"), invoke("reference_image_cache_status"), invoke("get_panel_settings")]);
     qs(".storage-output-path").textContent = paths.output;
     qs(".storage-database-path").textContent = paths.database;
+    const retention = qs('.video-retention-hours');
+    if (!retention.disabled) {
+      qs('.video-retention-setting').hidden = !Object.hasOwn(paths, 'video_retention_hours');
+      retention.value = retention.dataset.saved = String(paths.video_retention_hours ?? '');
+    }
     renderDownloadSettings(settings);
     const stale = cache.buckets?.find((bucket) => bucket.id === "h3-refs-stale");
     const copy = qs(".storage-clear-refs").parentElement.querySelector("small");
@@ -4337,6 +4342,22 @@ function bindRemainingSettings() {
     renderDownloadSettings(await invoke("pick_download_directory"));
   });
   qs(".storage-open-data").addEventListener("click", () => invoke("open_data_directory"));
+  qs('.video-retention-hours').addEventListener('change', async event => {
+    const select = event.currentTarget;
+    const state = qs('.video-retention-state');
+    select.disabled = true;
+    state.textContent = '';
+    try {
+      const saved = await invoke('set_video_retention', {hours:Number(select.value)});
+      select.value = select.dataset.saved = String(saved.hours);
+      state.textContent = '已保存';
+    } catch (error) {
+      select.value = select.dataset.saved;
+      state.textContent = `保存失败：${error.message || error}`;
+    } finally {
+      select.disabled = false;
+    }
+  });
   qs(".storage-clear-refs").addEventListener("click", async () => {
     if (!window.confirm("仅删除没有被作品或任务引用的参考图片，是否继续？")) return;
     await invoke("clear_reference_image_cache");

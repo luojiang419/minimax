@@ -4094,6 +4094,21 @@
             </section>
             <section class="settings-section">
               <h2>缓存</h2>
+              <div class="setting video-retention-setting" hidden>
+                <div>
+                  <strong>云端视频自动清理</strong>
+                  <small>仅清理已确认取回的视频及超分成片，从成片完成时开始计时</small>
+                  <small class="video-retention-state" role="status"></small>
+                </div>
+                <select class="video-retention-hours" aria-label="云端视频自动清理">
+                  <option value="" disabled hidden>请选择</option>
+                  <option value="0">不清理</option>
+                  <option value="2">2 小时</option>
+                  <option value="4">4 小时</option>
+                  <option value="6">6 小时</option>
+                  <option value="12">12 小时</option>
+                </select>
+              </div>
               <div class="setting">
                 <div>
                   <strong>未引用参考图</strong

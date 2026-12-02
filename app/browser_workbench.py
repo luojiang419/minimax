@@ -94,7 +94,13 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
                 from .public_settings import is_owner
                 if not is_owner(request, root):
                     raise HTTPException(401, '请先使用实例管理码解锁设置')
+            retention = getattr(app.state, 'lan', None)
+            retention = retention.retention if retention is not None and (root / 'linux-version.json').is_file() else None
+            if command == 'set_video_retention' and retention is not None:
+                return retention.set_hours(args.get('hours'))
             result = browser_settings.execute(command, args, root,service_control=getattr(app.state,'managed_service',None))
+            if command == 'storage_paths' and retention is not None:
+                result['video_retention_hours'] = retention.hours
             return panel_settings() if command in browser_settings.SETTING_COMMANDS else result
         except KeyError as error:
             raise HTTPException(404,'接口不存在') from error

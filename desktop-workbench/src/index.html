@@ -1064,10 +1064,10 @@
     #minimax-plan .task-card {
       position: relative;
       display: grid;
-      grid-template-columns: 46px minmax(0, 1fr) auto;
+      grid-template-columns: 34px minmax(0, 1fr) auto;
       align-items: center;
-      gap: 9px;
-      padding: 11px;
+      gap: 6px 8px;
+      padding: 8px;
       border: 1px solid var(--mm-line);
       border-radius: 6px;
       background: var(--mm-field);
@@ -1080,8 +1080,8 @@
       box-shadow: inset 0 0 0 1px var(--mm-green);
     }
     #minimax-plan .task-thumbnail {
-      width: 46px;
-      height: 46px;
+      width: 34px;
+      height: 34px;
       display: grid;
       place-items: center;
       overflow: hidden;
@@ -1106,9 +1106,22 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    #minimax-plan .task-elapsed { margin-top:5px; color:var(--mm-muted); font-size:10px; }
-    #minimax-plan .task-elapsed:empty { display:none; }
-    #minimax-plan .task-meta {
+    #minimax-plan .task-heading { min-width: 0; display: grid; gap: 3px; }
+    #minimax-plan .task-heading-row { display: flex; align-items: center; gap: 6px; }
+    #minimax-plan .task-status { color: var(--mm-text); background: var(--mm-raised); border-radius: 4px; padding: 1px 5px; font-size: 10px; white-space: nowrap; }
+    #minimax-plan .task-elapsed { min-width: 0; overflow: hidden; color: var(--mm-muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+    #minimax-plan .task-elapsed:empty { display: none; }
+    #minimax-plan .task-body { grid-column: 1 / -1; min-width: 0; display: grid; gap: 5px; }
+    #minimax-plan .task-body:empty { display: none; }
+    #minimax-plan .task-spec-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; margin: 0; overflow: hidden; border: 1px solid var(--mm-line); border-radius: 6px; background: var(--mm-line); font-size: 11px; line-height: 1.35; }
+    #minimax-plan .task-spec-grid > div { display: flex; align-items: baseline; gap: 5px; min-width: 0; padding: 4px 6px; background: var(--mm-field); white-space: nowrap; }
+    #minimax-plan .task-spec-grid > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+    #minimax-plan .task-spec-grid dt { color: var(--mm-muted); }
+    #minimax-plan .task-spec-grid dd { min-width: 0; margin: 0; overflow: hidden; color: var(--mm-text); text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+    #minimax-plan .task-card-note { margin: 0; color: var(--mm-muted); font-size: 10px; overflow-wrap: anywhere; }
+    #minimax-plan .task-body .task-variants { margin: 0; }
+    #minimax-plan .task-body .task-meta { margin: 0; }
+    #minimax-plan .task-meta:not(.task-spec-grid) {
       display: flex;
       align-items: center;
       gap: 6px;
@@ -1494,7 +1507,6 @@
     #minimax-plan button:disabled { cursor:default; opacity:0.45; }
     #minimax-plan .work-card:focus-visible { outline:2px solid var(--mm-green); outline-offset:2px; }
     #minimax-plan .work-card { contain:layout paint; }
-    #minimax-plan .task-card { content-visibility:auto; contain-intrinsic-size:auto 86px; }
     #minimax-plan .thumbnail-fallback { display:grid; place-items:center; width:100%; height:100%; color:var(--mm-faint); font-size:11px; }
     #minimax-plan img[data-src]:not(.is-loaded) { opacity:0; }
     #minimax-plan .work-image:has(img[data-src]:not(.is-loaded)):after { content:"预览加载中"; position:absolute; font-size:11px; color:var(--mm-faint); }
@@ -2628,7 +2640,7 @@
       #minimax-plan .asset-remove { min-height: 0; }
       #minimax-plan .icon-btn { width: 36px; height: 36px; }
       #minimax-plan .task-card { padding: 12px; }
-      #minimax-plan .task-thumbnail { width: 52px; height: 52px; }
+      #minimax-plan .task-thumbnail { width: 34px; height: 34px; }
       #minimax-plan .asset-caption,
       #minimax-plan .asset-number,
       #minimax-plan .mention-menu small { font-size: 12px; }
@@ -2844,7 +2856,7 @@
         height: 18px;
       }
       #minimax-plan .task-card strong { font-size: 14px; }
-      #minimax-plan .task-meta { font-size: 12px; }
+      #minimax-plan .task-meta:not(.task-spec-grid) { font-size: 12px; }
       #minimax-plan .canvas-parameter > span,
       #minimax-plan .canvas-parameter :is(input, select, output, .workflow-picker-trigger),
       #minimax-plan .task-menu-panel button { font-size: 12px; }

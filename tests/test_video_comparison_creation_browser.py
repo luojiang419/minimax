@@ -214,7 +214,7 @@ def test_task_download_follows_selected_version(studio, tmp_path):
 
     job['steps']=12
     page.locator('.refresh-tasks').click()
-    expect(card.locator('.task-meta')).to_contain_text('12 Steps')
+    expect(card.locator('.task-spec-grid > div').filter(has_text='步数').locator('dd')).to_have_text('12')
     card.locator('strong').click()
     expect(enhanced_button).to_have_attribute('aria-pressed','true')
     expect(page.locator('.preview-media')).to_have_attribute('src',base+f'/outputs/{enhanced}')

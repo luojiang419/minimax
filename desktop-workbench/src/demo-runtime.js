@@ -17,7 +17,7 @@ import { bindQwenKeySettings } from './qwen-key-settings.js';
 import { readNativeMaterial, isNativeMaterial } from './clone-center/native-materials.js';
 import { prepareCloudReferenceVideo } from './clone-center/cloud-video.js';
 import { materialTemplate, materialReplacement } from './clone-center/material-template.js';
-import { bindResolutionSelectors, displayResolution, isSelectableResolution } from "./resolution-selectors.js";
+import { bindResolutionSelectors, displayResolution, isSelectableResolution, resolutionAspect } from "./resolution-selectors.js";
 import {taskTimeLabel} from './task-time.js';
 import { SubmissionQueue } from './submission-queue.js';
 import {uploadJson,uploadText} from './media-upload.js';
@@ -2394,6 +2394,7 @@ async function loadTasks() {
 }
 
 const taskTimeJobs = new Map();
+const taskCardNumber = new Intl.NumberFormat('zh-CN', {maximumFractionDigits: 1, useGrouping: false});
 function updateTaskTimes() {
   for (const element of qsa('.task-elapsed')) element.textContent=taskTimeLabel(taskTimeJobs.get(element.dataset.taskTimeId)||{});
 }
@@ -2403,6 +2404,65 @@ function archivedTaskLabel(job) {
   label.style.overflowWrap = 'anywhere';
   label.textContent = `已取回本地 · 任务号 ${job.id}`;
   return label;
+}
+
+function taskCardDetails(job) {
+  const resolution = displayResolution(job.resolution || '');
+  const size = resolution.match(/(\d+)\s*[x×]\s*(\d+)/i);
+  const area = size ? Number(size[1]) * Number(size[2]) / 1e6 : Number(resolution.match(/([\d.]+)\s*MP/i)?.[1]);
+  const duration = Number(job.duration);
+  const acceleration = {standard:'标准注意力',sage_attention:'SageAttention',turbo_8step:'Turbo LoRA',
+    turbo_8step_sage:'Turbo LoRA + SageAttention',vsa_4step:'FastH3 VSA'}[job.acceleration_mode];
+  const details = [
+    ['分辨率', size ? `${size[1]}×${size[2]}` : resolution],
+    ['画幅', job.ratio || resolutionAspect(resolution)],
+    ['时长', duration > 0 ? `${taskCardNumber.format(duration)} 秒` : ''],
+    ['步数', job.steps || ''],
+    ['模式', job.cloud ? '优云智算 H3' : job.mode ? (job.mode === 'references' ? '多参考' : '首尾帧') : ''],
+    ['像素', area > 0 ? `${taskCardNumber.format(area)} MP` : ''],
+    ['加速', acceleration],
+    ['节点', job.remoteNode ? job.source_code || job.source_name || computePool.label(job.sourceBase) : ''],
+  ];
+  const grid = document.createElement('dl');
+  grid.className = 'task-meta task-spec-grid';
+  grid.setAttribute('aria-label', '生成规格');
+  for (const [label, value] of details) {
+    if (!value) continue;
+    const cell = document.createElement('div');
+    const term = document.createElement('dt');
+    const definition = document.createElement('dd');
+    term.textContent = label;
+    definition.textContent = value;
+    definition.title = definition.textContent;
+    cell.append(term, definition);
+    grid.append(cell);
+  }
+  return grid;
+}
+
+function taskCardNote(job) {
+  const notes = [];
+  if (job.cloud && ['failed','error'].includes(job.status)) notes.push('点击查看失败原因');
+  else if (job.cloud && job.message) notes.push(job.message);
+  if (job.resolution_adjustment) notes.push('显存保护已降档');
+  if (job.remoteNode) {
+    const archive = job.localPath ? '已自动保存本机'
+      : job.archivedDeleted ? '本机视频已移除'
+      : job.mediaMissing ? '成片不可用'
+      : job.archiveError ? '保存待重试'
+      : job.status === 'done' ? '正在自动保存'
+      : job.status === 'unavailable' ? job.message : '任务已保存';
+    if (archive && !notes.includes(archive)) notes.push(archive);
+    if (job.archiveError) notes.push(job.archiveError);
+    if (job.remoteCleanupPending) notes.push(`云端待清理：${job.remoteCleanupError || '等待确认'}`);
+    else if (job.remoteCleaned) notes.push('云端已清理');
+  }
+  if (!notes.length) return null;
+  const note = document.createElement('div');
+  note.className = 'task-card-note';
+  note.textContent = notes.join(' · ');
+  note.title = [note.textContent, job.resolution_adjustment].filter(Boolean).join(' · ');
+  return note;
 }
 
 function renderTaskItems(items) {
@@ -2418,7 +2478,7 @@ function renderTaskItems(items) {
   runtime.autoUpscalesPending = items.some(job => job.upscale?.status === 'running' || ['queued','running'].includes(job.manualUpscale?.status));
   if (runtime.autoUpscalesPending && !wasUpscaling) queueMicrotask(() => tasksPoller.wake());
 
-  const signature = JSON.stringify(items.map((job) => [taskKey(job), job.kind, job.filename, job.execution_device, job.error, job.received_local, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.remoteCleanupPending, job.remoteCleanupError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, job.manualUpscale, upscaleRecord(job.id)]));
+  const signature = JSON.stringify(items.map((job) => [taskKey(job), job.kind, job.filename, job.execution_device, job.error, job.received_local, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.remoteCleanupPending, job.remoteCleanupError, job.output_available, job.mode, job.resolution, job.ratio, job.source_code, job.source_name, job.archivedDeleted, job.mediaMissing, job.remoteCleaned, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, job.manualUpscale, upscaleRecord(job.id)]));
   const active = items.filter((job) => job.cloud ? !['done','failed','error','canceled','cancelled'].includes(job.status) : ["queued", "running"].includes(job.status)).length;
   if (!["overview", "workbench"].includes(runtime.page)) return;
   qs(".task-count").textContent = active ? String(active) : "";
@@ -2429,7 +2489,7 @@ function renderTaskItems(items) {
   const previous = new Map([...list.children].map((card) => [card.dataset.taskKey, card]));
   const cards = [];
   for (const job of (runtime.page === "workbench" ? items : [])) {
-    const cardSignature = JSON.stringify([job.id, job.kind, job.filename, job.execution_device, job.error, job.received_local, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, job.manualUpscale, upscaleRecord(job.id)]);
+    const cardSignature = JSON.stringify([job.id, job.kind, job.filename, job.execution_device, job.error, job.received_local, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.remoteCleanupPending, job.remoteCleanupError, job.output_available, job.mode, job.resolution, job.ratio, job.source_code, job.source_name, job.archivedDeleted, job.mediaMissing, job.remoteCleaned, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, job.manualUpscale, upscaleRecord(job.id)]);
     const key = taskKey(job);
     const old = previous.get(key);
     if (old?.dataset.signature === cardSignature) { cards.push(old); previous.delete(key); continue; }
@@ -2467,24 +2527,33 @@ function renderTaskItems(items) {
     } else {
       thumbnail.textContent = taskStatusLabel(job);
     }
-    const copy = document.createElement("div");
+    const heading = document.createElement("div");
+    heading.className = "task-heading";
     const title = document.createElement("strong");
     const videoName = job.remoteNode && /^node-[a-f0-9]{32}\.mp4$/i.test(job.filename || '')
       ? job.source_filename || taskVideoName({output:job.output}) || taskVideoName(job)
       : taskVideoName(job);
     title.textContent = job.lan ? `${taskStatusLabel(job)} · ${job.device_name}` : videoName || `任务 ${job.id.replace(/^prepare-/, '').slice(0, 8)}`;
-    const meta = document.createElement("div");
-    meta.className = "task-meta";
-    const elapsed = document.createElement("div");
-    elapsed.className="task-elapsed";elapsed.dataset.taskTimeId=key;elapsed.textContent=taskTimeLabel(job);
-    meta.title = ["failed","error"].includes(job.status) ? "点击任务查看失败原因" : displayResolution(job.resolution_adjustment || "");
-    meta.textContent = job.cloud ? `${taskStatusLabel(job)} · 优云智算 H3 · ${job.resolution} · ${job.ratio} · ${displayVideoDuration(job.duration)}秒${['failed','error'].includes(job.status) ? ' · 点击查看失败原因' : job.message ? ` · ${job.message}` : ''}` : `${taskStatusLabel(job)} · ${job.mode === "references" ? "多参考" : "首尾帧"} · ${displayResolution(job.resolution || "-")} · ${displayVideoDuration(job.duration)}秒 · ${job.steps || "-"} Steps${job.resolution_adjustment ? " · 显存保护已降档" : ""}`;
-    const acceleration = {standard:'标准注意力',sage_attention:'SageAttention',turbo_8step:'Turbo LoRA',
-      turbo_8step_sage:'Turbo LoRA + SageAttention',vsa_4step:'FastH3 VSA'}[job.acceleration_mode];
-    if (acceleration) meta.textContent += ` · ${acceleration}`;
-    if(job.remoteNode)meta.textContent += ` · ${job.source_name||computePool.label(job.sourceBase)} · ${job.localPath?'已自动保存本机':job.archivedDeleted?'本机视频已移除':job.mediaMissing?'成片不可用':job.archiveError?'保存待重试':job.status==='done'?'正在自动保存':job.status==='unavailable'?job.message:'任务已保存'}${job.archiveError?` · ${job.archiveError}`:''}${job.remoteCleanupPending?` · 云端待清理：${job.remoteCleanupError||'等待确认'}`:job.remoteCleaned?' · 云端已清理':''}`;
-    copy.append(title, meta, elapsed);
-    if (job.received_local) copy.append(archivedTaskLabel(job));
+    title.title = title.textContent;
+    const summary = document.createElement('div');
+    summary.className = 'task-heading-row';
+    const status = document.createElement('span');
+    status.className = 'task-status';
+    status.textContent = taskStatusLabel(job);
+    const elapsed = document.createElement('span');
+    elapsed.className = 'task-elapsed';
+    elapsed.dataset.taskTimeId = key;
+    elapsed.textContent = taskTimeLabel(job);
+    summary.append(status, elapsed);
+    heading.append(title, summary);
+
+    const body = document.createElement('div');
+    body.className = 'task-body';
+    const details = taskCardDetails(job);
+    if (details.childElementCount) body.append(details);
+    const note = taskCardNote(job);
+    if (note) body.append(note);
+    if (job.received_local) body.append(archivedTaskLabel(job));
     if (job.status === 'done') {
       const variants = document.createElement('div');
       variants.className = 'task-variants';
@@ -2526,7 +2595,7 @@ function renderTaskItems(items) {
         create.addEventListener('click', event => { event.stopPropagation(); upscaleWork(job).catch(notifyError); });
         variants.append(create);
       }
-      if (variants.childElementCount) copy.append(variants);
+      if (variants.childElementCount) body.append(variants);
     }
     const action = document.createElement("button");
     action.className = "task-menu-trigger";
@@ -2540,8 +2609,8 @@ function renderTaskItems(items) {
       event.stopPropagation();
       openTaskMenu(job, action);
     });
-    if(job.lan){const owner=document.createElement('small');owner.textContent=job.user_name;owner.className='lan-task-owner';copy.append(owner);}
-    card.append(thumbnail, copy, action);
+    if(job.lan){const owner=document.createElement('small');owner.textContent=job.user_name;owner.className='lan-task-owner';body.append(owner);}
+    card.append(thumbnail, heading, action, body);
     cards.push(card);
   }
   if (runtime.page === "workbench") {

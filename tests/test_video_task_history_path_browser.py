@@ -17,7 +17,8 @@ def test_old_upscale_history_and_selected_version_path(online):
     upscaled = filename.replace('.mp4', '-dlss5-4x.mp4')
     original = {'id': 'original', 'status': 'done', 'created_at': 100, 'mode': 'references',
                 'output': '/outputs/' + filename, 'prompt': '测试生成提示词',
-                'resolution': '0.4MP 16:9 - 864x480', 'duration': 10, 'steps': 35}
+                'resolution': '0.41472MP 16:9 - 864x480', 'duration': 4.533333, 'steps': 35,
+                'elapsed_seconds': 216}
     phantom = {'id': 'file:' + upscaled, 'status': 'done', 'created_at': 200,
                'output': '/outputs/' + upscaled, 'duration': 0, 'steps': 0}
     pending = {'id': 'pending', 'status': 'queued', 'created_at': 300, 'steps': 20}
@@ -54,7 +55,17 @@ def test_old_upscale_history_and_selected_version_path(online):
             page.locator('.dock [data-target="workbench"]').click()
             card = page.locator('.task-card[data-job-id="original"]')
             expect(card).to_be_visible()
-            expect(card).to_contain_text('35 Steps')
+            grid = card.locator('.task-spec-grid')
+            expect(grid.locator('dd')).to_have_text(['864×480', '16:9', '4.5 秒', '35', '多参考', '0.4 MP'])
+            expect(card.locator('.task-heading .task-status')).to_have_text('已完成')
+            expect(card.locator('.task-heading .task-elapsed')).to_have_text('耗时 3 分 36 秒')
+            assert grid.locator('> div').evaluate_all("""cells => cells.every((cell, i) => {
+                const [label, value] = [...cell.children].map(node => node.getBoundingClientRect());
+                return label.top === value.top && value.right <= cell.getBoundingClientRect().right &&
+                    (i % 2 === 0 || cell.offsetTop === cells[i - 1].offsetTop);
+            })""")
+            if online:
+                expect(page.locator('.task-card[data-job-id="pending"] .task-elapsed')).to_be_hidden()
             expect(page.locator('.task-card')).to_have_count(2 if online else 1)
             expect(page.locator('.task-card[data-job-id^="file:"]')).to_have_count(0)
             card.locator('.task-menu-trigger').click()

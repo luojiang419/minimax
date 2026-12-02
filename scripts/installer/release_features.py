@@ -10,6 +10,11 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'archived-video-local-gpu-fallback': {
+        'app/lan.py': ('/upscale/availability', 'remote_available', 'runtime.execution_nodes()'),
+        **{name: ('archivedUpscaleEndpoint(signal)', 'job.localPath.split(', "invoke('upscale_video'")
+           for name in ('desktop-workbench/src/demo-runtime.js', 'web/studio/demo-runtime.js')},
+    },
     'restored-video-editor-navigation': {
         path: ('const generationVideoPicker = bindGenerationPicker(', '\ninstallVideoIntervals();')
         for path in ('desktop-workbench/src/demo-runtime.js', 'web/studio/demo-runtime.js')

@@ -239,3 +239,19 @@ test('失联成片停止显示为可播放，移除本机记录后不会被节�
   assert.equal(archive.rows().length,0);
   assert.equal(saved.at(-1).historyHidden,true);
 });
+
+
+test('已删除的本机归档不会因缓存和旧任务快照再次可播放', async()=>{
+  storage();
+  const base='https://node.example',archiveKey=base+'|video|deleted';
+  const archive=new RemoteTaskArchive(async(_command,args)=>args.task,async()=>({items:[]}),()=>{},{add(){}});
+  const row={id:'deleted',kind:'video',status:'done',archiveKey,sourceBase:base,output:'/outputs/old.mp4',output_available:true};
+  archive.restore({remoteTasks:[{...row,localPath:'C:/old.mp4'}]});
+  archive.restore({remoteTasks:[{...row,archivedDeleted:true,localPath:''}]});
+  assert.equal(archive.rows()[0].localPath,'');
+  assert.equal(archive.rows()[0].output_available,false);
+  await archive.remember(base,'video',row);
+  assert.equal(archive.rows()[0].output_available,false);
+  await archive.hideRecord(archiveKey);
+  assert.equal(archive.rows().length,0);
+});

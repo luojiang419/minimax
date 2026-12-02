@@ -40,7 +40,9 @@ export class RemoteTaskArchive {
   restore(saved){
     for(const row of saved.remoteTasks||[])if(row?.archiveKey){
       const previous=this.tasks.get(row.archiveKey);
-      this.tasks.set(row.archiveKey,{...previous,...row,historyHidden:Boolean(previous?.historyHidden||row.historyHidden),localPath:row.localPath||previous?.localPath});
+      const restored={...previous,...row,historyHidden:Boolean(previous?.historyHidden||row.historyHidden),localPath:row.localPath||previous?.localPath};
+      if(restored.archivedDeleted)Object.assign(restored,{localPath:'',filename:'',output_available:false});
+      this.tasks.set(row.archiveKey,restored);
     }
     for(const source of saved.nodeSources||[])if(source?.id)this.sources.set(source.id,source);
     this.cache();
@@ -52,7 +54,7 @@ export class RemoteTaskArchive {
     this.sources.set(base,source);this.cache();
     await this.invoke('upsert_workbench_task',{kind:'node-sources',task:source});
   }
-  removeLocal(key){const row=this.tasks.get(key);if(row)this.tasks.set(key,{...row,archivedDeleted:true,localPath:'',filename:''});this.cache();this.changed();}
+  removeLocal(key){const row=this.tasks.get(key);if(row)this.tasks.set(key,{...row,archivedDeleted:true,localPath:'',filename:'',output_available:false,archiveError:''});this.cache();this.changed();}
   rows(includeHidden=false){return [...this.tasks.values()].filter(row=>includeHidden||!row.historyHidden).sort((a,b)=>(b.created_at||0)-(a.created_at||0));}
   async hideRecord(key) {
     const row=this.tasks.get(key);
@@ -114,7 +116,7 @@ export class RemoteTaskArchive {
       remote_updated_at:Number.isFinite(remoteTime)?remoteTime:previous.remote_updated_at,
       created_at:seconds(raw.created_at||previous.created_at),output,
       upscale:Object.hasOwn(raw,'upscale')?(raw.upscale?{...previous.upscale,...raw.upscale}:raw.upscale):raw.result?.upscaled_video?{...previous.upscale,status:'done',output:raw.result.upscaled_video}:previous.upscale,
-      externalUrl:output?base+output:'', output_available:!!previous.localPath||!!output&&!mediaMissing&&raw.output_available!==false,
+      externalUrl:output?base+output:'', output_available:!!previous.localPath||!!output&&!previous.archivedDeleted&&!mediaMissing&&raw.output_available!==false,
       error_raw:raw.error||previous.error_raw, error:raw.error?cloudErrorText(raw.error):previous.error,
       updated_at:Date.now()/1000};
     if(JSON.stringify({...previous,updated_at:0})===JSON.stringify({...row,updated_at:0})){this.schedule(previous);return previous;}

@@ -2231,7 +2231,7 @@ let taskHistoryGeneration = 0;
 const resultSaves = new ResultSaveQueue(2);
 const remoteArchive = new RemoteTaskArchive(invoke, async (base,path) => {
   const response = await fetch(base+path,{signal:AbortSignal.timeout(12000)});
-  if(!response.ok) throw new Error(`节点请求失败 HTTP ${response.status}`);
+  if(!response.ok) throw Object.assign(new Error(`节点请求失败 HTTP ${response.status}`),{status:response.status});
   return response.json();
 }, () => {
   if(!taskStateReady)return;
@@ -2434,7 +2434,7 @@ function renderTaskItems(items) {
     if (old?.dataset.signature === cardSignature) { cards.push(old); previous.delete(key); continue; }
     const card = document.createElement("article");
     const outputAvailable = Boolean(job.output) && job.output_available !== false;
-    const selectable = job.pendingSubmission || outputAvailable || (job.cloud && ['failed','error'].includes(job.status)) || (job.cloud ? cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status)) || (job.status === "done" && Boolean(job.output) && !job.received_local);
+    const selectable = job.pendingSubmission || outputAvailable || (job.cloud && ['failed','error'].includes(job.status)) || (job.cloud ? cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status)) || (job.status === "done" && Boolean(job.output) && !job.received_local) || job.status === 'unavailable';
     card.className = `task-card${job.status === "canceled" ? " is-cancelled" : ""}${selectable ? " can-preview" : ""}`;
     card.dataset.jobId = job.id;
     card.dataset.taskKey = key;
@@ -2479,7 +2479,7 @@ function renderTaskItems(items) {
     const acceleration = {standard:'标准注意力',sage_attention:'SageAttention',turbo_8step:'Turbo LoRA',
       turbo_8step_sage:'Turbo LoRA + SageAttention',vsa_4step:'FastH3 VSA'}[job.acceleration_mode];
     if (acceleration) meta.textContent += ` · ${acceleration}`;
-    if(job.remoteNode)meta.textContent += ` · ${job.source_name||computePool.label(job.sourceBase)} · ${job.localPath?'已自动保存本机':job.archiveError?'保存待重试':job.status==='done'?'正在自动保存':'任务已保存'}${job.archiveError?` · ${job.archiveError}`:''}${job.remoteCleanupPending?` · 云端待清理：${job.remoteCleanupError||'等待确认'}`:job.remoteCleaned?' · 云端已清理':''}`;
+    if(job.remoteNode)meta.textContent += ` · ${job.source_name||computePool.label(job.sourceBase)} · ${job.localPath?'已自动保存本机':job.archiveError?'保存待重试':job.status==='done'?'正在自动保存':job.status==='unavailable'?job.message:'任务已保存'}${job.archiveError?` · ${job.archiveError}`:''}${job.remoteCleanupPending?` · 云端待清理：${job.remoteCleanupError||'等待确认'}`:job.remoteCleaned?' · 云端已清理':''}`;
     copy.append(title, meta, elapsed);
     if (job.received_local) copy.append(archivedTaskLabel(job));
     if (job.status === 'done') {
@@ -2670,7 +2670,7 @@ function showTaskInPreview(job) {
   } else if (job.status === 'done' && job.output) {
     setPreview('视频文件已不存在', '该任务已完成，但历史输出文件已被移除，无法播放。任务参数和提示词仍会保留。');
   } else {
-    const titles = {queued: '任务排队中', running: '正在生成', failed: '生成失败', canceled: '任务已取消', error: '生成失败'};
+    const titles = {unavailable:'节点记录不可用', queued: '任务排队中', running: '正在生成', failed: '生成失败', canceled: '任务已取消', error: '生成失败'};
     const loading = job.cloud ? !['failed','error','canceled'].includes(job.status) && cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status);
     setPreview(
       job.model_preparation ? (job.model_preparation.phase === 'verify' ? '正在校验生成模型' : '正在补齐生成模型') : job.pendingSubmission && job.phase === 'waiting' && job.status === 'running' ? '等待空闲资源' : job.phase === 'prompt' && job.status === 'running' ? '准备提示词' : job.phase === 'upscale' && job.status === 'running' ? '正在自动超分' : job.cloud && job.status === 'done' && !job.output ? '正在获取视频地址' : titles[job.status] || job.status,
@@ -3104,7 +3104,7 @@ function taskStatusLabel(job) {
   if (job.phase === 'prompt' && job.status === 'running') return '准备提示词';
   if (job.phase === 'upscale' && job.status === 'running') return '自动超分';
   if (job.status === "done" && job.output && job.output_available === false) return "文件缺失";
-  return ({ queued: "排队中", running: "生成中", done: "已完成", failed: "失败", error: "失败", canceled: "已取消", cancelled: "已取消" })[job.status] || job.status || "未知";
+  return ({ unavailable: "状态不可用", queued: "排队中", running: "生成中", done: "已完成", failed: "失败", error: "失败", canceled: "已取消", cancelled: "已取消" })[job.status] || job.status || "未知";
 }
 
 function closeTaskMenu() {

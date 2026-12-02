@@ -180,3 +180,41 @@ test('服务器同步已配置节点的历史并保留节点原件，排除协�
   assert.equal(archive.rows()[0].source_name,'N005');
   assert.equal(archive.rows()[0].localPath,'C:/saved.mp4');
 });
+
+
+test('节点确认记录缺失时退出活动状态，恢复结果后仍可回收', async()=>{
+  storage();
+  const base='https://node.example', saved=[];
+  let status=404, active=[], online=true;
+  const archive=new RemoteTaskArchive(async(command,args)=>{saved.push(args.task);return args.task;},
+    async(_base,path)=>{
+      if(path==='/api/jobs'){
+        if(!online)throw new Error('offline');
+        return {items:active};
+      }
+      if(path==='/api/jobs/a'){
+        if(status!==200)throw Object.assign(new Error('HTTP '+status),{status});
+        return {id:'a',status:'done',updated_at:1,output:'/outputs/done.mp4'};
+      }
+      return {items:[]};
+    },()=>{},{add(){}});
+  await archive.watch(base);
+  await archive.remember(base,'video',{id:'a',status:'running',updated_at:5});
+  online=false;
+  await archive.sync();
+  assert.equal(archive.rows()[0].status,'running');
+  online=true;status=503;
+  await archive.sync();
+  assert.equal(archive.rows()[0].status,'running');
+  status=404;active=[{id:'a',status:'running',updated_at:5}];
+  await archive.sync();
+  assert.equal(archive.rows()[0].status,'running');
+  active=[];
+  await archive.sync();
+  assert.equal(archive.rows()[0].status,'unavailable');
+  assert.equal(saved.at(-1).status,'unavailable');
+  status=200;
+  await archive.sync();
+  assert.equal(archive.rows()[0].status,'done');
+  assert.equal(archive.rows()[0].output,'/outputs/done.mp4');
+});

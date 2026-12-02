@@ -75,7 +75,8 @@ export class RemoteTaskArchive {
     // 任务ID不可变；并行历史读取的旧快照不能把终态退回排队/生成中。
     if(terminal.includes(previous.status) && ['queued','running','pending','preparing'].includes(status))return previous;
     const remoteTime=raw.updated_at == null ? null : typeof raw.updated_at==='number' ? raw.updated_at : Date.parse(raw.updated_at)/1000;
-    if(Number.isFinite(remoteTime)&&Number.isFinite(previous.remote_updated_at)&&remoteTime<previous.remote_updated_at)return previous;
+    if(Number.isFinite(remoteTime)&&Number.isFinite(previous.remote_updated_at)&&remoteTime<previous.remote_updated_at
+      && (terminal.includes(previous.status)||!terminal.includes(status)))return previous;
     let output=raw.output||raw.result?.original_video||raw.result?.video||previous.output||'';
     if(kind==='image')output=raw.lan?(raw.output||raw.url):`/api/image-studio/images/${raw.id}/file`;
     if(output.startsWith(base+'/'))output=output.slice(base.length);
@@ -150,10 +151,12 @@ export class RemoteTaskArchive {
           try{const identity=await this.fetchJson(base,'/api/lan/info');if(identity.device_id===selfDeviceId)return;}
           catch{/* 旧计算API尚未提供LAN身份时，继续按既有来源同步。 */}
         }
+        let activeVideoIds;
         const endpoints=[['video','/api/job-history?limit=100&order=desc','items'],['video','/api/jobs','items'],['clone','/api/clone/tasks','items'],['image','/api/image-studio/images','images'],['image-job','/api/image-studio/jobs','jobs']];
         await Promise.all(endpoints.filter(([kind])=>!coordinatedVideo || kind!=='video').map(async([kind,path,key])=>{
           try {
             const result=await this.fetchJson(base,path);
+            if(path==='/api/jobs'&&Array.isArray(result.items))activeVideoIds=new Set(result.items.map(row=>row.id));
             for(const raw of result[key]||[]){
               if(coordinatedIds.has(raw.id) || kind==='clone'&&raw.kind!=='generate')continue;
               const existing=this.tasks.has(`${base}|${kind}|${raw.id}`);
@@ -166,7 +169,17 @@ export class RemoteTaskArchive {
         }));
         // 单条查询补齐超出节点最近 100 条窗口的活动任务。
         for(const row of this.rows().filter(row=>row.sourceBase===base&&!coordinatedIds.has(row.id)&&!['done','failed','error','canceled'].includes(row.status))){
-          try{const raw=await this.fetchJson(base,`/api/${row.kind==='clone'?'clone/tasks':row.kind==='image-job'?'image-studio/jobs':'jobs'}/${encodeURIComponent(row.id)}`);await this.remember(base,row.kind,raw);}catch{}
+          try{
+            const raw=await this.fetchJson(base,`/api/${row.kind==='clone'?'clone/tasks':row.kind==='image-job'?'image-studio/jobs':'jobs'}/${encodeURIComponent(row.id)}`);
+            await this.remember(base,row.kind,raw);
+          }catch(error){
+            const current=this.tasks.get(row.archiveKey);
+            if(error.status===404 && row.kind==='video' && activeVideoIds && !activeVideoIds.has(row.id)
+              && current===row && row.status!=='unavailable'){
+              await this.remember(base,row.kind,{id:row.id,status:row.localPath?'done':'unavailable',phase:null,
+                message:row.localPath?'已保存本机':'节点已无此任务记录，暂无法确认生成结果',sampling_timing:null,model_preparation:null});
+            }
+          }
         }
       }));
       this.rows().forEach(row=>this.schedule(row));this.changed();

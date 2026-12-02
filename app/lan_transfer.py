@@ -110,10 +110,10 @@ def install_transfer(app, runtime):
                 [receipt['id']], [(receipt['output'], actual)]):
             runtime.store.save('transfers', ack['receipt'], {'retained': True, 'actor': receipt['actor']})
             return {'deleted': False, 'retained': True}
+        if runtime.config.data['server_enabled'] and (receipt['kind'] in {'video','video-variant'} or receipt['output'].startswith('/api/lan/works/')):
+            runtime.store.save('transfers', ack['receipt'], {'retained': True, 'actor': receipt['actor']})
+            return {'deleted': False, 'retained': True}
         if receipt['output'].startswith('/api/lan/works/'):
-            if runtime.config.data['server_enabled']:
-                runtime.store.save('transfers', ack['receipt'], {'retained': True, 'actor': receipt['actor']})
-                return {'deleted': False, 'retained': True}
             identifier = receipt['output'].split('/')[-2]
             work = runtime.store.get('works', identifier)
             runtime.cleanup_work_source(work)

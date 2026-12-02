@@ -23,6 +23,10 @@ fn read_file(file: &std::path::Path) -> Option<Value> {
         fs::read_to_string(path).ok().and_then(|s|serde_json::from_str::<Value>(&s).ok()).filter(Value::is_array))
 }
 
+pub(super) fn remote_task(archive_key: &str) -> Value {
+    read("remote-tasks").as_array().and_then(|rows| rows.iter().find(|row| row["archiveKey"] == archive_key)).cloned().unwrap_or(Value::Null)
+}
+
 #[tauri::command]
 pub fn restore_workbench_state() -> Value {
     json!({"cloudTasks":read("cloud-tasks"),"upscales":read("upscales"),"remoteTasks":read("remote-tasks"),"nodeSources":read("node-sources")})

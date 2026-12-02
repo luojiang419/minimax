@@ -574,8 +574,12 @@ class JobManager:
         order: str = "desc",
     ) -> dict:
         page = self._store.list(offset=offset, limit=limit, status=status, order=order)
+        self.enrich_job_outputs(page["items"])
+        return page
+
+    def enrich_job_outputs(self, items: list[dict]) -> None:
         sources = []
-        for item in page["items"]:
+        for item in items:
             if item.get("output"):
                 item["output_available"] = self._output_is_available(item["output"])
             upscale = item.get('upscale')
@@ -588,7 +592,6 @@ class JobManager:
         for item, stem in sources:
             if stem in variants:
                 item['upscale'] = {'status': 'done', 'output': variants[stem]}
-        return page
 
     @staticmethod
     def _output_is_available(output: str | None) -> bool:

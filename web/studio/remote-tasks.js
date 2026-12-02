@@ -38,6 +38,20 @@ export function hideArchivedVideoFiles(rows) {
   return rows.filter(row=>!archivedFiles.has(row.id));
 }
 
+function mergeUpscale(previous, incoming, base) {
+  if (!incoming) return previous?.localPath ? previous : incoming;
+  const output = incoming.output?.startsWith(base + '/') ? incoming.output.slice(base.length) : incoming.output;
+  const merged = {...previous, ...incoming, ...(output ? {output} : {})};
+  if (output && previous?.output && output !== previous.output) {
+    delete merged.localPath;
+    delete merged.downloadPath;
+    delete merged.localOutput;
+    delete merged.filename;
+    if (incoming.filename) merged.filename = incoming.filename;
+  }
+  return merged;
+}
+
 export class RemoteTaskArchive {
   tasks=new Map();sources=new Map();busy=false;
   constructor(invoke, fetchJson, changed=()=>{}, queue=new ResultSaveQueue()) {
@@ -121,7 +135,8 @@ export class RemoteTaskArchive {
       jobs_ahead:raw.jobs_ahead??previous.jobs_ahead,
       remote_updated_at:Number.isFinite(remoteTime)?remoteTime:previous.remote_updated_at,
       created_at:seconds(raw.created_at||previous.created_at),output,
-      upscale:Object.hasOwn(raw,'upscale')?(raw.upscale?{...previous.upscale,...raw.upscale}:raw.upscale):raw.result?.upscaled_video?{...previous.upscale,status:'done',output:raw.result.upscaled_video}:previous.upscale,
+      upscale:Object.hasOwn(raw,'upscale') ? mergeUpscale(previous.upscale,raw.upscale,base)
+        : raw.result?.upscaled_video ? mergeUpscale(previous.upscale,{status:'done',output:raw.result.upscaled_video},base) : previous.upscale,
       externalUrl:output?base+output:'', output_available:!!previous.localPath||!!output&&!previous.archivedDeleted&&!mediaMissing&&raw.output_available!==false,
       error_raw:raw.error||previous.error_raw, error:raw.error?cloudErrorText(raw.error):previous.error,
       updated_at:Date.now()/1000};
@@ -134,18 +149,30 @@ export class RemoteTaskArchive {
   }
   schedule(row){
     if(row.sourceBase===this.getLocalBase?.() || this.coordinatedIds?.has(row.id) || this.configuredHistory&&!this.configuredHistory.has(row.sourceBase))return;
-    if(row.historyHidden||row.status!=='done'||!row.output||row.localPath&&row.downloadPath&&!row.remoteCleanupPending||row.archivedDeleted)return;
+    const variant = row.upscale;
+    const needsVariant = variant?.status==='done' && variant.output &&
+      (!variant.localPath || variant.localOutput && variant.localOutput!==variant.output);
+    if(row.historyHidden||row.status!=='done'||!row.output||row.archivedDeleted||
+        row.localPath&&row.downloadPath&&!row.remoteCleanupPending&&!needsVariant)return;
     this.queue.add(row.archiveKey,async()=>{
       try {
-        const self=this.getSelfDeviceId?.();
-        if(self){try{const info=await this.fetchJson(row.sourceBase,'/api/lan/info');if(info.device_id===self)return;}catch{/* 旧计算API继续沿用原下载协议。 */}}
-        const result=await this.invoke('archive_node_work',{task:{...(this.tasks.get(row.archiveKey)||row),retainRemote:Boolean(this.getRetainRemote?.())}});
+        const transferBase=this.getTransferBase?.(row.sourceBase) || row.sourceBase;
+        let retainRemote=Boolean(this.getRetainRemote?.()) || transferBase!==row.sourceBase;
+        if(transferBase===row.sourceBase){
+          try{
+            const info=await this.fetchJson(row.sourceBase,'/api/lan/info');
+            if(info.device_id && info.device_id===this.getSelfDeviceId?.())return;
+            retainRemote ||= info.server_enabled===true;
+          }catch{/* 旧计算节点继续使用原同步协议。 */}
+        }
+        const result=await this.invoke('archive_node_work',{task:{...(this.tasks.get(row.archiveKey)||row),retainRemote},
+          ...(transferBase!==row.sourceBase ? {transferBase} : {})});
         const current=this.tasks.get(row.archiveKey);
         const saved={...current,localPath:result.localPath||current?.localPath,filename:result.filename||current?.filename,
           downloadPath:result.downloadPath||result.localPath||current?.downloadPath||current?.localPath,
           offline:result.offline??current?.offline,archiveError:'',mediaMissing:false,output_available:!!(result.localPath||current?.localPath||current?.output),
           remoteCleaned:result.remoteCleaned,remoteCleanupPending:result.remoteCleanupPending,remoteCleanupError:result.remoteCleanupError,
-          upscale:result.upscale||current?.upscale,
+          upscale:result.upscale?.output===current?.upscale?.output ? result.upscale||current?.upscale : current?.upscale,
           historyHidden:Boolean(current?.historyHidden||result.historyHidden)};
         this.tasks.set(row.archiveKey,saved);this.cache();this.changed();
         if(saved.remoteCleanupPending)throw Object.assign(new Error(saved.remoteCleanupError||'等待云端清理确认'),{cleanupPending:true});
@@ -162,18 +189,19 @@ export class RemoteTaskArchive {
       }
     });
   }
-  async sync({selfDeviceId='',localBase='',coordinatedVideo=false,coordinatedIds=new Set(),configuredHistory=null}={}){
+  async sync({selfDeviceId='',localBase='',coordinatedVideo=false,coordinatedIds=new Set(),configuredHistory=null,connectedServer=''}={}){
     if(this.busy)return;this.busy=true;this.coordinatedIds=coordinatedIds;this.configuredHistory=configuredHistory;
     try {
       await Promise.all([...this.sources.values()].map(async source=>{
         const base=source.id;
         if(base===localBase || configuredHistory&&!configuredHistory.has(base))return;
         const nodeLabel=configuredHistory?.get(base);
-        if(selfDeviceId){
+        if(selfDeviceId && base!==connectedServer){
           try{const identity=await this.fetchJson(base,'/api/lan/info');if(identity.device_id===selfDeviceId)return;}
           catch{/* 旧计算API尚未提供LAN身份时，继续按既有来源同步。 */}
         }
         let activeVideoIds;
+        const seenVideos=new Set();
         const endpoints=[['video','/api/job-history?limit=100&order=desc','items'],['video','/api/jobs','items'],['clone','/api/clone/tasks','items'],['image','/api/image-studio/images','images'],['image-job','/api/image-studio/jobs','jobs']];
         await Promise.all(endpoints.filter(([kind])=>!coordinatedVideo || kind!=='video').map(async([kind,path,key])=>{
           try {
@@ -181,6 +209,7 @@ export class RemoteTaskArchive {
             if(path==='/api/jobs'&&Array.isArray(result.items))activeVideoIds=new Set(result.items.map(row=>row.id));
             for(const raw of result[key]||[]){
               if(coordinatedIds.has(raw.id) || kind==='clone'&&raw.kind!=='generate')continue;
+              if(kind==='video')seenVideos.add(raw.id);
               const existing=this.tasks.has(`${base}|${kind}|${raw.id}`);
               // 旧节点也可恢复；只自动归档本机连接期间产生的记录，避免复制整台节点旧作品。
               if(!nodeLabel&&!existing&&seconds(raw.created_at)<source.since-5 && ['done','completed','succeeded','failed','error','canceled','cancelled'].includes(raw.status|| (kind==='image'?'done':'')))continue;
@@ -189,8 +218,10 @@ export class RemoteTaskArchive {
             }
           }catch{/* 节点离线时保留本机任务和已经保存的作品。 */}
         }));
-        // 单条查询补齐超出节点最近 100 条窗口的活动任务。
-        for(const row of this.rows().filter(row=>row.sourceBase===base&&!coordinatedIds.has(row.id)&&!['done','failed','error','canceled'].includes(row.status))){
+        // 旧任务超出历史页后，继续查询仍在生成或等待服务器超分的任务。
+        for(const row of this.rows().filter(row=>row.sourceBase===base&&!coordinatedIds.has(row.id)&&
+          (!['done','failed','error','canceled'].includes(row.status)||row.status==='done'&&!seenVideos.has(row.id)&&
+            (['queued','running'].includes(row.upscale?.status) || base===connectedServer&&!row.upscale?.localPath)))){
           try{
             const raw=await this.fetchJson(base,`/api/${row.kind==='clone'?'clone/tasks':row.kind==='image-job'?'image-studio/jobs':'jobs'}/${encodeURIComponent(row.id)}`);
             await this.remember(base,row.kind,raw);

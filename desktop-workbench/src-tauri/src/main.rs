@@ -2261,9 +2261,13 @@ fn run_upscale_command(root: &Path, args: &[String], require_cuda: bool) -> Resu
 }
 
 #[tauri::command]
-async fn upscale_video(source_filename: String) -> Result<Value, String> {
+async fn upscale_video(source_filename: String, archive_key: Option<String>) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let root = project_root()?;
+        let source_filename = match archive_key {
+            Some(key) => remote_archive::local_archive_filename(&root, &state_store::remote_task(&key), &source_filename)?,
+            None => source_filename,
+        };
         if Path::new(&source_filename).file_name().and_then(|name| name.to_str()) != Some(source_filename.as_str())
             || !source_filename.to_ascii_lowercase().ends_with(".mp4") {
             return Err("视频文件名无效".into());

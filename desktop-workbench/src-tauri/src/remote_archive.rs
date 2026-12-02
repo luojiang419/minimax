@@ -28,17 +28,48 @@ pub(super) fn media_response(mut url:url::Url)->Result<ureq::Response,String>{
     Err("节点媒体跳转次数过多".into())
 }
 
+fn archive_filename(base: &str, output: &str, key: &str, image: bool) -> String {
+    let digest = format!("{:x}", Sha256::digest(format!("{base}\n{key}\n{output}").as_bytes()));
+    format!("node-{}.{}", &digest[..32], if image {"png"} else {"mp4"})
+}
+
+fn archived_media_exists(path: &Path, image: bool) -> bool {
+    let mut header = [0u8; 12];
+    fs::File::open(path).and_then(|mut file| file.read_exact(&mut header)).is_ok()
+        && valid_header(&header, image)
+}
+
+pub(super) fn local_archive_filename(root: &Path, task: &Value, filename: &str) -> Result<String, String> {
+    let directory = root.join("outputs/web");
+    let expected = archive_filename(
+        task["sourceBase"].as_str().unwrap_or_default(),
+        task["output"].as_str().unwrap_or_default(),
+        task["archiveKey"].as_str().unwrap_or_default(), false);
+    [expected.as_str(), task["filename"].as_str().unwrap_or_default(), filename]
+        .into_iter()
+        .find(|name| Path::new(name).file_name().and_then(|part| part.to_str()) == Some(*name)
+            && name.to_ascii_lowercase().ends_with(".mp4")
+            && archived_media_exists(&directory.join(name), false))
+        .map(str::to_owned)
+        .ok_or_else(|| "工作台的本机原片不存在，请重新同步原片".into())
+}
+
 fn archive(root: &Path, base: &str, output: &str, key: &str, image: bool) -> Result<String,String> {
-    let (url, _) = super::node_work_url(base,output)?;
-    let digest = format!("{:x}",Sha256::digest(format!("{base}\n{key}\n{output}").as_bytes()));
+    archive_from(root, base, base, output, key, image, false)
+}
+
+fn archive_from(root: &Path, base: &str, transfer_base: &str, output: &str, key: &str, image: bool, variant: bool) -> Result<String,String> {
+    let (url, name) = super::node_work_url(transfer_base,output)?;
     let directory = root.join("outputs/web");
     fs::create_dir_all(&directory).map_err(|e|format!("创建本机作品目录失败：{e}"))?;
-    let destination = directory.join(format!("node-{}.{}", &digest[..32],if image {"png"} else {"mp4"}));
-    if destination.is_file() {
-        let mut header=[0u8;12];
-        if fs::File::open(&destination).and_then(|mut f|f.read_exact(&mut header)).is_ok() && valid_header(&header,image) {
-            return Ok(destination.to_string_lossy().into());
-        }
+    let filename = archive_filename(base, output, key, image);
+    let mut destination = directory.join(filename);
+    if archived_media_exists(&destination, image) { return Ok(destination.to_string_lossy().into()); }
+    if variant {
+        let stem = Path::new(&name).file_stem().and_then(|stem| stem.to_str()).unwrap_or_default();
+        let suffix = super::video_names::dlss_source_stem(stem).map(|source| &stem[source.len()..]).unwrap_or("-2x");
+        destination = destination.with_file_name(format!("{}{suffix}.mp4", destination.file_stem().unwrap().to_string_lossy()));
+        if archived_media_exists(&destination, false) { return Ok(destination.to_string_lossy().into()); }
     }
     let response=media_response(url)?;
     let expected=response.header("Content-Length").and_then(|s|s.parse::<u64>().ok());
@@ -138,7 +169,7 @@ pub async fn archive_node_upscale(base_url: String, work: Value) -> Result<Strin
 }
 
 #[tauri::command]
-pub async fn archive_node_work(mut task: Value, settings: tauri::State<'_,super::SettingsState>) -> Result<Value,String> {
+pub async fn archive_node_work(mut task: Value, transfer_base: Option<String>, settings: tauri::State<'_,super::SettingsState>) -> Result<Value,String> {
     let mut directory=settings.lock().map_err(|_|"无法读取工作台下载目录")?.download_directory.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let config=super::project_root()?.join("config/lan-collaboration.json");
@@ -147,36 +178,58 @@ pub async fn archive_node_work(mut task: Value, settings: tauri::State<'_,super:
             if let Some(path)=value["works_directory"].as_str().filter(|path|!path.is_empty()){directory=path.to_string();}
         }
         let base=task["sourceBase"].as_str().ok_or("缺少作品来源节点")?.to_string();
-        let output=task["output"].as_str().ok_or("缺少作品路径")?;
-        let key=task["archiveKey"].as_str().filter(|s|!s.is_empty() && s.len()<2048).ok_or("作品编号无效")?;
-        let path=archive(&super::project_root()?,&base,output,key,task["media_type"]=="image")?;
-        let download=export_download(Path::new(&path),&directory)?;
+        let transfer_base = transfer_base.as_deref().unwrap_or(&base);
+        let retained = task["retainRemote"] == true;
+        let image = task["media_type"] == "image";
+        let output=task["output"].as_str().ok_or("缺少作品路径")?.to_string();
+        let key=task["archiveKey"].as_str().filter(|s|!s.is_empty() && s.len()<2048).ok_or("作品编号无效")?.to_owned();
+        let root = super::project_root()?;
+        let path = if !image && !task["localPath"].is_null() {
+            match local_archive_filename(&root, &task, "") {
+                Ok(name) => root.join("outputs/web").join(name).to_string_lossy().into_owned(),
+                Err(_) => archive_from(&root, &base, transfer_base, &output, &key, image, false)?,
+            }
+        } else {
+            archive_from(&root, &base, transfer_base, &output, &key, image, false)?
+        };
         task["filename"]=json!(Path::new(&path).file_name().unwrap().to_string_lossy());
         task["localPath"]=json!(path); task["output_available"]=json!(true);
-        task["downloadPath"]=json!(download);
         task["archiveError"]=json!(""); task["offline"]=json!(true);
-        if task["retainRemote"]==true {
-            task["remoteCleanupPending"]=json!(false);
-            task["remoteCleanupError"]=json!("");
-            return super::state_store::upsert_workbench_task("remote-tasks".into(),task);
-        }
-        task["remoteCleanupPending"]=json!(true);
+        // 原片入库后即可本机使用，导出目录和后续超分文件分别处理。
         super::state_store::upsert_workbench_task("remote-tasks".into(),task.clone())?;
-        if matches!(task["upscale"]["status"].as_str(),Some("queued"|"running")) {
+        let download = if retained {
+            export_download(Path::new(&path),&directory).unwrap_or_else(|_| path.clone())
+        } else {
+            export_download(Path::new(&path),&directory)?
+        };
+        task["downloadPath"]=json!(download);
+        task["remoteCleanupPending"]=json!(!retained);
+        task["remoteCleanupError"]=json!("");
+        if !retained && matches!(task["upscale"]["status"].as_str(),Some("queued"|"running")) {
             task["remoteCleanupError"]=json!("原片已保存，等待自动超分完成后统一清理云端作品");
             return super::state_store::upsert_workbench_task("remote-tasks".into(),task);
         }
         if task["upscale"]["status"]=="done" {
-            if let Some(output)=task["upscale"]["output"].as_str() {
-                let variant=archive(&super::project_root()?,&base,output,&format!("{}|upscale",task["archiveKey"].as_str().unwrap()),false)?;
-                let exported=export_download(Path::new(&variant),&directory)?;
+            if let Some(output)=task["upscale"]["output"].as_str().map(str::to_owned) {
+                let variant=archive_from(&root, &base, transfer_base, &output, &format!("{key}|upscale"), false, true)?;
+                let exported = if retained {
+                    export_download(Path::new(&variant),&directory).unwrap_or_else(|_| variant.clone())
+                } else {
+                    export_download(Path::new(&variant),&directory)?
+                };
                 task["upscale"]["localPath"]=json!(variant);task["upscale"]["downloadPath"]=json!(exported);
-                if task["upscale"]["filename"].is_null(){task["upscale"]["filename"]=json!(super::node_work_url(&base,task["upscale"]["output"].as_str().unwrap())?.1);}
-                if let Err(error)=finish_remote_transfer(&base,&mut task,Path::new(&variant),Path::new(&exported),true) {
-                    task["remoteCleanupError"]=json!(error);
-                    return super::state_store::upsert_workbench_task("remote-tasks".into(),task);
+                task["upscale"]["localOutput"]=json!(output);
+                if task["upscale"]["filename"].is_null(){task["upscale"]["filename"]=json!(super::node_work_url(&base,&output)?.1);}
+                if !retained {
+                    if let Err(error)=finish_remote_transfer(&base,&mut task,Path::new(&variant),Path::new(&exported),true) {
+                        task["remoteCleanupError"]=json!(error);
+                        return super::state_store::upsert_workbench_task("remote-tasks".into(),task);
+                    }
                 }
             }
+        }
+        if retained {
+            return super::state_store::upsert_workbench_task("remote-tasks".into(),task);
         }
         match finish_remote_transfer(&base,&mut task,Path::new(&path),Path::new(&download),false) {
             Ok(deleted)=>{task["remoteCleaned"]=json!(deleted);task["remoteCleanupPending"]=json!(false);task["remoteCleanupError"]=json!("");}
@@ -189,6 +242,24 @@ pub async fn archive_node_work(mut task: Value, settings: tauri::State<'_,super:
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn archived_video_uses_current_installation_instead_of_retired_share() {
+        let root=std::env::temp_dir().join(format!("minimax-local-video-{}", super::super::now_ms()));
+        let directory=root.join("outputs/web");
+        fs::create_dir_all(&directory).unwrap();
+        let base="http://offline.invalid";
+        let key="http://offline.invalid|video|original";
+        let output="/outputs/remote.mp4";
+        let filename=archive_filename(base,output,key,false);
+        let task=json!({"sourceBase":base,"archiveKey":key,"output":output,
+            "localPath":r"Y:\old\remote.mp4","filename":"retired.mp4"});
+        fs::write(directory.join(&filename),b"\0\0\0\x18ftypisom-video").unwrap();
+        fs::write(directory.join("retired.mp4"),b"\0\0\0\x18ftypisom-decoy").unwrap();
+        assert_eq!(local_archive_filename(&root,&task,"retired.mp4").unwrap(),filename);
+        assert!(local_archive_filename(&root,&Value::Null,"missing.mp4").is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn transfer_confirmation_requires_full_local_and_exported_copies() {
         let root=std::env::temp_dir().join(format!("minimax-transfer-{}",super::super::now_ms()));

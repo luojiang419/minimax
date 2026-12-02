@@ -10,6 +10,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from pathlib import Path
+from urllib.parse import unquote
 import threading
 
 from fastapi import HTTPException
@@ -79,7 +80,7 @@ class LanTaskBroker:
             self.runtime.store.save('tasks', identifier, record)
             return self.present(record)
 
-    def present(self, row):
+    def present(self, row, upscales=None):
         item = {key: value for key, value in row.items() if key not in {'payload', 'node'}}
         if row['kind'] == 'video' and row['status'] in SUCCESS:
             work = self.video_work(row)
@@ -89,6 +90,7 @@ class LanTaskBroker:
             item['output_available'] = bool(work and (
                 Path(work['local_path']).is_file() or storage.local_video_source(work)
             ))
+            self.attach_video_upscale(item, self.video_upscales() if upscales is None else upscales)
             if not item.get('acceleration_mode') and row.get('node') and not row['node']['base_url']:
                 worker = self.runtime.store.get('workers', row['id'])
                 if worker:
@@ -106,8 +108,38 @@ class LanTaskBroker:
             item['jobs_ahead'] = next((i for i, task in enumerate(queue) if task['id'] == row['id']), 0)
         return item
 
+    def video_upscales(self):
+        links = {}
+        for row in self.runtime.store.rows('tasks'):
+            if row['kind'] != 'upscale' or row.get('cancel_requested'):
+                continue
+            payload = row['payload']
+            if payload.get('material_sha256'):
+                continue
+            source = payload.get('work_id') or payload.get('filename')
+            if source and (source not in links or row['created_at'] > links[source]['created_at']):
+                links[source] = row
+        return links
+
+    @staticmethod
+    def attach_video_upscale(item, links):
+        if item.get('status') not in SUCCESS:
+            return
+        output = item.get('output') or ''
+        work = (item.get('works') or [{}])[0]
+        source = work.get('id') or (unquote(output.removeprefix('/outputs/')) if output.startswith('/outputs/') else '')
+        match = links.get(source)
+        if not match or match['status'] in {'canceled', 'cancelled'}:
+            return
+        candidate = {name: match[name] for name in ('status', 'output', 'error') if name in match}
+        if match.get('name'):
+            candidate['filename'] = match['name']
+        item['upscale'] = candidate
+        item['updated_at'] = max(item.get('updated_at') or 0, match['updated_at'])
+
     def rows(self, kind=None):
-        return [self.present(row) for row in self.runtime.store.rows('tasks') if kind is None or row['kind'] == kind or kind == 'image' and row['kind'].startswith('image')]
+        upscales = self.video_upscales() if kind in {None, 'video'} else {}
+        return [self.present(row, upscales) for row in self.runtime.store.rows('tasks') if kind is None or row['kind'] == kind]
 
     def video_work(self, row):
         works = row.get('works') or []

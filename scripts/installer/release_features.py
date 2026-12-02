@@ -12,8 +12,16 @@ from pathlib import Path
 FEATURES = {
     'archived-video-local-gpu-fallback': {
         'app/lan.py': ('/upscale/availability', 'remote_available', 'runtime.execution_nodes()'),
-        **{name: ('archivedUpscaleEndpoint(signal)', 'job.localPath.split(', "invoke('upscale_video'")
+        'desktop-workbench/src-tauri/src/remote_archive.rs': ('fn local_archive_filename(', 'archived_media_exists'),
+        **{name: ('!archivedUpscale(job) && usesUpscaleApi(job)', 'archiveKey: job.archiveKey', "invoke('upscale_video'")
            for name in ('desktop-workbench/src/demo-runtime.js', 'web/studio/demo-runtime.js')},
+    },
+    'server-video-upscale-variant-sync': {
+        'app/lan_tasks.py': ('def video_upscales(', 'def attach_video_upscale('),
+        'app/jobs.py': ('def enrich_job_outputs(',),
+        'desktop-workbench/src-tauri/src/remote_archive.rs': ('["localOutput"]', 'if retained {'),
+        **{f'{prefix}/remote-tasks.js': ('const needsVariant =', 'mergeUpscale(previous.upscale', 'transferBase')
+           for prefix in ('desktop-workbench/src', 'web/studio')},
     },
     'restored-video-editor-navigation': {
         path: ('const generationVideoPicker = bindGenerationPicker(', '\ninstallVideoIntervals();')

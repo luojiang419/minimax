@@ -355,7 +355,14 @@ class LanRuntime:
             if not isinstance(filename, str) or Path(filename).name != filename or not filename.lower().endswith('.mp4'):
                 raise HTTPException(400, '超分原片文件名无效')
             work = next((item for item in self.store.rows('works') if item['filename'] == filename), None)
-        source = Path(work['local_path']) if work else self.storage.output_dir / filename
+        if work:
+            local = self.storage.output_dir / work['filename']
+            if local.is_file() and local.stat().st_size == work.get('size') and file_digest(local) == work.get('sha256'):
+                source = local
+            else:
+                source = Path(work['local_path'])
+        else:
+            source = self.storage.output_dir / filename
         if work and (work['media_type'] != 'video' or work.get('isUpscaleVariant')) or source.suffix.lower() != '.mp4':
             raise HTTPException(400, '仅支持超分 MP4 原片')
         if not source.is_file():
@@ -1204,6 +1211,10 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
                     data[key] = items + [item for item in data.get(key, []) if item.get('id') not in ids]
                     direct_map = {item['id']: item for item in direct}
                     data[key] = [runtime.direct.decorate(item, direct_map[item['id']]) if item['id'] in direct_map else item for item in data[key]]
+                    if kind == 'video':
+                        upscales = runtime.broker.video_upscales()
+                        for item in data[key]:
+                            runtime.broker.attach_video_upscale(item, upscales)
                     if path == '/api/job-history':
                         history = data[key]
                         if request.query_params.get('status'):

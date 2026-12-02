@@ -238,7 +238,18 @@
 @media(max-width:700px){.ie-prompt-label>.reference-input-wrap>.reference-editor,#minimax-plan .ie-prompt-label>.reference-input-wrap>.reference-editor{min-height:90px;font-size:16px}}
 .ie-limit-marker{position:absolute;inset-block:0;width:1px;border-left:1px dashed var(--ie-muted);opacity:.7;pointer-events:none}
 .ie-toolbar{flex-wrap:wrap}
-.interval-editor .ie-toolbar [data-ie-shot-mode]{width:auto;max-width:142px;padding:4px;font-size:10px}
+.interval-editor .ie-toolbar{--ie-toolbar-control-height:30px}
+.interval-editor .ie-toolbar button,
+:is(#minimax-plan,.interval-editor) .ie-toolbar select[data-ie-shot-mode]{
+  box-sizing:border-box;
+  height:var(--ie-toolbar-control-height);
+  min-height:var(--ie-toolbar-control-height);
+  font-size:12px;
+}
+.interval-editor .ie-toolbar select[data-ie-shot-mode]{width:auto;max-width:142px;padding:0 9px}
+@media (max-width:700px), (max-width:1000px) and (max-height:500px), (pointer:coarse){
+  .interval-editor .ie-toolbar{--ie-toolbar-control-height:44px}
+}
 .ie-source-clock .ie-fields input[type=number]{font-size:10px;font-variant-numeric:tabular-nums;padding-inline:3px;appearance:textfield;-moz-appearance:textfield}
 .ie-source-clock .ie-fields input[type=number]::-webkit-inner-spin-button,.ie-source-clock .ie-fields input[type=number]::-webkit-outer-spin-button{appearance:none;margin:0}
 .ie-time-mapping{font-size:11px;overflow-wrap:anywhere;color:var(--ie-amber,#e8bd72)}

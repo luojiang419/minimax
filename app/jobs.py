@@ -39,7 +39,7 @@ from .h3_workflow import (
 )
 from .job_store import JobStore
 from .gpu_scheduler import finish_video, mark_video_models, release_image_models, reserve_video, video_gpu_slot
-from .library import WorkItem, WorkLibrary
+from .library import WorkItem, WorkLibrary, latest_upscaled_outputs
 from .upscale_settings import load_upscale_settings
 from .video_names import promote_generated_video
 
@@ -574,12 +574,20 @@ class JobManager:
         order: str = "desc",
     ) -> dict:
         page = self._store.list(offset=offset, limit=limit, status=status, order=order)
+        sources = []
         for item in page["items"]:
             if item.get("output"):
                 item["output_available"] = self._output_is_available(item["output"])
             upscale = item.get('upscale')
             if upscale and upscale.get('output') and not self._output_is_available(upscale['output']):
                 item['upscale'] = None
+            output = unquote(item.get('output') or '')
+            if item.get('output_available') and not item.get('upscale') and Path(output).suffix.lower() == '.mp4':
+                sources.append((item, Path(output).stem))
+        variants = latest_upscaled_outputs(WEB_OUTPUT_DIR, {stem for _, stem in sources})
+        for item, stem in sources:
+            if stem in variants:
+                item['upscale'] = {'status': 'done', 'output': variants[stem]}
         return page
 
     @staticmethod

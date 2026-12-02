@@ -26,7 +26,7 @@ import { AssetPicker, appendAssetFiles } from "./assets.js";
 import './generation-eta.js';
 import { CLOUD_SPEC, cloudOptions, mapLocalResolution, cloudSourcePrompt, lightweightSourcePrompt, buildCloudPayload, fileDataUrl, savedCloudTasks, saveCloudTask, removeCloudTask, normalizeCloudTask, mergeCloudTasks, cloudTaskNeedsRefresh, flushCloudTasks, allCloudTasks } from "./cloud-h3.js";
 import { platformApi } from './platform-api.js';
-import { upscaleRecords, upscaleRecord, saveUpscaleRecord, removeUpscaleRecord, isUpscaleVideo, upscaleVideoLabel } from './upscale-records.js';
+import { upscaleRecords, upscaleRecord, saveUpscaleRecord, removeUpscaleRecord, isUpscaleVideo, upscaleSourceName, upscaleVideoLabel } from './upscale-records.js';
 import { bindUpscaleSettings } from './upscale-settings.js';
 import { assetManifest, normalizeUserReferences, validateReferences } from "./references.js";
 import { isH3Prompt, assistantPromptText } from "./prompt-format.js?v=20261028-assistant242";
@@ -305,13 +305,15 @@ const upscaledTaskKeys = new Set();
 function taskUpscaledWork(job) {
   const record = upscaleRecord(job.id);
   const saved = record?.status === 'done' && (record.path || !record.nodeBase || record.nodeBase === (job.sourceBase || API)) ? record : null;
-  const localPath = saved?.path || job.upscale?.localPath || '';
-  const output = saved?.output || (job.upscale?.status === 'done' ? job.upscale.output : job.result?.upscaled_video);
+  const manual = job.manualUpscale;
+  const variant = manual?.status === 'done' && manual.output && manual.output_available !== false ? manual : job.upscale;
+  const localPath = saved?.path || variant?.localPath || '';
+  const output = saved?.output || (variant?.status === 'done' ? variant.output : job.result?.upscaled_video);
   if (!output && !localPath) return null;
   const sourceBase = saved?.nodeBase || (localPath ? undefined : job.sourceBase);
-  const filename = saved?.name || job.upscale?.filename || (localPath ? localPath.split(/[\\/]/).pop() : decodeURIComponent(new URL(output, (sourceBase || API)+'/').pathname.split('/').pop()));
+  const filename = saved?.name || (localPath ? localPath.split(/[\\/]/).pop() : taskVideoName({output}));
   return {...job, filename, output:output || `/outputs/${encodeURIComponent(filename)}`, localPath, sourceBase,
-    externalUrl:'', cloud:false, remoteNode:!localPath && Boolean(saved?.nodeBase || job.remoteNode), isUpscaleVariant:true,
+    output_available:true, externalUrl:'', cloud:false, remoteNode:!localPath && Boolean(saved?.nodeBase || job.remoteNode), isUpscaleVariant:true,
     resolution:`${job.resolution} · ${upscaleVideoLabel(filename)}`};
 }
 
@@ -1472,7 +1474,7 @@ async function upscaleWork(job) {
           result = {status:'queued'};
         }
         if (['queued','running'].includes(result.status)) {
-          if (fromArchive && record.phase !== result.status) {
+          if (record.phase !== result.status) {
             record.phase = result.status;
             saveUpscaleRecord(record);
             renderCachedTasks();
@@ -2243,21 +2245,24 @@ window.addEventListener('task-persistence-error', event => {qs('.workbench-subti
 function cachedTaskItems(){
   const rows=[...visiblePendingTasks().filter(row=>!row.clone&&(!isPlatform()||row.cloud)),...savedCloudTasks(true),...(!isPlatform()?[...remoteArchive.rows().filter(row=>row.kind!=='image'),...(runtime.visibleLocalTasks||[])]:[])];
   // 兼容旧服务和已保存的远端历史：超分文件只作为原任务的可选版本。
-  const tasks=hideLanExecutions(rows).filter(row=>!row.isUpscaleVariant && !(String(row.id).startsWith('file:')&&isUpscaleVideo(taskVideoName(row))));
-  if (!isPlatform()) {
-    const upscales = new Map((runtime.videoUpscaleTasks || []).map(row => [row.id, row]));
-    for (const record of upscaleRecords().filter(row => row.fromArchive)) {
-      const source = tasks.find(row => row.id === record.sourceId);
-      const id = record.taskId || 'upscale-' + record.sourceId;
-      const remote = upscales.get(id);
-      upscales.set(id, {...remote, id, kind:'upscale', status:record.status === 'running' && record.phase === 'queued' ? 'queued' : record.status,
-        phase:record.status === 'running' ? record.phase : undefined, error:record.error,
-        filename:source ? taskVideoName(source) : record.sourceFilename || remote?.filename,
-        created_at:record.createdAt / 1000});
+  const tasks=hideLanExecutions(rows).filter(row=>!row.isUpscaleVariant && !(String(row.id).startsWith('file:')&&isUpscaleVideo(taskVideoName(row))))
+    .filter(row => row.kind !== 'upscale');
+  const byWork = new Map(), byName = new Map();
+  for (const row of runtime.videoUpscaleTasks || []) {
+    if (row.source_work_id) {
+      if (!byWork.has(row.source_work_id)) byWork.set(row.source_work_id, row);
+      continue;
     }
-    tasks.push(...upscales.values());
+    const outputName = taskVideoName({output:row.output});
+    const source = row.filename || (isUpscaleVideo(outputName) ? upscaleSourceName(outputName) : '');
+    if (source && !byName.has(source)) byName.set(source, row);
   }
-  return [...new Map(tasks.map(row=>[taskKey(row),row])).values()].sort((a,b)=>(b.created_at||0)-(a.created_at||0)).slice(0,100);
+  return [...new Map(tasks.map(row=>[taskKey(row),row])).values()].sort((a,b)=>(b.created_at||0)-(a.created_at||0)).slice(0,100)
+    .map(row => {
+      if (row.cloud || (row.sourceBase || API) !== API) return row;
+      const manualUpscale = byWork.get(lanVideoWorkId(row)) || byName.get(taskVideoName(row));
+      return manualUpscale ? {...row, manualUpscale} : row;
+    });
 }
 function renderCachedTasks(){renderTaskItems(cachedTaskItems());}
 function scheduleCloudSave(row){
@@ -2401,7 +2406,7 @@ function archivedTaskLabel(job) {
 
 function renderTaskItems(items) {
   taskTimeJobs.clear();items.forEach(job=>taskTimeJobs.set(taskKey(job),job));updateTaskTimes();
-  updateCurrentTask(items.filter(job => job.kind !== 'upscale'));
+  updateCurrentTask(items);
   const completedActive = items.some(job => runtime.activeJobIds.has(taskKey(job)) && (job.status === 'done' || job.status === 'succeeded'));
   if (completedActive) {
     runtime.worksLoadedAt = 0;
@@ -2409,10 +2414,10 @@ function renderTaskItems(items) {
   }
   runtime.activeJobIds = new Set(items.filter((job) => job.cloud ? cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status)).map(taskKey));
   const wasUpscaling = runtime.autoUpscalesPending;
-  runtime.autoUpscalesPending = items.some(job => job.upscale?.status === 'running');
+  runtime.autoUpscalesPending = items.some(job => job.upscale?.status === 'running' || ['queued','running'].includes(job.manualUpscale?.status));
   if (runtime.autoUpscalesPending && !wasUpscaling) queueMicrotask(() => tasksPoller.wake());
 
-  const signature = JSON.stringify(items.map((job) => [taskKey(job), job.kind, job.filename, job.execution_device, job.error, job.received_local, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.remoteCleanupPending, job.remoteCleanupError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, upscaleRecord(job.id)]));
+  const signature = JSON.stringify(items.map((job) => [taskKey(job), job.kind, job.filename, job.execution_device, job.error, job.received_local, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.remoteCleanupPending, job.remoteCleanupError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, job.manualUpscale, upscaleRecord(job.id)]));
   const active = items.filter((job) => job.cloud ? !['done','failed','error','canceled','cancelled'].includes(job.status) : ["queued", "running"].includes(job.status)).length;
   if (!["overview", "workbench"].includes(runtime.page)) return;
   qs(".task-count").textContent = active ? String(active) : "";
@@ -2423,43 +2428,11 @@ function renderTaskItems(items) {
   const previous = new Map([...list.children].map((card) => [card.dataset.taskKey, card]));
   const cards = [];
   for (const job of (runtime.page === "workbench" ? items : [])) {
-    const cardSignature = JSON.stringify([job.id, job.kind, job.filename, job.execution_device, job.error, job.received_local, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, upscaleRecord(job.id)]);
+    const cardSignature = JSON.stringify([job.id, job.kind, job.filename, job.execution_device, job.error, job.received_local, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, job.manualUpscale, upscaleRecord(job.id)]);
     const key = taskKey(job);
     const old = previous.get(key);
     if (old?.dataset.signature === cardSignature) { cards.push(old); previous.delete(key); continue; }
     const card = document.createElement("article");
-    if (job.kind === 'upscale') {
-      const state = {uploading:'上传原片', queued:'排队中', running:'超分中', saving:'保存成片'};
-      const thumbnail = document.createElement('div');
-      thumbnail.className = 'task-thumbnail';
-      thumbnail.textContent = '超分';
-      const content = document.createElement('div');
-      const title = document.createElement('strong');
-      title.textContent = '视频超分';
-      const meta = document.createElement('div');
-      meta.className = 'task-meta';
-      const status = state[job.phase || job.status] || taskStatusLabel(job);
-      meta.textContent = [status, job.execution_device, job.filename, job.error || job.message].filter(Boolean).join(' · ');
-      content.append(title, meta);
-      if (job.received_local) content.append(archivedTaskLabel(job));
-      if (job.status === 'done' && job.output && job.output_available !== false) {
-        const preview = document.createElement('button');
-        preview.type = 'button';
-        preview.textContent = '查看超分成片';
-        preview.addEventListener('click', () => playTaskInPreview(job));
-        const actions = document.createElement('div');
-        actions.className = 'task-variants';
-        actions.append(preview);
-        content.append(actions);
-      }
-      card.className = 'task-card';
-      card.dataset.jobId = job.id;
-      card.dataset.taskKey = key;
-      card.dataset.signature = cardSignature;
-      card.append(thumbnail, content);
-      cards.push(card);
-      continue;
-    }
     const outputAvailable = Boolean(job.output) && job.output_available !== false;
     const selectable = job.pendingSubmission || outputAvailable || (job.cloud && ['failed','error'].includes(job.status)) || (job.cloud ? cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status)) || (job.status === "done" && Boolean(job.output) && !job.received_local);
     card.className = `task-card${job.status === "canceled" ? " is-cancelled" : ""}${selectable ? " can-preview" : ""}`;
@@ -2509,11 +2482,15 @@ function renderTaskItems(items) {
     if(job.remoteNode)meta.textContent += ` · ${job.source_name||computePool.label(job.sourceBase)} · ${job.localPath?'已自动保存本机':job.archiveError?'保存待重试':job.status==='done'?'正在自动保存':'任务已保存'}${job.archiveError?` · ${job.archiveError}`:''}${job.remoteCleanupPending?` · 云端待清理：${job.remoteCleanupError||'等待确认'}`:job.remoteCleaned?' · 云端已清理':''}`;
     copy.append(title, meta, elapsed);
     if (job.received_local) copy.append(archivedTaskLabel(job));
-    if (job.status === 'done' && outputAvailable) {
+    if (job.status === 'done') {
       const variants = document.createElement('div');
       variants.className = 'task-variants';
       const record = upscaleRecord(job.id);
       const upscaled = taskUpscaledWork(job);
+      const manual = job.manualUpscale;
+      const activeManual = ['queued','running'].includes(manual?.status);
+      const failed = [record?.status, manual?.status, job.upscale?.status].includes('failed');
+      const error = record?.error || manual?.error || job.upscale?.error;
       function addVersion(label, isUpscaled) {
         const button = document.createElement('button');
         button.type = 'button'; button.textContent = label;
@@ -2527,22 +2504,26 @@ function renderTaskItems(items) {
         });
         variants.append(button);
       }
-      addVersion('原片', false);
-      if (upscaled) {
-        addVersion(upscaleVideoLabel(upscaled.filename), true);
-      } else if (job.upscale?.status === 'running' || record?.status === 'running') {
+      if (outputAvailable) addVersion('原片', false);
+      if (upscaled) addVersion(upscaleVideoLabel(upscaled.filename), true);
+      if (activeManual || job.upscale?.status === 'running' || record?.status === 'running') {
         const pending = document.createElement('span');
-        const phases = {uploading:'上传原片…',queued:'等待集群节点…',running:'集群超分中…',saving:'保存超分成片…'};
-        pending.textContent = record?.fromArchive ? phases[record.phase] || '提交集群超分…' : job.upscale?.status === 'running' ? '自动超分中…' : '超分中…';
+        const phases = {uploading:'上传原片…',queued:'超分排队中…',running:'超分中…',saving:'保存超分成片…'};
+        const phase = record?.status === 'running' ? record.phase : manual?.status;
+        pending.textContent = phases[phase] || (job.upscale?.status === 'running' ? '自动超分中…' : '超分中…');
         variants.append(pending);
-      } else {
+      } else if (!upscaled && manual?.received_local) {
+        const transferred = document.createElement('span');
+        transferred.textContent = '超分成片已取回本地';
+        variants.append(transferred);
+      } else if (!upscaled && outputAvailable) {
         const create = document.createElement('button');
-        create.type = 'button'; create.textContent = record?.status === 'failed' || job.upscale?.status === 'failed' ? '重试超分' : '生成超分';
-        if (record?.error || job.upscale?.error) create.title = record?.error || job.upscale.error;
+        create.type = 'button'; create.textContent = failed ? '重试超分' : '生成超分';
+        if (error) create.title = error;
         create.addEventListener('click', event => { event.stopPropagation(); upscaleWork(job).catch(notifyError); });
         variants.append(create);
       }
-      copy.append(variants);
+      if (variants.childElementCount) copy.append(variants);
     }
     const action = document.createElement("button");
     action.className = "task-menu-trigger";

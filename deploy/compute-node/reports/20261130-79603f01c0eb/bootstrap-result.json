@@ -1,0 +1,12 @@
+{
+  "success": true,
+  "version": "0.1.29",
+  "source_commit": "f2385fda18081a3d9a6b96e732ea9402e6442a26",
+  "access_urls": [
+    "https://uu1313201-aprgupb4bj8d9mw8wpgbhn0g0kmsjk2x-79603f01c0eb.weste.seetacloud.com:8443"
+  ],
+  "models_pid": 3435,
+  "llama_pid": 3436,
+  "old_panel_stopped_pid": 836,
+  "base_comfy_preserved": true
+}

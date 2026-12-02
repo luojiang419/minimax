@@ -110,8 +110,37 @@ def test_cleaned_cloud_clip_keeps_its_task_number(studio):
     expect(card).to_contain_text('已取回本地')
     expect(card).to_contain_text(task)
     expect(card.get_by_role('button',name='原片')).to_have_count(0)
-    variant=page.locator('.task-card[data-job-id="retained-upscale-0002"]')
-    expect(variant).to_contain_text('已取回本地')
-    expect(variant).to_contain_text('retained-upscale-0002')
-    expect(variant.get_by_role('button',name='查看超分成片')).to_have_count(0)
+    expect(card).to_contain_text('超分成片已取回本地')
+    expect(page.locator('.task-list .task-card')).to_have_count(1)
+    expect(card.get_by_role('button',name='2× 超分',exact=True)).to_have_count(0)
+    assert not errors and not dialogs
+
+
+def test_shared_upscale_status_updates_the_source_card(studio):
+    page,base,data,errors,dialogs=install(studio)
+    work_id='7a134a7987034c788947732953bd9b75b'
+    data['jobs']=[
+        {'id':'source','status':'done','created_at':1000,'filename':'original.mp4',
+         'output':f'/api/lan/works/{work_id}/file','duration':5},
+        {'id':'other','status':'done','created_at':1001,'output':'/outputs/another.mp4','duration':4},
+    ]
+    row={'id':'server-upscale','kind':'upscale','status':'queued','created_at':1002,
+         'source_work_id':work_id,'filename':'another.mp4'}
+    page.route('**/api/video-upscale-tasks',lambda route:route.fulfill(json={'items':[row]}))
+    movie=(ROOT/'tests/fixtures/mock-upstream-video.mp4').read_bytes()
+    page.route('**/outputs/*.mp4',lambda route:route.fulfill(body=movie,content_type='video/mp4'))
+    page.locator('.dock [data-target="workbench"]').click()
+    card=page.locator('.task-card[data-job-id="source"]')
+    expect(card).to_contain_text('超分排队中…')
+    expect(page.locator('.task-card[data-job-id="other"]')).not_to_contain_text('超分排队中')
+    expect(page.locator('.task-list .task-card')).to_have_count(2)
+
+    row.update(status='running')
+    expect(card).to_contain_text('超分中…',timeout=10000)
+    row.update(status='done',output='/outputs/original-2x.mp4')
+    variant=card.get_by_role('button',name='2× 超分',exact=True)
+    expect(variant).to_be_visible(timeout=10000)
+    expect(page.locator('.task-list .task-card')).to_have_count(2)
+    variant.click()
+    expect(page.locator('.preview-media')).to_have_attribute('src',base+row['output'])
     assert not errors and not dialogs

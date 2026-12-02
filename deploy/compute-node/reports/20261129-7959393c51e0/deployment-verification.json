@@ -1,0 +1,64 @@
+{
+  "version": {
+    "version": "0.1.24",
+    "platform": "linux_x86_64"
+  },
+  "payload_count": 716,
+  "payload_mismatches": [],
+  "web_manifest_count": 285,
+  "web_manifest_mismatches": [],
+  "dependency_version": "20261103-openjutsu-linux-1",
+  "dependency_missing": {},
+  "private_config_changed": [],
+  "status": {
+    "ready": true,
+    "backend": {
+      "ready": true,
+      "state": "ready",
+      "message": "ComfyUI 已就绪"
+    },
+    "backend_start": {
+      "state": "ready",
+      "restarting": false,
+      "message": "生成服务运行正常",
+      "error": null,
+      "attempt": 0,
+      "backend_running": true,
+      "manually_stopped": false,
+      "managed": true
+    },
+    "h3_nodes": {
+      "ok": true,
+      "vsa_model_ready": true,
+      "vsa_preparation_required": false,
+      "missing": [],
+      "acceleration_mode": "standard",
+      "sage_attention_enabled": false,
+      "sage_attention_ready": true,
+      "unbounded_scheduler_ready": true,
+      "turbo_lora_ready": true,
+      "nsfw_enabled": false,
+      "nsfw_profile": null,
+      "nsfw_lora_ready": true,
+      "heretic_text_encoder_ready": true
+    },
+    "acceleration_mode": "standard",
+    "acceleration_error": null,
+    "nsfw_enabled": false,
+    "nsfw_profile": "naughtytimes_standard",
+    "queue": {
+      "queued_count": 0,
+      "running_count": 0,
+      "unlimited_waiting": true
+    },
+    "works_count": 2,
+    "uptime_seconds": 159.11067450791597
+  },
+  "queue": {
+    "queue_running": [],
+    "queue_pending": []
+  },
+  "access_urls": [
+    "https://uu1190121-r9xbnmgoqnros5kxjsvybspqpnq25uun-7959393c51e0.westd.seetacloud.com:8443"
+  ]
+}

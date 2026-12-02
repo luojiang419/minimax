@@ -114,13 +114,14 @@ def test_known_runtime_safety_patch_is_reused_but_other_edits_need_repair(depend
     assert (name,target) in missing[bundle]
 
 
-def test_current_application_diagnostics_overlay_is_reused(dependencies):
+@pytest.mark.parametrize('node', ['h3_generation_diagnostics', 'minimax_external_models'])
+def test_current_application_node_overlay_is_reused(dependencies, node):
     root,comfy,site,downloads,_=dependencies
     prepare_linux_dependencies(root,comfy,site=site);downloads.clear()
-    name='custom_nodes/h3_generation_diagnostics/__init__.py'
+    name=f'custom_nodes/{node}/__init__.py'
     path=root/'scripts/h3-linux-dependencies.json';manifest=json.loads(path.read_text())
     manifest['nodes']['files'][name]=hashlib.sha256(b'old-diagnostics').hexdigest();path.write_text(json.dumps(manifest))
-    source=root/'comfy_extensions/h3_generation_diagnostics/__init__.py';source.parent.mkdir(parents=True);source.write_bytes(b'current-diagnostics')
+    source=root/f'comfy_extensions/{node}/__init__.py';source.parent.mkdir(parents=True);source.write_bytes(b'current-diagnostics')
     target=comfy/name;target.parent.mkdir(parents=True);target.write_bytes(source.read_bytes())
     assert not prepare_linux_dependencies(root,comfy,site=site) and not downloads
     target.write_bytes(b'unexpected-diagnostics')

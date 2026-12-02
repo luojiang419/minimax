@@ -5,6 +5,10 @@ export function isUpscaleVideo(filename) {
   return /-2x\.mp4$/i.test(filename) || DLSS_SUFFIX.test(filename);
 }
 
+export function upscaleSourceName(filename) {
+  return filename.replace(/(?:-dlss5?-[0-9]+(?:\.[0-9]{1,2})?x|(?:-topaz-[a-z0-9-]+|-vosr2|-seedvr2)?-2x)\.mp4$/i, '.mp4');
+}
+
 export function upscaleVideoLabel(filename) {
   const match = DLSS_SUFFIX.exec(filename);
   const scale = match?.[2];

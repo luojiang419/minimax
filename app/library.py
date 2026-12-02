@@ -184,6 +184,25 @@ def count_video_files(output_dir: Path) -> int:
     return len(_indexed_video_files(output_dir))
 
 
+def latest_upscaled_outputs(output_dir: Path, source_stems: set[str]) -> dict[str, str]:
+    remaining = set(source_stems)
+    outputs = {}
+    for path, _ in _indexed_video_files(output_dir) if remaining else ():
+        source_stem = upscaled_source_stem(path.stem)
+        if source_stem not in remaining or path.suffix.lower() != '.mp4':
+            continue
+        try:
+            if not path.stat().st_size:
+                continue
+        except FileNotFoundError:
+            continue
+        outputs[source_stem] = f'/outputs/{quote(path.name)}'
+        remaining.remove(source_stem)
+        if not remaining:
+            break
+    return outputs
+
+
 def paginate_video_files(
     output_dir: Path,
     works: list[dict],

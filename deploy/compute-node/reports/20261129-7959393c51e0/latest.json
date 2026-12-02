@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "platform": "linux_x86_64",
+  "channel": "linux",
+  "version": "0.1.24",
+  "updater_protocol": 1,
+  "edition": "full",
+  "python": "3.12",
+  "notes": "累计同步0.4.198功能，修复Linux模型映射节点依赖识别；保留旧版配置、模型和作品。",
+  "asset": {
+    "name": "minimax-server-linux-0.1.24.zip",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/linux/releases/0.1.24/minimax-server-linux-0.1.24.zip",
+    "size": 25318167,
+    "sha256": "f02775ba16aa74b1041c9da7acf20d4e15d00a4f9025df7430175824831a898a"
+  }
+}

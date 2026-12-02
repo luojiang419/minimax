@@ -35,6 +35,7 @@ REQUIRED.update(H3_PROMPTS)
 REQUIRED.add('web/studio/status-refresh.js')
 REQUIRED.add('web/studio/manifest.json')
 REQUIRED.add('app/camera_guide.py')
+REQUIRED.add('app/linux_assistant.py')
 REQUIRED.update({'app/favorite_director.py','app/moss_runtime.py','app/moss_workflow.py','app/moss_dependencies.py','scripts/moss-dependencies.json','app/workflow_templates/moss.json','app/workflow_templates/moss-hd.json'})
 REQUIRED.update({'app/workflow_templates/krea-v5.json','app/workflow_templates/zit.json'})
 REQUIRED.update({'app/workflow_prompt_resources.py', 'app/moody_video.py', 'app/workflow_templates/moody-fps.json',

@@ -1,0 +1,95 @@
+{
+  "base_commit": "7821c708",
+  "source_commit": "ff7687bb",
+  "branch": "feat/works-ctrl-batch-delete",
+  "source_browser_tests": 18,
+  "packaged_browser_tests": 16,
+  "native_archive_download_test": true,
+  "remote_archive_js_tests": 11,
+  "edge_headed_click_test": true,
+  "cloud": {
+    "web_manifest_items": 289,
+    "web_manifest_mismatches": [],
+    "hostname": "autodl-pro-7959393c51e0",
+    "api_restarted": false,
+    "comfy_restarted": false,
+    "old_module_graph_preserved": true,
+    "files": {
+      "web/desktop-bridge-works363.js": "34d32d364e130dc712c0bb7922592e04ea8097ab94d2473f2afba451c4ae8469",
+      "web/index.html": "356c6749fbba8a2eaf3fdfb9bf38ae0a7b0fe0190ddc95583078988668199c65",
+      "web/studio/demo-runtime-363.js": "351e20b3aec27b1292286b165068363097fb82f57b29005be7719777a2001e4a",
+      "web/studio/manifest.json": "d5fad77a690cfa407c5003874a2459df2e3728852e07942525d4946f8e23ff5c",
+      "web/studio/works-batch-363.css": "28e8b12231906b5b87062be316bba8d16eae848f9be6fa042e8bff7110532dc7",
+      "web/studio/works-batch-363.js": "8cd8172c9c57bf22219a49fe8f74d691cedb350a26bdcca2da50058ea56f1cd6"
+    }
+  },
+  "online_ui": [
+    {
+      "width": 1280,
+      "ctrl_toggle_and_batch_delete": true,
+      "confirmation_count": 1,
+      "mock_delete_count": 2,
+      "real_server_delete_count": 0,
+      "page_errors": [],
+      "new_module_graph_loaded": true
+    },
+    {
+      "width": 600,
+      "ctrl_toggle_and_batch_delete": true,
+      "confirmation_count": 1,
+      "mock_delete_count": 2,
+      "real_server_delete_count": 0,
+      "page_errors": [],
+      "new_module_graph_loaded": true
+    }
+  ],
+  "save_cleanup_audit": {
+    "native_rust_archive_and_configured_export_verified": true,
+    "bytes": 249426,
+    "sha256": "c342562f2b1de70b9a4d80a2c8fe4cc68e86b91fe271e939b1b68d1d55d4fbb0",
+    "cloud_http_after_save": 200,
+    "cloud_original_exists_after_save": true,
+    "cloud_original_size": 249426,
+    "cloud_deleted_after_local_save": false,
+    "remote_delete_requests_sent": 0,
+    "conclusion": "本地下载归档已实现，保存完成后自动清理云端原作品尚未接通；缓存清理与导出临时文件清理不等于删除原作品。"
+  },
+  "desktop_package": {
+    "app_version": "0.4.199",
+    "payload_files": 687,
+    "web_hashes": 285,
+    "feature_groups": 61,
+    "pytest_exit": 0,
+    "packaged_frontend_used": true,
+    "installer": {
+      "name": "MiniMax-H3-Workbench-Setup-0.4.199.exe",
+      "size": 37476982,
+      "sha256": "30c4c19adea32df153ac68cb463b23971f327180626583bd1090b0ce839bd62f"
+    }
+  },
+  "public_update_channel_modified": false,
+  "desktop_patch_requires_manual_install": true,
+  "local_navigation_update": {
+    "exe_sha256": "eb43e29dc8f80525712d406996cdcaf85de2f8f757fbc44165091d9ca48a8780",
+    "processes": [
+      {
+        "pid": 31720,
+        "path": "F:\\app\\minimax\\MiniMax-H3-Workbench.exe"
+      }
+    ],
+    "config_restored_byte_for_byte": true,
+    "close_behavior": "minimize_to_tray",
+    "nav_order": [
+      "概览",
+      "图片创作",
+      "视频创作",
+      "AI片场",
+      "作品管理",
+      "设置"
+    ],
+    "observed_in_running_native_ui": true,
+    "only_native_exe_replaced": true,
+    "cloud_nav_deferred_by_user": true
+  },
+  "navigation_source_commit": "817aa729"
+}

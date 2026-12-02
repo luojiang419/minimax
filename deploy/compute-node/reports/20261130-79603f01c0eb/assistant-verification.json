@@ -1,0 +1,23 @@
+{
+  "response": "1. **中景**：擂台中央，B将A死死压制在角落，A面部特写展现痛苦与不甘。\n2. **跟拍**：A突然发力挣脱，镜头跟随A快速绕圈闪避，捕捉B挥拳落空的动态模糊。\n3. **突然推近**：A眼神骤变，镜头急速推近至A面部，瞳孔收缩，预示反击。\n4. **低角度仰拍**：A猛然冲刺，一记扫腿击中B膝弯，B身体失衡向后倒去。\n5. **高处俯拍**：上帝视角俯瞰，A迅速起身，双腿精准锁住B的双脚，形成稳固的三角控制。\n6. **特写**：两人肌肉紧绷，汗水飞溅，画面定格在僵持的张力中，呼吸声清晰可闻。",
+  "elapsed_seconds": 13.987972208007704,
+  "runtime_status": {
+    "phase": "resident",
+    "message": "本地模型已加载，连续对话保持常驻；生成任务提交时自动卸载",
+    "model": "Qwen3.8-27B · Q4_K_M",
+    "model_id": "public-gguf-eff5bcf40531d77ad3e0",
+    "prompt_tokens": 78,
+    "context_tokens": 32768,
+    "gpu_layers": 999,
+    "offloaded_layers": 66,
+    "device_name": "NVIDIA GeForce RTX 4090",
+    "configured_context_tokens": 32768,
+    "load_attempt": 1,
+    "busy": false,
+    "pid": 12809,
+    "loaded": true
+  },
+  "model_id": "public-gguf-eff5bcf40531d77ad3e0",
+  "model_path": "/.autodl-model/data/8c/4d/cb/8c4dcbef6f69b16a2ca5bc1970067fa9",
+  "gpu": "19172 MiB, 97 %"
+}

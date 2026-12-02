@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "platform": "linux_x86_64",
+  "channel": "linux",
+  "version": "0.1.28",
+  "updater_protocol": 1,
+  "edition": "full",
+  "python": "3.12",
+  "notes": "Linux公共27B助手与结构化片场调用，后端解析模型名称并保持公开创作资源一致。",
+  "asset": {
+    "name": "minimax-server-linux-0.1.28.zip",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/linux/releases/0.1.28/minimax-server-linux-0.1.28.zip",
+    "size": 25320576,
+    "sha256": "854912ca2dd2849d5522ec34eeb3980c8de7703459a642d05f90c319a78929ac"
+  }
+}

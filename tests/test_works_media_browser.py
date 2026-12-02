@@ -96,12 +96,14 @@ def test_types_200_pagination_image_operations_and_edit(studio):
     card.get_by_role('button', name='下载', exact=True).click()
     command = page.evaluate("window.__mediaCommands.findLast(item=>item.command==='download_work')")
     assert command['args']['sourceFilename'] == image_id + '.png'
+    card.get_by_role('button', name='更多操作').click()
     card.get_by_role('button', name='打开图片路径', exact=True).click()
     page.locator('[data-inspector-action="prompt"]').click()
     expect(page.locator('.prompt-dialog p')).to_contain_text('测试作品')
     page.locator('[aria-label="关闭提示词"]').click()
     OUT.mkdir(parents=True, exist_ok=True)
     page.screenshot(path=str(OUT / 'images.png'))
+    card.get_by_role('button', name='更多操作').click()
     card.get_by_role('button', name='重新编辑', exact=True).click()
     frame = page.frame_locator('.image-studio-frame')
     expect(frame.locator('#prompt')).to_have_value('图片回填测试')
@@ -110,7 +112,8 @@ def test_types_200_pagination_image_operations_and_edit(studio):
     expect(frame.locator('#count')).to_have_value('2')
     page.locator('.dock [data-target="works"]').click()
     page.once('dialog', lambda dialog: dialog.accept())
-    page.locator('.work-card').first.get_by_role('button', name='删除', exact=True).click()
+    card.get_by_role('button', name='更多操作').click()
+    card.get_by_role('button', name='删除', exact=True).click()
     expect(page.locator('.work-card')).to_have_count(114)
     assert not any(work['id'] == image_id for work in works)
     page.locator('[data-works-type="video"]').click()
@@ -165,4 +168,37 @@ def test_successful_image_and_video_save_do_not_open_dialog(studio):
         page.wait_for_function("count=>window.__mediaCommands.filter(item=>item.command==='download_work').length>count", arg=before)
         expect(button).to_be_enabled()
     assert dialogs == []
+    assert not errors, errors
+
+
+
+def test_compact_video_card_and_original_name(studio):
+    page, _, works, _, errors = install(studio)
+    original = 'node-4fdf4713a48ab75dd2a9123456789012.mp4'
+    work = works[-1]
+    work.update(filename=original, source_filename=original, created_at=1796193328,
+                resolution='0.8MP 9:16 - 672x1216', duration=4.533333, elapsed_seconds=224)
+    page.locator('.refresh-works').click()
+    card = page.locator('.work-card').first
+    title = card.locator('.work-card-heading strong')
+    expect(title).to_have_text('H3-20261202-143528.mp4')
+    expect(title).to_have_attribute('title', original)
+    stats = card.locator('.work-card-stats')
+    expect(stats.locator('dd')).to_have_text(['672×1216', '9:16', '0.8 MP', '4.5 秒', '—', '3分44秒'])
+    for width in (1440, 820, 560):
+        page.set_viewport_size({'width': width, 'height': 900})
+        assert stats.locator('> div').evaluate_all("""cells => cells.every(cell => {
+            const [label, value] = [...cell.children].map(item => item.getBoundingClientRect());
+            return label.top === value.top && value.left >= label.right && value.right <= cell.getBoundingClientRect().right;
+        })""")
+    page.set_viewport_size({'width': 1440, 'height': 900})
+    toggle = card.get_by_role('button', name='更多操作')
+    toggle.click()
+    menu = card.locator('.work-card-menu')
+    expect(menu).to_be_visible()
+    expect(menu.get_by_role('button', name='超分')).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(menu).to_be_hidden()
+    expect(toggle).to_be_focused()
+    expect(card.get_by_role('button', name='设为视频参考')).to_be_visible()
     assert not errors, errors

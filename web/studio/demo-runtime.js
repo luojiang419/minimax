@@ -1,3 +1,4 @@
+import { workCardActions, workCardInfo, workCardName } from './work-card.js';
 import {bindVideoComparison,saveComparisonSources} from './video-comparison.js';
 import {loadExampleMaterials} from './workflow-examples.js';
 import {mountCloneHeader} from './clone-toolbar.js';
@@ -2913,7 +2914,9 @@ function selectWork(work, card) {
   qsa(".work-card").forEach((item) => item.classList.toggle("selected", item === card));
   const preview = qs(".large-preview");
   if (!unchanged) { thumbnails.release(preview); preview.replaceChildren(createThumbnail(work)); }
-  qs(".inspector-title").textContent = work.filename || `作品 ${String(work.id).slice(0, 8)}`;
+  const inspectorTitle = qs(".inspector-title");
+  inspectorTitle.textContent = workCardName(work, isImageWork(work));
+  inspectorTitle.title = work.source_filename || work.filename || "";
   qs(".inspector-subtitle").textContent = isImageWork(work) ? "点击画面可全屏查看图片" : "点击画面可全屏播放";
   qs('[data-work-detail="id"]').textContent = work.id || "--";
   qs('[data-work-detail="spec"]').textContent = isImageWork(work) ? `${work.resolution || '--'} · 图片` : `${displayResolution(work.resolution || "--")} · ${work.duration || "--"} 秒`;
@@ -3633,7 +3636,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
       card.className = "work-card";
       card.dataset.workId = work.id;
       card.tabIndex = 0;
-      card.setAttribute("aria-label", `查看 ${work.filename || work.id}`);
+      card.setAttribute("aria-label", `查看 ${workCardName(work, isImageWork(work))}`);
       const media = document.createElement("div");
       media.className = "work-image media-target";
       media.append(createThumbnail(work));
@@ -3642,33 +3645,23 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
         if (event.key === "Enter" && event.target === card) { if (!worksBatch.choose(work, event)) { selectWork(work, card); openPlayer(work); } }
       });
       media.addEventListener("dblclick", event => { if (!qs('.works-grid').classList.contains('is-multiselect') && !event.shiftKey) { selectWork(work, card); openPlayer(work); } });
-      const info = document.createElement("div");
-      info.className = "work-info";
-      const title = document.createElement("strong");
-      title.textContent = work.source_filename || work.filename || `作品 ${work.id.slice(0, 8)}`;
-      title.title = title.textContent;
-      const meta = document.createElement("small");
-      const elapsed = formatElapsedSeconds(work.elapsed_seconds);
-      meta.textContent = isImageWork(work) ? `${work.resolution || '规格未知'} · 图片` : `${displayResolution(work.resolution || "规格未知")} · ${work.duration || "--"} 秒 · 视频${elapsed ? ` · 生成耗时 ${elapsed}` : ""}`;
-      info.append(title, meta);
-      const nodeLabel = clusterLabel(work, computePool.nodes);
-      if (nodeLabel) {
-        const source = document.createElement('span');
-        source.className = 'work-source';
-        source.textContent = nodeLabel;
-        info.append(source);
-      }
+      const image = isImageWork(work);
+      const info = workCardInfo(work, {
+        image, node: clusterLabel(work, computePool.nodes), elapsed: formatElapsedSeconds(work.elapsed_seconds),
+      });
       const actions = document.createElement("div");
       actions.className = "work-actions";
       const workActions = whitebox ? [['设为参考','reference'], ['下载','download'], ['删除','delete']]
         : [[isImageWork(work) ? '打开图片路径' : '打开视频路径', 'open-path'], ['下载', 'download'], [isImageWork(work)?'设为图片参考':'设为视频参考','creation-reference'], ...(!isImageWork(work)&&!window.MinimaxCloudPortal ? [['超分','upscale']] : []), ['复制提示词','copy'], ['重新编辑','edit'], ['删除','delete']];
-      for (const [label, action] of workActions) {
+      const buttons = workActions.map(([label, action]) => {
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = label;
+        button.dataset.action = action;
         if (action === 'upscale' && (work.isUpscaleVariant || isUpscaleVideo(work.filename || work.output))) button.disabled = true;
         button.addEventListener("click", async (event) => {
           event.stopPropagation();
+          if (menu.matches(":popover-open")) menu.hidePopover();
           try {
             if (action === "open-path") await openWorkPath(work);
             if (action === "download") await downloadWork(work);
@@ -3688,9 +3681,9 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
           }
           finally { button.disabled = false; }
         });
-        if(['creation-reference','reference'].includes(action)){button.className='work-reference';media.append(button);}
-        else actions.append(button);
-      }
+        return button;
+      });
+      const menu = workCardActions(actions, buttons);
       card.append(media, info, actions);
       worksBatch.decorate(card, work);
       fragment.append(card);

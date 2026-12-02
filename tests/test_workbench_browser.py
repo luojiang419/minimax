@@ -491,6 +491,7 @@ def main():
             page.locator('.works-search').fill("素材 0")
             page.wait_for_function("document.querySelectorAll('.work-card').length === 1")
             page.on("dialog", lambda dialog: dialog.accept())
+            page.locator('.work-card .work-card-more').click()
             page.locator('.work-card button', has_text="删除").click()
             page.wait_for_function("document.querySelectorAll('.work-card').length === 0")
             assert "第 1 / 1 页" in page.locator('.works-page-info').inner_text()

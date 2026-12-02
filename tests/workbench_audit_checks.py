@@ -116,6 +116,7 @@ def run_audit(page, fixture, reference):
     page.locator('.dock [data-target="works"]').click()
     page.locator('.refresh-works').click()
     page.wait_for_function("document.querySelectorAll('.work-card').length === 1")
+    page.locator('.work-card .work-card-more').click()
     page.locator('.work-card button', has_text='重新编辑').click()
     page.wait_for_function("document.querySelector('.work-prompt').value === '恢复原图'")
     assert page.locator('.seed-input').input_value() == '0'

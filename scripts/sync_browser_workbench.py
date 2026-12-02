@@ -21,7 +21,7 @@ FILES = (
     'image-download.js',
     'video-comparison.js', 'video-comparison-dialog.js', 'video-comparison.css',
     'clone-toolbar.js', 'clone-toolbar.css',
-    'works-batch.js', 'works-batch.css', 'works-ratings.js', 'works-inspector.js',
+    'works-batch.js', 'works-batch.css', 'work-card.js', 'work-card.css', 'works-ratings.js', 'works-inspector.js',
     'cloud-mode/index.html', 'cloud-mode/main.js', 'cloud-mode/style.css', 'cloud-mode/browser-views.js', 'cloud-mode/browser.css',
     'mobile.css', 'page-layout.css', 'viewport.js',
     'assets.js', 'reference-image.js', 'assistant-chat.js', 'assistant-providers.js', 'cloud-h3.js', 'cloud-scope.js', 'compute-node.js', 'cloud-errors.css', 'cloud-error-zh.js', 'remote-tasks.js',

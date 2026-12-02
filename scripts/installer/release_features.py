@@ -39,8 +39,8 @@ FEATURES = {
     },
     'video-task-history-and-selected-path': {
         'app/job_store.py': ('_HISTORY_FILTER', 'is_upscaled_output(output)', 'item.get("isUpscaleVariant")'),
-        'desktop-workbench/src/demo-runtime.js': ('async function openWorkPath(', 'openWorkPath(selectedTaskWork(job))', 'const tasks=rows.filter'),
-        'web/studio/demo-runtime.js': ('async function openWorkPath(', 'openWorkPath(selectedTaskWork(job))', 'const tasks=rows.filter'),
+        'desktop-workbench/src/demo-runtime.js': ('async function openWorkPath(', 'openWorkPath(selectedTaskWork(job))', 'const tasks=hideLanExecutions(rows).filter(row=>!row.isUpscaleVariant'),
+        'web/studio/demo-runtime.js': ('async function openWorkPath(', 'openWorkPath(selectedTaskWork(job))', 'const tasks=hideLanExecutions(rows).filter(row=>!row.isUpscaleVariant'),
     },
     'local-assistant-unified-test': {
         'desktop-workbench/src/demo-runtime.js': ('return local ? [local] : withCompanionProviders(apiProviders());', "qs('.test-api-chat').disabled = false"),
@@ -265,7 +265,7 @@ FEATURES = {
     },
     'selected-upscale-resource-auto-preparation': {
         'app/upscale_settings.py': ('RETIRED_ENGINES',),
-        'app/workflow_preparation.py': ('def prepare_upscale_resources(', "'moody_fps': ('rife49', 'workflow-runtime')", 'prepare_workflow_resources(root, pending, emit, canceled)'),
+        'app/workflow_preparation.py': ('def prepare_upscale_resources(', "'moody_fps': ('rife49',) if sys.platform == 'linux' else ('rife49', 'workflow-runtime')", 'prepare_workflow_resources(root, pending, emit, canceled)'),
         'app/upscale_task.py': ('prepare_upscale_resources(root, settings',),
         'app/clone_worker.py': ('prepare_upscale_resources(ROOT, settings',),
     },

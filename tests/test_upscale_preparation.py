@@ -74,8 +74,8 @@ def test_click_prepares_selected_engine_then_renders_and_reuses(resources, monke
     prepared = []
 
     def prepare(self, id, *args, **kwargs):
-        # 模型下载及环境补齐均必须在保存视频的 GPU 锁外执行。
-        with InterProcessLock(center.root/'outputs/runtime/clone-gpu.lock', 0):
+        # 模型准备期间同节点仍应将后续生成排队。
+        with pytest.raises(TimeoutError), InterProcessLock(center.root/'outputs/runtime/clone-gpu.lock', 0):
             pass
         if id == runtime:
             missing.unlink()

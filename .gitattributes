@@ -76,3 +76,11 @@ web/ai-set/** text eol=lf
 
 # 配套软件图标和二维码按原始字节分发。
 web/studio/companions/** binary
+
+# 复制生成的浏览器资源使用固定 LF，确保跨平台哈希一致。
+desktop-workbench/src/cloud-error-zh.js text eol=lf
+desktop-workbench/src/clone-center/app.js text eol=lf
+desktop-workbench/src/reference-image.js text eol=lf
+desktop-workbench/src/vendor/batch-documents/** text eol=lf
+desktop-workbench/src/workflow-guide-assets/*.json text eol=lf
+desktop-workbench/src/workflow-guide-assets/*.svg text eol=lf

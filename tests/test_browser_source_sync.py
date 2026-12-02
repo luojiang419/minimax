@@ -23,6 +23,8 @@ def test_served_http_queues_match_canonical_source_and_manifest():
 def test_old_web_and_embedded_copies_are_repaired_without_changing_source(tmp_path):
     shutil.copytree(ROOT/'desktop-workbench/src', tmp_path/'desktop-workbench/src')
     shutil.copy2(ROOT/'desktop-workbench/package.json', tmp_path/'desktop-workbench/package.json')
+    document = 'API文档-局域网调用.md'
+    shutil.copy2(ROOT/document, tmp_path/document)
     (tmp_path/'scripts').mkdir()
     shutil.copy2(ROOT/'scripts/shot-dependencies.json',tmp_path/'scripts/shot-dependencies.json')
     shutil.copy2(ROOT/'scripts/workflow-model-catalog.json',tmp_path/'scripts/workflow-model-catalog.json')
@@ -36,6 +38,8 @@ def test_old_web_and_embedded_copies_are_repaired_without_changing_source(tmp_pa
     assert (source/'clone-center/submission-queue.js').read_text() == 'old embedded queue'
     sync(tmp_path)
     assert (source/'submission-queue.js').read_bytes() == canonical
+    for path in (source/'agent-api.md', tmp_path/'web/studio/agent-api.md'):
+        assert path.read_text(encoding='utf-8') == (tmp_path/document).read_text(encoding='utf-8')
     for relative in ('desktop-workbench/src/clone-center/submission-queue.js',
                      'web/submission-queue.js', 'web/clone-center/submission-queue.js',
                      'web/image-studio/submission-queue.js'):

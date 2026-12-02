@@ -4,8 +4,14 @@
   <style>
     #minimax-plan .film-toolbox{position:relative;flex-shrink:0;white-space:nowrap}
     #minimax-plan .film-toolbox[hidden],#minimax-plan .film-toolbox-menu[hidden]{display:none}
-    #minimax-plan .title-actions .film-toolbox-trigger{display:flex;align-items:center;gap:6px;box-sizing:border-box;height:35px;padding:0 10px;border-radius:8px;font-size:11px}
-    @media (max-width:700px), (max-width:1000px) and (max-height:500px){#minimax-plan .title-actions .film-toolbox-trigger{height:52px}}
+    #minimax-plan .title-actions{--title-mode-button-height:27px}
+    #minimax-plan .title-actions :is(.ie-mode,.platform-run-options) button{min-height:var(--title-mode-button-height)}
+    #minimax-plan .title-actions .film-toolbox-trigger{
+      display:flex;align-items:center;gap:6px;box-sizing:border-box;
+      height:calc(var(--title-mode-button-height) + 8px);min-height:0;
+      padding:0 10px;border-radius:8px;font-size:11px;
+    }
+    @media(pointer:coarse){#minimax-plan .title-actions{--title-mode-button-height:44px}}
     #minimax-plan .film-toolbox-trigger svg{width:12px;height:12px}
     #minimax-plan .film-toolbox-trigger.active{color:var(--mm-green);border-color:var(--mm-green)}
     #minimax-plan .film-toolbox-menu{position:absolute;right:0;top:100%;z-index:1100;min-width:180px;padding-top:7px}

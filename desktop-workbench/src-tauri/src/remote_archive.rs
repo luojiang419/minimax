@@ -10,7 +10,11 @@ fn valid_header(bytes: &[u8], image: bool) -> bool {
 pub(super) fn media_response(mut url:url::Url)->Result<ureq::Response,String>{
     let agent=ureq::AgentBuilder::new().redirects(0).timeout_connect(Duration::from_secs(10)).timeout_read(Duration::from_secs(120)).build();
     for _ in 0..4 {
-        let response=agent.get(url.as_str()).call().map_err(|_|"节点作品连接失败，连接恢复后可重试".to_string())?;
+        let response=match agent.get(url.as_str()).call() {
+            Ok(response)=>response,
+            Err(ureq::Error::Status(404|410,_))=>return Err("节点成片已不存在".into()),
+            Err(_)=>return Err("节点作品连接失败，连接恢复后可重试".into()),
+        };
         if response.status()==200{return Ok(response);}
         if !matches!(response.status(),301|302|303|307|308){return Err("节点返回了无效的媒体响应".into());}
         let next=url.join(response.header("Location").ok_or("节点媒体跳转缺少地址")?).map_err(|_|"节点媒体跳转地址无效")?;

@@ -54,6 +54,13 @@ export class RemoteTaskArchive {
   }
   removeLocal(key){const row=this.tasks.get(key);if(row)this.tasks.set(key,{...row,archivedDeleted:true,localPath:'',filename:''});this.cache();this.changed();}
   rows(includeHidden=false){return [...this.tasks.values()].filter(row=>includeHidden||!row.historyHidden).sort((a,b)=>(b.created_at||0)-(a.created_at||0));}
+  async hideRecord(key) {
+    const row=this.tasks.get(key);
+    if(!row)return;
+    const hidden={...row,historyHidden:true};
+    await this.invoke('upsert_workbench_task',{kind:'remote-tasks',task:hidden});
+    this.tasks.set(key,hidden);this.cache();this.changed();
+  }
   async clearAbnormal(base, deletedIds=[]) {
     const removed=[];
     for(const row of this.rows()) {
@@ -81,7 +88,8 @@ export class RemoteTaskArchive {
     if(kind==='image')output=raw.lan?(raw.output||raw.url):`/api/image-studio/images/${raw.id}/file`;
     if(output.startsWith(base+'/'))output=output.slice(base.length);
     if(output && !/^\/outputs\/[^/]+$|^\/api\/image-studio\/images\/[a-f0-9]{32}\/file$|^\/api\/lan\/works\/[a-f0-9-]+\/file$/.test(output))output='';
-    const row={...previous,id:raw.id,archiveKey,sourceBase:base,remoteNode:true,kind,
+    const mediaMissing=Boolean(previous.mediaMissing&&previous.output===output&&!previous.localPath);
+    const row={...previous,id:raw.id,archiveKey,sourceBase:base,remoteNode:true,kind,mediaMissing,
       status:kind==='image'?'done':status,media_type:kind==='image'?'image':'video',
       lan:raw.lan??previous.lan,device_name:raw.device_name||previous.device_name,user_name:raw.user_name||previous.user_name,
       execution_task_id:raw.execution_task_id||previous.execution_task_id,
@@ -106,7 +114,7 @@ export class RemoteTaskArchive {
       remote_updated_at:Number.isFinite(remoteTime)?remoteTime:previous.remote_updated_at,
       created_at:seconds(raw.created_at||previous.created_at),output,
       upscale:Object.hasOwn(raw,'upscale')?(raw.upscale?{...previous.upscale,...raw.upscale}:raw.upscale):raw.result?.upscaled_video?{...previous.upscale,status:'done',output:raw.result.upscaled_video}:previous.upscale,
-      externalUrl:output?base+output:'', output_available:!!previous.localPath||!!output&&raw.output_available!==false,
+      externalUrl:output?base+output:'', output_available:!!previous.localPath||!!output&&!mediaMissing&&raw.output_available!==false,
       error_raw:raw.error||previous.error_raw, error:raw.error?cloudErrorText(raw.error):previous.error,
       updated_at:Date.now()/1000};
     if(JSON.stringify({...previous,updated_at:0})===JSON.stringify({...row,updated_at:0})){this.schedule(previous);return previous;}
@@ -127,15 +135,21 @@ export class RemoteTaskArchive {
         const current=this.tasks.get(row.archiveKey);
         const saved={...current,localPath:result.localPath||current?.localPath,filename:result.filename||current?.filename,
           downloadPath:result.downloadPath||result.localPath||current?.downloadPath||current?.localPath,
-          offline:result.offline??current?.offline,archiveError:'',output_available:!!(result.localPath||current?.localPath||current?.output),
+          offline:result.offline??current?.offline,archiveError:'',mediaMissing:false,output_available:!!(result.localPath||current?.localPath||current?.output),
           remoteCleaned:result.remoteCleaned,remoteCleanupPending:result.remoteCleanupPending,remoteCleanupError:result.remoteCleanupError,
           upscale:result.upscale||current?.upscale,
           historyHidden:Boolean(current?.historyHidden||result.historyHidden)};
         this.tasks.set(row.archiveKey,saved);this.cache();this.changed();
         if(saved.remoteCleanupPending)throw Object.assign(new Error(saved.remoteCleanupError||'等待云端清理确认'),{cleanupPending:true});
       }catch(error){
-        if(!error.cleanupPending){const next={...this.tasks.get(row.archiveKey),archiveError:cloudErrorText(error)};
-          this.tasks.set(row.archiveKey,next);this.cache();this.changed();}
+        if(!error.cleanupPending){
+          const current=this.tasks.get(row.archiveKey);
+          const missing=String(error)==='节点成片已不存在' && !current.localPath && current.output===row.output;
+          const next={...current,archiveError:missing?'节点成片已不存在':cloudErrorText(error),
+            ...(missing?{mediaMissing:true,output_available:false}:{})};
+          this.tasks.set(row.archiveKey,next);this.cache();this.changed();
+          if(missing&&!current.mediaMissing)await this.invoke('upsert_workbench_task',{kind:'remote-tasks',task:next});
+        }
         throw error;
       }
     });

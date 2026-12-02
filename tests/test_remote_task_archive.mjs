@@ -218,3 +218,24 @@ test('节点确认记录缺失时退出活动状态，恢复结果后仍可回�
   assert.equal(archive.rows()[0].status,'done');
   assert.equal(archive.rows()[0].output,'/outputs/done.mp4');
 });
+
+
+test('失联成片停止显示为可播放，移除本机记录后不会被节点快照恢复',async()=>{
+  storage();
+  const base='https://node.example', saved=[];
+  const raw={id:'missing',status:'done',output:'/outputs/missing.mp4',output_available:true};
+  const archive=new RemoteTaskArchive(async(command,args)=>{
+    if(command==='archive_node_work')throw '节点成片已不存在';
+    saved.push(args.task);return args.task;
+  },async()=>({items:[]}));
+  await archive.remember(base,'video',raw);
+  await tick();await tick();
+  assert.equal(archive.rows()[0].mediaMissing,true);
+  assert.equal(archive.rows()[0].output_available,false);
+  await archive.remember(base,'video',raw);
+  assert.equal(archive.rows()[0].output_available,false);
+  await archive.hideRecord(archive.rows()[0].archiveKey);
+  await archive.remember(base,'video',raw);
+  assert.equal(archive.rows().length,0);
+  assert.equal(saved.at(-1).historyHidden,true);
+});

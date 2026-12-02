@@ -204,7 +204,8 @@ def test_lan_manual_upscale_resumes_after_reload(server_role, delete_while_runni
             card = page.locator('.task-card[data-job-id="source-task"]')
             card.get_by_role('button', name='生成超分', exact=True).click()
             page.wait_for_function("JSON.parse(localStorage.getItem('minimax-upscale-records'))?.[0]?.taskId === 'upscale-fixture'")
-            expect(card).to_contain_text('超分中')
+            expect(card).to_contain_text('超分排队中')
+            expect(page.locator('.task-list .task-card')).to_have_count(1)
             assert starts[0]['work_id'] == work_id and starts[0]['filename'] == filename and starts[0]['request_id']
             previous_polls = len(polls)
             page.close()
@@ -340,10 +341,11 @@ def test_archived_video_uses_local_bytes_and_shows_saved_cluster_result(cold):
             assert page.evaluate('window.__archiveServiceStarts')==int(cold)
             saved=page.evaluate("JSON.parse(localStorage.getItem('minimax-upscale-records'))[0]")
             assert saved['path']=='C:/fixture/saved-2x.mp4' and saved['status']=='done'
-            task_card=page.locator('.task-card[data-job-id="cluster-upscale"]')
-            expect(task_card).to_contain_text('视频超分')
-            expect(task_card).to_contain_text('已完成')
-            expect(task_card).to_contain_text('saved.mp4')
+            expect(page.locator('.task-list .task-card')).to_have_count(1)
+            expect(card).to_contain_text('已完成')
+            expect(card).to_contain_text('saved.mp4')
+            card.get_by_role('button',name='2× 超分',exact=True).click()
+            expect(page.locator('.preview-media')).to_have_attribute('src','/fixture/saved-2x.mp4')
             assert not errors,errors
             browser.close()
     finally:

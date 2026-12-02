@@ -68,10 +68,10 @@ export async function startBrowserGenerationService(apiBase) {
   if (!response.ok || data.ok === false) throw new Error(data.detail || data.message || '请在服务主机上启动生成服务。');
 }
 
-export async function checkGenerationService(apiBase) {
+export async function checkGenerationService(apiBase, coordinated = false) {
   try {
     const response = await fetch(`${apiBase}/api/status`, {signal:AbortSignal.timeout(5000)});
-    return response.ok && !(await response.json()).backend_start?.manually_stopped;
+    return response.ok && (coordinated || !(await response.json()).backend_start?.manually_stopped);
   } catch { return false; }
 }
 

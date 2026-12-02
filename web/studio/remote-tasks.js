@@ -116,13 +116,13 @@ export class RemoteTaskArchive {
     this.schedule(row);return row;
   }
   schedule(row){
-    if(row.sourceBase===this.getLocalBase?.())return;
+    if(row.sourceBase===this.getLocalBase?.() || this.coordinatedIds?.has(row.id) || this.configuredHistory&&!this.configuredHistory.has(row.sourceBase))return;
     if(row.historyHidden||row.status!=='done'||!row.output||row.localPath&&row.downloadPath&&!row.remoteCleanupPending||row.archivedDeleted)return;
     this.queue.add(row.archiveKey,async()=>{
       try {
         const self=this.getSelfDeviceId?.();
         if(self){try{const info=await this.fetchJson(row.sourceBase,'/api/lan/info');if(info.device_id===self)return;}catch{/* 旧计算API继续沿用原下载协议。 */}}
-        const result=await this.invoke('archive_node_work',{task:this.tasks.get(row.archiveKey)||row});
+        const result=await this.invoke('archive_node_work',{task:{...(this.tasks.get(row.archiveKey)||row),retainRemote:Boolean(this.getRetainRemote?.())}});
         const current=this.tasks.get(row.archiveKey);
         const saved={...current,localPath:result.localPath||current?.localPath,filename:result.filename||current?.filename,
           downloadPath:result.downloadPath||result.localPath||current?.downloadPath||current?.localPath,
@@ -139,12 +139,13 @@ export class RemoteTaskArchive {
       }
     });
   }
-  async sync({selfDeviceId='',localBase='',coordinatedVideo=false}={}){
-    if(this.busy)return;this.busy=true;
+  async sync({selfDeviceId='',localBase='',coordinatedVideo=false,coordinatedIds=new Set(),configuredHistory=null}={}){
+    if(this.busy)return;this.busy=true;this.coordinatedIds=coordinatedIds;this.configuredHistory=configuredHistory;
     try {
       await Promise.all([...this.sources.values()].map(async source=>{
         const base=source.id;
-        if(base===localBase)return;
+        if(base===localBase || configuredHistory&&!configuredHistory.has(base))return;
+        const nodeLabel=configuredHistory?.get(base);
         if(selfDeviceId){
           try{const identity=await this.fetchJson(base,'/api/lan/info');if(identity.device_id===selfDeviceId)return;}
           catch{/* 旧计算API尚未提供LAN身份时，继续按既有来源同步。 */}
@@ -154,17 +155,17 @@ export class RemoteTaskArchive {
           try {
             const result=await this.fetchJson(base,path);
             for(const raw of result[key]||[]){
-              if(kind==='clone'&&raw.kind!=='generate')continue;
+              if(coordinatedIds.has(raw.id) || kind==='clone'&&raw.kind!=='generate')continue;
               const existing=this.tasks.has(`${base}|${kind}|${raw.id}`);
               // 旧节点也可恢复；只自动归档本机连接期间产生的记录，避免复制整台节点旧作品。
-              if(!existing&&seconds(raw.created_at)<source.since-5 && ['done','completed','succeeded','failed','error','canceled','cancelled'].includes(raw.status|| (kind==='image'?'done':'')))continue;
-              await this.remember(base,kind,raw);
+              if(!nodeLabel&&!existing&&seconds(raw.created_at)<source.since-5 && ['done','completed','succeeded','failed','error','canceled','cancelled'].includes(raw.status|| (kind==='image'?'done':'')))continue;
+              await this.remember(base,kind,nodeLabel?{...raw,source_name:raw.source_name||nodeLabel}:raw);
               if(kind==='image-job')for(const image of raw.images||[])await this.remember(base,'image',image);
             }
           }catch{/* 节点离线时保留本机任务和已经保存的作品。 */}
         }));
         // 单条查询补齐超出节点最近 100 条窗口的活动任务。
-        for(const row of this.rows().filter(row=>row.sourceBase===base&&!['done','failed','error','canceled'].includes(row.status))){
+        for(const row of this.rows().filter(row=>row.sourceBase===base&&!coordinatedIds.has(row.id)&&!['done','failed','error','canceled'].includes(row.status))){
           try{const raw=await this.fetchJson(base,`/api/${row.kind==='clone'?'clone/tasks':row.kind==='image-job'?'image-studio/jobs':'jobs'}/${encodeURIComponent(row.id)}`);await this.remember(base,row.kind,raw);}catch{}
         }
       }));

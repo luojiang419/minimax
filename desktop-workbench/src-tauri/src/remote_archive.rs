@@ -151,6 +151,11 @@ pub async fn archive_node_work(mut task: Value, settings: tauri::State<'_,super:
         task["localPath"]=json!(path); task["output_available"]=json!(true);
         task["downloadPath"]=json!(download);
         task["archiveError"]=json!(""); task["offline"]=json!(true);
+        if task["retainRemote"]==true {
+            task["remoteCleanupPending"]=json!(false);
+            task["remoteCleanupError"]=json!("");
+            return super::state_store::upsert_workbench_task("remote-tasks".into(),task);
+        }
         task["remoteCleanupPending"]=json!(true);
         super::state_store::upsert_workbench_task("remote-tasks".into(),task.clone())?;
         if matches!(task["upscale"]["status"].as_str(),Some("queued"|"running")) {

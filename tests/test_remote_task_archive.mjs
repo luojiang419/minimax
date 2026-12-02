@@ -155,3 +155,28 @@ test('cluster-only uses coordinator cards and still polls individually tracked j
   assert(!paths.includes('/api/jobs'));
   assert(!paths.some(path => path.startsWith('/api/job-history')));
 });
+
+
+test('服务器同步已配置节点的历史并保留节点原件，排除协调任务',async()=>{
+  storage();
+  const base='https://node.example', other='https://other.example';
+  const items=[{id:'execution',status:'done',output:'/outputs/duplicate.mp4'},
+    {id:'independent',status:'done',created_at:1,output:'/outputs/existing.mp4'}];
+  const archived=[];
+  const archive=new RemoteTaskArchive(async(command,args)=>{
+    if(command==='archive_node_work'){
+      archived.push(args.task);
+      return {localPath:'C:/saved.mp4'};
+    }
+    return args.task;
+  },async(source,path)=>({items:source===base&&path.startsWith('/api/job-history')?items:[]}));
+  archive.getRetainRemote=()=>true;
+  await archive.watch(base);await archive.watch(other);
+  await archive.sync({coordinatedIds:new Set(['execution']),configuredHistory:new Map([[base,'N005']])});
+  await tick();
+  assert.deepEqual(archive.rows().map(row=>row.id),['independent']);
+  assert.equal(archived.length,1);
+  assert.equal(archived[0].retainRemote,true);
+  assert.equal(archive.rows()[0].source_name,'N005');
+  assert.equal(archive.rows()[0].localPath,'C:/saved.mp4');
+});

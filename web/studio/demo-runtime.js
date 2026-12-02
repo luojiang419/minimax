@@ -128,6 +128,7 @@ function sendLanContext(){
   for(const frame of qsa('.image-studio-frame,.clone-center-frame'))if(frame.hasAttribute('src'))frame.contentWindow?.postMessage({type:'workbench-lan-state',state:shared},new URL(frame.src).origin);
 }
 qsa('.image-studio-frame,.clone-center-frame').forEach(frame=>frame.addEventListener('load',sendLanContext));
+let serverPoolSelected = null;
 const lanSettingsUI = bindLanSettings(root, {
   base:()=>LOCAL_API, prepare:async()=>{
     if(!window.MinimaxBrowser){
@@ -150,8 +151,10 @@ const lanSettingsUI = bindLanSettings(root, {
   onChange:async state=>{
     const previous=window.MinimaxLan;
     window.MinimaxLan=state;
-    if((state.server||state.server_enabled)&&(isNode()||isCloud()))await setRunMode('local');
-    qsa('[data-run-mode]').forEach(button=>{button.disabled=Boolean(state.server||state.server_enabled)&&button.dataset.runMode!=='local';});
+    if(!state.server_enabled)serverPoolSelected=null;
+    if((state.server||state.server_enabled)&&(isNode()||isCloud()))await activateRunMode('local');
+    updateRunModeControls();
+    syncPlatformShell();
     if(state.server){assistantSettings.enabled=Boolean(state.assistant.enabled);assistantSettings.error=null;}
     else if(previous?.server){const value=await nativeInvoke('get_assistant_settings');assistantSettings.enabled=value.enabled;}
     for(const element of qsa('.local-assistant,.assistant-master-toggle,#workbench-assistant-apis .provider-picker,#workbench-assistant-apis .add-provider')) {
@@ -418,7 +421,7 @@ function syncPlatformShell() {
   switcher.hidden = !['overview','workbench','clone'].includes(runtime.page) || (active && runtime.platformPage !== 'overview');
   qs('.cloud-points').hidden = switcher.hidden || !isCloud();
   qsa('[data-run-mode]').forEach(button => {
-    const selected = button.dataset.runMode === (isPlatform() ? 'cloud' : isNode() ? 'node' : 'local');
+    const selected = button.dataset.runMode === (isPlatform() ? 'cloud' : isNode() || (window.MinimaxLan?.server_enabled && (serverPoolSelected ?? window.MinimaxLan.cluster_only)) ? 'node' : 'local');
     button.classList.toggle('active', selected);
     button.setAttribute('aria-pressed', String(selected));
   });
@@ -432,14 +435,28 @@ qs('.platform-shell').addEventListener('load', () => {
 });
 
 let runModeChanging = false;
+function updateRunModeControls(){
+  qsa('[data-run-mode]').forEach(button=>{
+    const mode=button.dataset.runMode;
+    button.disabled=runModeChanging || (connectedLan() && mode!=='local') || (window.MinimaxLan?.server_enabled && mode==='cloud');
+    if(mode==='node')button.title=window.MinimaxLan?.server_enabled?'查看集群算力节点，生成任务由本机服务器统一调度':'';
+  });
+}
 async function setRunMode(mode, verifiedAddress) {
-  if((connectedLan()||window.MinimaxLan?.server_enabled)&&mode!=='local')throw new Error('请先在局域网节点页面断开服务器或关闭服务器模式，再切换计算模式');
+  if(connectedLan()&&mode!=='local')throw new Error('请先断开局域网服务器，再切换计算模式');
+  if(window.MinimaxLan?.server_enabled){
+    if(mode==='cloud')throw new Error('服务器模式下请在集群服务器中配置云算力节点');
+    serverPoolSelected=mode==='node';
+    if(serverPoolSelected){showPage('settings');showSettingsGroup('cluster');}
+    syncPlatformShell();
+    return;
+  }
   if (mode === 'node' && !verifiedAddress) { openComputeNodeDialog(); return; }
   if (runModeChanging) throw new Error('正在切换运行模式，请稍候');
   runModeChanging = true;
   qsa('[data-run-mode]').forEach(button => { button.disabled = true; });
   try { await activateRunMode(mode, verifiedAddress); }
-  finally { runModeChanging = false; qsa('[data-run-mode]').forEach(button => { button.disabled = Boolean(connectedLan()||window.MinimaxLan?.server_enabled)&&button.dataset.runMode!=='local'; }); }
+  finally { runModeChanging = false; updateRunModeControls(); }
 }
 async function activateRunMode(mode, verifiedAddress) {
   const previousMode = {nodeEnabled, api: API};
@@ -848,7 +865,7 @@ async function canGenerate() {
       await probeNode(API);
       return true;
     }
-    return await checkGenerationService(API);
+    return await checkGenerationService(API, Boolean(window.MinimaxLan?.server_enabled || connectedLan()));
   } catch { return false; }
 }
 
@@ -2220,6 +2237,7 @@ const remoteArchive = new RemoteTaskArchive(invoke, async (base,path) => {
   if(runtime.page==='works')loadWorks({force:true,background:true}).catch(()=>{});
 }, resultSaves);
 remoteArchive.getLocalBase=()=>lanNativeIdentity?LOCAL_API:'';
+remoteArchive.getRetainRemote=()=>Boolean(window.MinimaxLan?.server_enabled);
 remoteArchive.getSelfDeviceId=()=>lanNativeIdentity||window.MinimaxLan?.device_id||'';
 window.addEventListener('task-persistence-error', event => {qs('.workbench-subtitle').textContent=`任务记录保存失败：${event.detail}。请暂时保持工作台运行。`;});
 function cachedTaskItems(){
@@ -2322,7 +2340,7 @@ async function loadTasks() {
     }));
     sendCloneState();
     let localItems = null;
-    if (isNode() || runtime.serviceStatus?.running) {
+    if (isNode() || runtime.serviceStatus?.running || window.MinimaxLan?.server_enabled) {
       try {
         const [activeData, upscaleData] = await Promise.all([
           api("/api/jobs"), api("/api/video-upscale-tasks").catch(() => null),
@@ -3418,12 +3436,17 @@ function bindWorksPagination() {
 
 function enrichUnifiedWorks(works) {
   const cloudByFile = new Map(savedCloudTasks().filter(task => task.filename).map(task => [task.filename, task]));
+  const nodeByFile = new Map(remoteArchive.rows().filter(task=>task.localPath&&task.filename).map(task=>[task.filename,task]));
   const variantsByFile = new Map(upscaleRecords().filter(record => record.status === 'done' && record.name && (record.path || (isNode() ? record.nodeBase === API : !record.nodeBase))).map(record => [record.path?.split(/[\\/]/).pop() || record.name, record]));
   return works.map(work => {
     const cloud = cloudByFile.get(work.filename);
     if (cloud) return {...work,id:cloud.id,cloud:true,localPath:cloud.localPath || work.localPath,
       prompt:cloud.prompt,userBrief:cloud.userBrief,promptPlan:cloud.promptPlan,
       resolution:cloud.resolution,duration:cloud.duration,mode:cloud.mode,created_at:cloud.created_at};
+    const node = nodeByFile.get(work.filename);
+    if(node)return {...work,id:node.id,remoteNode:true,archiveKey:node.archiveKey,sourceBase:node.sourceBase,
+      source_name:node.source_name||computePool.label(node.sourceBase),localPath:node.localPath,
+      prompt:node.prompt,resolution:node.resolution,duration:node.duration,mode:node.mode,created_at:node.created_at};
     const variant = variantsByFile.get(work.filename);
     if (variant) {
       const source = savedCloudTasks().find(task => task.id === variant.sourceId) || remoteArchive.rows().find(task => task.id === variant.sourceId) || runtime.taskItems.find(task => task.id === variant.sourceId);
@@ -5029,10 +5052,16 @@ if (window.MinimaxSegmentDemo) taskStartup.then(async()=>{
 const overviewPoller = createPoller(refreshOverview, () => runtime.page === "overview" ? 5000 : 15000);
 const tasksPoller = createPoller(async()=>{
   if(!taskStateReady)return;
-  if(isNode())await Promise.all(computePool.nodes.filter(n=>n.enabled).map(n=>remoteArchive.watch(n.address))).catch(notifyError);
-  remoteArchive.sync({selfDeviceId:window.MinimaxLan?.device_id||'',localBase:LOCAL_API,
-    coordinatedVideo:Boolean(window.MinimaxLan?.server_enabled && window.MinimaxLan?.cluster_only)}).catch(()=>{});
-  await loadTasks();
+  const coordinating=Boolean(window.MinimaxLan?.server_enabled);
+  const nodes=computePool.nodes.filter(node=>node.enabled);
+  if(isNode()||coordinating)await Promise.all(nodes.map(node=>remoteArchive.watch(node.address))).catch(notifyError);
+  const [queue] = await Promise.all([coordinating?api('/api/lan/queue').catch(()=>null):null,loadTasks()]);
+  if(coordinating&&!queue)return;
+  const coordinatedIds=new Set((queue?.items||[]).filter(row=>row.lan)
+    .flatMap(row=>[row.id,row.execution_task_id]).filter(Boolean));
+  remoteArchive.sync({selfDeviceId:window.MinimaxLan?.device_id||'',localBase:LOCAL_API,coordinatedIds,
+    configuredHistory:coordinating?new Map(nodes.map(node=>[node.address,node.name])):null}).catch(()=>{});
+
 }, () => runtime.activeJobIds.size || runtime.autoUpscalesPending ? 3000 : 15000, () => true);
 const previewPoller=createPoller(refreshNodeTaskPreview,()=>3000,()=>!document.hidden&&runtime.page==='workbench'&&isNode());
 setInterval(() => { if (isCloud() && !document.hidden) refreshCloudBalance().catch(() => {}); }, 60000);

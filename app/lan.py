@@ -154,9 +154,16 @@ class LanRuntime:
                 return {'compute_enabled': status.get('ready') is True,
                         'busy': bool(queue.get('running_count') or queue.get('queued_count')),
                         'generation_api': True}
-            # 手动添加的原计算 API 保持原有接单能力；LAN 发现端口遵守共享开关。
+            # 反向代理上的普通计算 API 可以独立使用，LAN 执行协议仍要求节点开放或持有集群密钥。
             if node.get('configured') and not info.get('cluster_only') and (urlsplit(node['base_url']).port or 80) != info['port']:
-                info['compute_enabled'] = True
+                if node.get('cluster_key'):
+                    info['compute_enabled'] = True
+                elif not info.get('compute_enabled'):
+                    status = self.rpc(node, '/api/status', method='GET', timeout=3)
+                    queue = status.get('queue') or {}
+                    return {**info, 'compute_enabled': status.get('ready') is True,
+                            'busy': bool(info.get('busy') or queue.get('running_count') or queue.get('queued_count')),
+                            'generation_api': True}
             return info
         except (HTTPException, OSError, ValueError):
             return {'busy': True, 'compute_enabled': False, 'assistant_available': False}

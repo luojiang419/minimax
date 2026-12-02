@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {hideLanExecutions, RemoteTaskArchive, ResultSaveQueue, nodeSource} from '../desktop-workbench/src/remote-tasks.js';
+import {hideArchivedVideoFiles, hideLanExecutions, RemoteTaskArchive, ResultSaveQueue, nodeSource} from '../desktop-workbench/src/remote-tasks.js';
 import {CLOUD_ERROR_CATALOG,cloudErrorText,taskFailureText} from '../desktop-workbench/src/cloud-error-zh.js';
 import {abnormalTask} from '../desktop-workbench/src/task-cleanup.js';
 const tick=()=>new Promise(setImmediate);
@@ -254,4 +254,15 @@ test('已删除的本机归档不会因缓存和旧任务快照再次可播放',
   assert.equal(archive.rows()[0].output_available,false);
   await archive.hideRecord(archiveKey);
   assert.equal(archive.rows().length,0);
+});
+
+
+test('本机文件扫描只隐藏已配对的节点占位卡，保留生成数据和普通本机视频',()=>{
+  const path='node-archive.mp4';
+  const archive={id:'node-job',remoteNode:true,kind:'video',status:'done',filename:path,
+    localPath:'F:/app/outputs/'+path,steps:20,duration:4.5,resolution:'544x960',elapsed_seconds:251};
+  const placeholder={id:'file:'+path,status:'done',steps:0,elapsed_seconds:null};
+  const unrelated={id:'file:node-orphan.mp4',status:'done'};
+  assert.deepEqual(hideArchivedVideoFiles([archive,placeholder,unrelated]),[archive,unrelated]);
+  assert.deepEqual(hideArchivedVideoFiles([placeholder,unrelated]),[placeholder,unrelated]);
 });

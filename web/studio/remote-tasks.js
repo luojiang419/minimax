@@ -32,6 +32,12 @@ export function hideLanExecutions(rows) {
   return rows.filter(row => row.lan || row.cloud || !row.remoteNode || row.kind !== 'video' || !executionIds.has(row.id));
 }
 
+export function hideArchivedVideoFiles(rows) {
+  const archivedFiles=new Set(rows.filter(row=>row.remoteNode&&row.kind==='video'&&row.localPath&&row.filename&&!row.archivedDeleted)
+    .map(row=>'file:'+row.filename));
+  return rows.filter(row=>!archivedFiles.has(row.id));
+}
+
 export class RemoteTaskArchive {
   tasks=new Map();sources=new Map();busy=false;
   constructor(invoke, fetchJson, changed=()=>{}, queue=new ResultSaveQueue()) {

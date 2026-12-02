@@ -9,7 +9,7 @@ import {bindWorksBatch} from './works-batch.js?v=20261130-ctrl-delete';
 let worksBatch;
 import {cloudTaskVisible,currentCloudScope,workVisible} from './cloud-scope.js';
 import {cloudErrorText, taskFailureText} from './cloud-error-zh.js';
-import {hideLanExecutions, RemoteTaskArchive, ResultSaveQueue} from './remote-tasks.js?v=20261201-lan-video';
+import {hideArchivedVideoFiles, hideLanExecutions, RemoteTaskArchive, ResultSaveQueue} from './remote-tasks.js?v=20261201-lan-video';
 import { bindAssistantChat } from "./assistant-chat.js";
 import { bindLocalAssistant, localAssistantCommand } from './local-assistant.js';
 import { bindQwenKeySettings } from './qwen-key-settings.js';
@@ -2245,7 +2245,7 @@ window.addEventListener('task-persistence-error', event => {qs('.workbench-subti
 function cachedTaskItems(){
   const rows=[...visiblePendingTasks().filter(row=>!row.clone&&(!isPlatform()||row.cloud)),...savedCloudTasks(true),...(!isPlatform()?[...remoteArchive.rows().filter(row=>row.kind!=='image'),...(runtime.visibleLocalTasks||[])]:[])];
   // 兼容旧服务和已保存的远端历史：超分文件只作为原任务的可选版本。
-  const tasks=hideLanExecutions(rows).filter(row=>!row.isUpscaleVariant && !(String(row.id).startsWith('file:')&&isUpscaleVideo(taskVideoName(row))))
+  const tasks=hideLanExecutions(hideArchivedVideoFiles(rows)).filter(row=>!row.isUpscaleVariant && !(String(row.id).startsWith('file:')&&isUpscaleVideo(taskVideoName(row))))
     .filter(row => row.kind !== 'upscale');
   const byWork = new Map(), byName = new Map();
   for (const row of runtime.videoUpscaleTasks || []) {
@@ -2468,7 +2468,7 @@ function renderTaskItems(items) {
     }
     const copy = document.createElement("div");
     const title = document.createElement("strong");
-    const videoName = taskVideoName(job);
+    const videoName = (job.remoteNode && (job.source_filename || taskVideoName({output:job.output}))) || taskVideoName(job);
     title.textContent = job.lan ? `${taskStatusLabel(job)} · ${job.device_name}` : videoName || `任务 ${job.id.replace(/^prepare-/, '').slice(0, 8)}`;
     const meta = document.createElement("div");
     meta.className = "task-meta";
@@ -2577,7 +2577,7 @@ function renderTaskItems(items) {
     }
     const copy = document.createElement("div");
     const title = document.createElement("strong");
-    const videoName = taskVideoName(job);
+    const videoName = (job.remoteNode && (job.source_filename || taskVideoName({output:job.output}))) || taskVideoName(job);
     title.textContent = job.lan ? `${taskStatusLabel(job)} · ${job.device_name}` : videoName || `任务 ${job.id.replace(/^prepare-/, '').slice(0, 8)}`;
     const meta = document.createElement("small");
     meta.textContent = `${displayResolution(job.resolution || "-")} · ${displayVideoDuration(job.duration)} 秒 · ${job.steps || "-"} steps`;
@@ -3431,7 +3431,8 @@ function enrichUnifiedWorks(works) {
     const node = nodeByFile.get(work.filename);
     if(node)return {...work,id:node.id,remoteNode:true,archiveKey:node.archiveKey,sourceBase:node.sourceBase,
       source_name:node.source_name||computePool.label(node.sourceBase),localPath:node.localPath,
-      prompt:node.prompt,resolution:node.resolution,duration:node.duration,mode:node.mode,created_at:node.created_at};
+      prompt:node.prompt,resolution:node.resolution,duration:node.duration,mode:node.mode,steps:node.steps,
+      elapsed_seconds:node.elapsed_seconds,created_at:node.created_at};
     const variant = variantsByFile.get(work.filename);
     if (variant) {
       const source = savedCloudTasks().find(task => task.id === variant.sourceId) || remoteArchive.rows().find(task => task.id === variant.sourceId) || runtime.taskItems.find(task => task.id === variant.sourceId);

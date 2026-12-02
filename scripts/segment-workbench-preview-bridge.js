@@ -29,8 +29,6 @@ window.__TAURI__ = {
 };
 if(window.top===window){
   document.addEventListener('DOMContentLoaded',()=>{
-    const host=document.querySelector('#minimax-plan .titlebar');
-    if(!host)return;
-    const badge=document.createElement('span');badge.textContent='分段编辑 · 隔离预览';badge.style.cssText='color:var(--mm-green);font-size:11px;margin-left:12px';host.append(badge);
+    document.title+=' · 分段编辑隔离预览';
   });
 }

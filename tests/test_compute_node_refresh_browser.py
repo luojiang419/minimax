@@ -20,7 +20,10 @@ def test_node_refresh_ignores_local_stall_and_recovers(entry):
         "window.__commands.push(command);",
         """window.__commands.push(command);
       if(command==='get_assistant_settings')return {enabled:false};
-      if(command==='service_status')return new Promise(resolve=>{(window.__localStatusWaiters ||= []).push(resolve);});""",
+      if(command==='service_status')return new Promise(resolve=>{(window.__localStatusWaiters ||= []).push(resolve);});
+      if(command==='service_endpoint' && window.__nodeEnabled && !window.__heldLocalEndpoint){
+        window.__heldLocalEndpoint=true;return new Promise(resolve=>{(window.__localStatusWaiters ||= []).push(resolve);});
+      }""",
     )
     bridge = bridge.replace(
         "if (command === 'set_generation_engine') window.__engine=args.engine;",
@@ -125,9 +128,9 @@ def test_node_refresh_ignores_local_stall_and_recovers(entry):
         assert "start_service" not in page.evaluate("window.__commands")
         if entry == "saved":
             assert "service_status" not in page.evaluate("window.__commands")
-            assert "service_endpoint" not in page.evaluate("window.__commands")
-        if entry == "disk":
-            assert "service_endpoint" not in page.evaluate("window.__commands")
+        if entry in ("saved", "disk"):
+            # 0.4.206 的 LAN/片场启动可异步查询本机端点。故意不返回，验证节点视图无需等待。
+            assert page.evaluate("window.__localStatusWaiters?.length") > 0
 
         # 旧IPC在节点状态之后才返回，不能覆盖当前节点。
         page.evaluate(

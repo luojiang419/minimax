@@ -3328,13 +3328,26 @@
     <section class="page" data-page="image">
       <iframe class="image-studio-frame" title="图片创作" style="width:100%;height:100%;border:0;display:block"></iframe>
     </section>
-    <section class="page depth-tool" data-page="depth-video" aria-label="深度视频提取">
+    <section class="page depth-tool" data-page="depth-video" aria-labelledby="depth-title">
+      <header class="depth-header">
+        <div class="depth-header-title">
+          <span aria-hidden="true">◉</span>
+          <h1 id="depth-title">深度视频提取</h1>
+        </div>
+        <label class="depth-button depth-secondary">
+          <span id="depth-file-label">导入视频</span>
+          <input type="file" id="depth-file" accept="video/*,.mov,.mp4,.webm">
+        </label>
+        <button class="depth-button goto-workbench" type="button">
+          返回视频创作 <span aria-hidden="true">×</span>
+        </button>
+      </header>
       <div class="depth-layout">
         <div class="depth-grid">
           <div class="depth-main">
             <section class="depth-card depth-preview">
               <div class="depth-card-head">
-                <h1>深度视频提取</h1>
+                <h2>视频预览</h2>
                 <div class="depth-segment" aria-label="预览方式">
                   <button type="button" data-view="source">原片</button>
                   <button type="button" data-view="compare" aria-pressed="true">对比</button>
@@ -3426,7 +3439,6 @@
           <aside class="depth-card depth-inspector" aria-label="深度视频参数">
             <div class="depth-source-row">
               <div><h2>源视频</h2><b id="depth-file-name">未导入视频</b><span id="depth-source-details" class="depth-sub"></span></div>
-              <label class="depth-button depth-secondary"><span id="depth-file-label">导入视频</span><input type="file" id="depth-file" accept="video/*,.mov,.mp4,.webm"></label>
             </div>
             <section class="depth-settings-section" aria-labelledby="depth-extract-heading">
               <h2 id="depth-extract-heading">提取设置</h2>

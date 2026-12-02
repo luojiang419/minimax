@@ -677,7 +677,7 @@ function showPage(name) {
   if (name === 'image') connectImageStudio().catch(notifyError);
   if (name === 'ai-set') connectAISet().catch(notifyError);
   else if (changed) postAISet('storyai:ai-set-active', {active:false});
-  qs(".app").classList.toggle("show-mode-titlebar", ['overview','workbench','clone','depth-video'].includes(name) || (isPlatform() && name === 'settings'));
+  qs(".app").classList.toggle("show-mode-titlebar", ['overview','workbench','clone'].includes(name) || (isPlatform() && name === 'settings'));
   const cloneFrame = qs('.clone-center-frame');
   if (name === 'clone' && cloneFrame && !cloneFrame.hasAttribute('src')) connectCloneFrame().catch(notifyError);
   else if (name === 'clone') sendCloneState();
@@ -694,7 +694,7 @@ function showPage(name) {
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", String(active));
   });
-  qs('.film-toolbox-trigger').classList.toggle('active',['ai-set','depth-video'].includes(name));
+  qs('.film-toolbox-trigger').classList.toggle('active',name==='ai-set');
   localStorage.setItem("minimax-page", name);
   if (name === 'settings') {
     if (window.MinimaxBrowser?.settingsPreview) upscaleSettingsUI.load();

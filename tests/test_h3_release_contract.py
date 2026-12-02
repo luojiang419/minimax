@@ -320,6 +320,8 @@ class H3ReleaseContractTests(unittest.TestCase):
         self.assertLess(script.index('publish_h3_dependencies.ps1'), script.index('& modelscope upload'))
         self.assertLess(script.index('-Feature shot'),script.index('& modelscope upload'))
         self.assertLess(script.index('Invoke-WebRequest'), script.index('& modelscope upload $RepoId $ManifestPath'))
+        self.assertLess(script.index('publish_assistant_gpu_runtime.py'), script.index('& git push origin HEAD:master'))
+        self.assertLess(script.index('Invoke-WebRequest'), script.index('& git -C $checkout push origin HEAD:master'))
         self.assertIn('$PublicSize -ne $ActualSize -or $PublicHash -ne $ActualHash', script)
         build = (ROOT / 'scripts/installer/build_workbench.ps1').read_text(encoding='utf-8')
         self.assertLess(build.index('check_h3_release.py'), build.index('npm.cmd run build'))

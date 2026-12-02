@@ -1152,7 +1152,10 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
                     data = await asyncio.to_thread(runtime.original_collection, path, request.query_params)
                 if is_works:
                     key = 'images' if path == '/api/image-studio/images' else 'items'
-                    items = collaboration
+                    node_names = {node['base_url']: node['device_name'] for node in runtime.configured_nodes()}
+                    items = [{**item, 'source_name': node_names[item['source_node'].rstrip('/')]}
+                             if item.get('source_node') and item['source_node'].rstrip('/') in node_names else item
+                             for item in collaboration]
                     media = request.query_params.get('media_type', 'image' if key == 'images' else 'video')
                     if media == 'upscaled':
                         items = [item for item in items if item.get('isUpscaleVariant')]

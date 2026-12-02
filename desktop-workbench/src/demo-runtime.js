@@ -3661,10 +3661,11 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
       const elapsed = formatElapsedSeconds(work.elapsed_seconds);
       meta.textContent = isImageWork(work) ? `${work.resolution || '规格未知'} · 图片` : `${displayResolution(work.resolution || "规格未知")} · ${work.duration || "--"} 秒 · 视频${elapsed ? ` · 生成耗时 ${elapsed}` : ""}`;
       info.append(title, meta);
-      if (clusterLabel(work)) {
+      const nodeLabel = clusterLabel(work, computePool.nodes);
+      if (nodeLabel) {
         const source = document.createElement('span');
         source.className = 'work-source';
-        source.textContent = clusterLabel(work);
+        source.textContent = nodeLabel;
         info.append(source);
       }
       const actions = document.createElement("div");

@@ -281,7 +281,7 @@
 .ie-shot-dialog [data-shot-error]:empty{display:none}
 .ie-parameters-dock{min-width:0;margin:0}
 /* 参数和操作共享一排，按概览栏的可用宽度收紧，不受大屏全局字号覆盖。 */
-.ie-bottom:has(>.ie-parameters-dock){container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr) auto auto auto auto;align-items:end;gap:5px;padding:6px;border:1px solid var(--ie-line);border-radius:6px;background:var(--ie-field)}
+.ie-bottom:has(>.ie-parameters-dock){container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:end;gap:5px;padding:6px;border:1px solid var(--ie-line);border-radius:6px;background:var(--ie-field)}
 #minimax-plan .ie-bottom:has(>.ie-parameters-dock)>label{display:grid;margin:0;gap:3px;align-self:end;font-size:clamp(9px,1.7cqw,11px);line-height:1.2;color:var(--ie-muted)}
 .ie-bottom:has(>.ie-parameters-dock)>label>select{width:clamp(64px,13cqw,90px);color:var(--ie-text)}
 #minimax-plan .ie-parameters-dock>.canvas-controls{container-type:normal;width:100%;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;background:transparent}
@@ -291,7 +291,7 @@
 #minimax-plan .ie-parameters-dock .canvas-parameter :is(input,select,.workflow-picker-trigger){min-height:0;height:clamp(26px,5cqw,32px);font-size:clamp(9px,1.7cqw,11px);padding:0 clamp(2px,.6cqw,6px);border-radius:clamp(3px,.6cqw,5px)}
 #minimax-plan .ie-bottom:has(>.ie-parameters-dock)>button,#minimax-plan .ie-bottom:has(>.ie-parameters-dock)>label>select{height:clamp(26px,5cqw,32px);min-height:0;font-size:clamp(9px,1.7cqw,11px);padding:0 clamp(3px,.7cqw,7px)}
 @media(min-width:701px){.ie-overview:has(.ie-parameters-dock)>.ie-bottom{order:1}.ie-overview:has(.ie-parameters-dock)>:is(.ie-error,.ie-status){order:2}}
-@media(max-width:700px){.ie-bottom:has(>.ie-parameters-dock){grid-template-columns:repeat(4,auto);justify-content:stretch}.ie-bottom>.ie-parameters-dock{grid-column:1/-1}.ie-bottom:has(>.ie-parameters-dock)>label{justify-content:flex-end}.ie-bottom:has(>.ie-parameters-dock)>[data-ie-plan]{margin-left:0}}
+@media(max-width:700px){.ie-bottom:has(>.ie-parameters-dock){grid-template-columns:repeat(2,auto);justify-content:stretch}.ie-bottom>.ie-parameters-dock{grid-column:1/-1}.ie-bottom:has(>.ie-parameters-dock)>label{justify-content:flex-end}.ie-bottom:has(>.ie-parameters-dock)>[data-ie-plan]{margin-left:0}}
 @media(min-width:701px){
  .ie-overview>.ie-list{flex:1 1 auto;height:70px;max-height:96px}
  .ie-overview>.ie-status{max-height:30px}
@@ -304,7 +304,7 @@
 .interval-editor .ie-block.is-selected .ie-edge{position:relative;z-index:4}
 /* 桌面分段参数与参考图各占一行，为要求编辑区保留剩余高度。 */
 @media(min-width:701px){
- .ie-bottom:has(>.ie-parameters-dock){grid-template-columns:minmax(350px,1fr) auto auto auto auto;overflow-x:auto}
+ .ie-bottom:has(>.ie-parameters-dock){grid-template-columns:minmax(350px,1fr) auto auto;overflow-x:auto}
  .interval-editor .ie-fields{grid-template-columns:minmax(42px,.55fr) minmax(42px,.55fr) minmax(76px,.9fr) minmax(54px,1.8fr) minmax(32px,auto);gap:4px;align-items:end;overflow-x:auto;flex:none}
  .interval-editor .ie-fields>label:has([data-ie-target]){grid-column:auto;grid-template-columns:minmax(0,1fr)}
  .interval-editor .ie-fields .ie-material-row{display:grid;grid-template-rows:16px 30px;gap:4px;margin:0;min-width:32px;max-width:144px;align-items:end}

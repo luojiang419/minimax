@@ -1,6 +1,7 @@
 """真实播放器与一小时 MP4 验证跨 iframe 空格、滚动条和缩放后调时。"""
 import json
 import subprocess
+import pytest
 import threading
 from http.server import ThreadingHTTPServer
 
@@ -195,7 +196,13 @@ def test_timeline_drag_snaps_and_marks_only_overlap():
         server.server_close()
 
 
-def test_advanced_editor_saved_preference_keeps_navigation_interactive():
+@pytest.mark.parametrize("mode, draft_enabled, advanced", [
+    ("advanced", False, True),
+    (None, True, True),
+    ("simple", True, False),
+    (None, None, False),
+])
+def test_saved_editor_startup_keeps_navigation_interactive(mode, draft_enabled, advanced):
     server=ThreadingHTTPServer(('127.0.0.1',0),PreviewHandler)
     threading.Thread(target=server.serve_forever,daemon=True).start()
     try:
@@ -207,16 +214,32 @@ def test_advanced_editor_saved_preference_keeps_navigation_interactive():
             bridge=(ROOT/'scripts/segment-workbench-preview-bridge.js').read_text(encoding='utf8')
             bridge=bridge.replace('window.MinimaxSegmentDemo = true;', 'window.MinimaxSegmentDemo = false;')
             page.route('**/_segment-demo/bridge.js',lambda route:route.fulfill(body=bridge,content_type='text/javascript'))
-            page.add_init_script("localStorage.setItem('minimax.editor-mode.v1.video', 'advanced')")
-            page.goto(f'http://127.0.0.1:{server.server_port}/')
-            page.locator('.dock [data-target="workbench"]').click()
-            expect(page.locator('.editor-mode-slot [data-ie-mode="segments"]')).to_have_attribute('aria-pressed','true')
-            expect(page.locator('.ie-track')).to_be_visible()
-            page.locator('.dock [data-target="settings"]').click()
-            expect(page.locator('[data-page="settings"]')).to_have_class('page active')
-            page.locator('.dock [data-target="works"]').click()
-            expect(page.locator('[data-page="works"]')).to_have_class('page active')
-            assert page.evaluate("localStorage.getItem('minimax.editor-mode.v1.video')")=='advanced'
+            url=f'http://127.0.0.1:{server.server_port}/'
+            # 首次只打开同源静态资源，写入旧版偏好与草稿，再连续两次加载应用。
+            page.goto(url+'demo-runtime.js')
+            draft_key='minimax.intervals.v1.video.new'
+            mode_key='minimax.editor-mode.v1.video'
+            segment={"id":"legacy-a","name":"A","target":"","instruction":"保留旧草稿",
+                     "refs":[],"preserve":[],"start":0,"end":1,"operation":"自定义"}
+            draft={"version":1,"enabled":draft_enabled,"segments":[segment],"selected":"legacy-a"}
+            if draft_enabled is not None:
+                page.evaluate("([key,value])=>localStorage.setItem(key,JSON.stringify(value))",[draft_key,draft])
+            if mode:
+                page.evaluate("([key,value])=>localStorage.setItem(key,value)",[mode_key,mode])
+            for _ in range(2):
+                page.goto(url)
+                page.locator('.dock [data-target="workbench"]').click()
+                toggle=page.locator('.editor-mode-slot [data-ie-mode="segments"]')
+                expect(toggle).to_have_attribute('aria-pressed',str(advanced).lower())
+                if advanced:
+                    expect(page.locator('.ie-track')).to_be_visible()
+                for target in ('settings','works'):
+                    page.locator(f'.dock [data-target="{target}"]').click()
+                    expect(page.locator(f'[data-page="{target}"]')).to_have_class('page active')
+                assert page.evaluate("key=>localStorage.getItem(key)",mode_key)==mode
+                if draft_enabled is not None:
+                    saved=page.evaluate("key=>JSON.parse(localStorage.getItem(key))",draft_key)
+                    assert saved["segments"]==[segment]
             assert not errors,errors
             browser.close()
     finally:

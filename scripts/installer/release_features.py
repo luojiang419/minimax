@@ -10,6 +10,10 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'restored-video-editor-navigation': {
+        path: ('const generationVideoPicker = bindGenerationPicker(', '\ninstallVideoIntervals();')
+        for path in ('desktop-workbench/src/demo-runtime.js', 'web/studio/demo-runtime.js')
+    },
     'workflow-lora-file-import-and-strength': {
         'app/browser_workbench.py': ("@router.post('/api/workbench/workflow-lora')", 'def import_workflow_lora('),
         'desktop-workbench/src/workflow-center.js': ('function saveLoras(', 'function attachLora(', 'async function addLora(', '/api/workbench/workflow-lora'),
@@ -567,6 +571,10 @@ def validate_features(root: Path) -> dict:
         text = (root/name).read_text(encoding='utf-8')
         if any(token in text for token in ('workflow-picker-tooltip', 'showTip(', 'trigger.title=')):
             raise ValueError(f'累计功能回退：工作流介绍须通过问号查看 / {name}')
+    for name, (picker, editor) in FEATURES['restored-video-editor-navigation'].items():
+        text = (root/name).read_text(encoding='utf-8')
+        if text.index(picker) > text.index(editor):
+            raise ValueError(f'累计功能回退：恢复编辑器前须先绑定生成 API 选择器 / {name}')
     return result
 
 

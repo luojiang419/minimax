@@ -343,19 +343,20 @@ def test_archived_video_uses_local_bytes_and_shows_saved_result(route_case):
                 window.__TAURI__.core.convertFileSrc=path=>'/fixture/'+path.split('/').pop();
                 localStorage.setItem('minimax-remote-node-tasks-v1', JSON.stringify([ROW]));
                 </script></head>'''.replace('ROW',json.dumps(archived)),1)))
+            if route_case == 'resume':
+                page.add_init_script("""if (window === window.top) localStorage.setItem('minimax-upscale-records', JSON.stringify([{
+                    sourceId:'archived-video',status:'failed',fromArchive:true,nodeBase:location.origin,
+                    requestId:'already-submitted',taskId:'cluster-upscale'
+                }]))""")
             page.goto(origin)
             page.wait_for_function("!!localStorage.getItem('minimax-page')")
             page.locator('.dock [data-target="workbench"]').click()
             card=page.locator('.task-card[data-job-id="archived-video"]')
-            if route_case == 'resume':
-                page.evaluate("""() => localStorage.setItem('minimax-upscale-records', JSON.stringify([{
-                    sourceId:'archived-video',status:'failed',fromArchive:true,nodeBase:location.origin,
-                    requestId:'already-submitted',taskId:'cluster-upscale'
-                }]))""")
             if cold:
                 page.evaluate('window.MinimaxLan = undefined')
                 probe['reject']=True
-            card.get_by_role('button',name='生成超分').click()
+            action = '重试超分' if route_case == 'resume' else '生成超分'
+            card.get_by_role('button',name=action,exact=True).click()
             expect(card.get_by_role('button',name='2× 超分',exact=True)).to_be_visible(timeout=12000)
             assert requests == (['upload','submit'] if remote and route_case != 'resume' else [])
             if not remote:

@@ -151,8 +151,10 @@ def node_upscale_status(task_id: str) -> dict:
 
 
 @app.get("/api/video-upscale-tasks")
-def video_upscale_tasks() -> dict:
-    items = {row["id"]: row for row in lan.broker.rows("upscale")}
+def video_upscale_tasks(request: Request) -> dict:
+    owner = lan.session(request) or lan.owner()
+    items = {row["id"]: row for row in lan.broker.rows("upscale")
+             if not row.get('return_to_client') or row['owner_id'] == owner['device_id']}
     workers = [row for row in lan.store.rows("workers") if row["kind"] == "upscale"]
     with _upscale_lock:
         local_ids = list(_upscale_tasks)

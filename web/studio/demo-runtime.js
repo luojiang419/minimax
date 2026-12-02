@@ -1405,6 +1405,45 @@ function lanVideoWorkId(work) {
   return /^\/api\/lan\/works\/([a-f0-9-]+)\/file$/.exec(path || '')?.[1];
 }
 
+async function archivedUpscaleEndpoint(signal) {
+  const probe = () => fetch(LOCAL_API+'/api/lan/upscale/availability?idle_only=true', {
+    signal:combineAbortSignals([signal, AbortSignal.timeout(10000)]),cache:'no-store',
+  });
+  try {
+    await ensureLocalEndpoint(false,true);
+    let response;
+    try { response = await probe(); }
+    catch (error) {
+      signal.throwIfAborted();
+      await invoke('start_aux_service');
+      await ensureLocalEndpoint(true,true);
+      response = await probe();
+    }
+    const report = response.ok ? await response.json() : {};
+    return report.idle_only && report.remote_available ? LOCAL_API : '';
+  } catch {
+    signal.throwIfAborted();
+    return '';
+  }
+}
+
+const returnedUpscaleAcks = new Set();
+
+async function acknowledgeReturnedUpscale(record) {
+  if (returnedUpscaleAcks.has(record.taskId)) return;
+  returnedUpscaleAcks.add(record.taskId);
+  try {
+    const response = await fetch(record.nodeBase+record.returnedOutput, {method:'DELETE',signal:AbortSignal.timeout(10000)});
+    if (!response.ok) return;
+    const current = upscaleRecord(record.sourceId);
+    if (current?.taskId === record.taskId && current.returnedOutput) {
+      saveUpscaleRecord({...current,returnedOutput:null});
+    }
+  } finally {
+    returnedUpscaleAcks.delete(record.taskId);
+  }
+}
+
 async function upscaleWork(job) {
   if (job.localPath && !window.MinimaxBrowser) {
     job = remoteArchive.rows().find(row => row.kind === 'video' && row.localPath === job.localPath) || job;
@@ -1417,10 +1456,12 @@ async function upscaleWork(job) {
   let record;
   try {
     const saved = upscaleRecord(job.id);
-    const nodeBase = upscaleBase(job);
-    const previous = nodeBase && saved && (!saved.nodeBase || saved.nodeBase === nodeBase) &&
-      saved.status === 'running' ? saved : null;
+    const resumeArchive = fromArchive && saved?.nodeBase && saved.requestId && !saved.taskFailed &&
+      (saved.status==='running' || saved.status==='failed' && (saved.taskId || saved.phase==='submitting'));
+    const nodeBase = fromArchive ? (resumeArchive ? saved.nodeBase : await archivedUpscaleEndpoint(signal)) : upscaleBase(job);
+    const previous = resumeArchive || nodeBase && saved?.status==='running' && (!saved.nodeBase || saved.nodeBase===nodeBase) ? saved : null;
     record = {...previous, sourceId:job.id, status:'running', nodeBase,fromArchive,
+      returnToClient:fromArchive && Boolean(nodeBase) && (previous?.returnToClient ?? !previous),
       requestId:nodeBase ? previous?.requestId || crypto.randomUUID() : undefined,
       createdAt:previous?.createdAt || Date.now()};
     saveUpscaleRecord(record);
@@ -1439,8 +1480,20 @@ async function upscaleWork(job) {
       };
       let taskId = previous?.taskId;
       const start = async () => {
-        const source = {filename:sourceFilename, work_id:workId};
-        const started = await request('/api/upscale', {method:'POST',headers:{'Content-Type':'application/json'},
+        let source = {filename:sourceFilename, work_id:workId};
+        if (fromArchive) {
+          const localPath = await invoke('local_archive_video', {sourceFilename,archiveKey:job.archiveKey});
+          saveUpscaleRecord({...record,phase:'uploading'});
+          renderCachedTasks();
+          const response = await fetch(localWorkUrl({localPath}), {signal});
+          if (!response.ok) throw new Error('无法读取本机已同步的原片');
+          const file = new File([await response.blob()], localPath.split(/[\\/]/).pop(), {type:'video/mp4'});
+          const material = await uploadLanMaterial(nodeBase,file,signal);
+          source = {material_sha256:material.sha256};
+          record.phase = 'submitting';
+          saveUpscaleRecord(record);
+        }
+        const started = await request(record.returnToClient ? '/api/lan/upscale/local-archive' : '/api/upscale', {method:'POST',headers:{'Content-Type':'application/json'},
           body:JSON.stringify({...source,request_id:record.requestId})});
         taskId = started.task_id;
         Object.assign(record,{sourceFilename,taskId,phase:started.status});
@@ -1469,7 +1522,18 @@ async function upscaleWork(job) {
         record.taskFailed = true;
         throw new Error(result.error || '节点超分失败');
       }
-      saveUpscaleRecord({...record,taskId,status:'done',name:result.name,output:result.output});
+      if (fromArchive) {
+        const work = result.works[0];
+        saveUpscaleRecord({...record,phase:'saving'});
+        renderCachedTasks();
+        const path = await invoke('archive_node_upscale', {baseUrl:nodeBase,work});
+        const completed = {...record,taskId,status:'done',path,name:result.name,
+          returnedOutput:record.returnToClient ? work.output : null};
+        saveUpscaleRecord(completed);
+        if (completed.returnedOutput) acknowledgeReturnedUpscale(completed).catch(()=>{});
+      } else {
+        saveUpscaleRecord({...record,taskId,status:'done',name:result.name,output:result.output});
+      }
       runtime.worksSignature = '';
       if (runtime.page === 'works') loadWorks({force:true}).catch(() => {});
       sendCloneState();
@@ -2359,8 +2423,10 @@ async function loadTasks() {
   renderTaskItems(data.items || []);
   for (const job of data.items || []) {
     const record = upscaleRecord(job.id);
+    if (record?.status==='done' && record.returnedOutput) acknowledgeReturnedUpscale(record).catch(()=>{});
     if (!job.output || record?.status !== 'running' || runningUpscales.has(job.id)) continue;
-    if (upscaleBase(job) && (record.taskId || record.requestId) && (!record.nodeBase || record.nodeBase === upscaleBase(job))) {
+    if (archivedUpscale(job) && record.fromArchive && record.nodeBase && record.requestId ||
+        upscaleBase(job) && (record.taskId || record.requestId) && (!record.nodeBase || record.nodeBase === upscaleBase(job))) {
       queueMicrotask(() => upscaleWork(job).catch(notifyError));
     } else if (!record.nodeBase || record.nodeBase === (job.sourceBase || API)) {
       saveUpscaleRecord({...record,status:'failed',error:'上次超分未完成，可重试'});

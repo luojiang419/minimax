@@ -13,8 +13,14 @@ FEATURES = {
     'archived-video-local-gpu-fallback': {
         'app/lan.py': ('/upscale/availability', 'remote_available', 'runtime.execution_nodes()'),
         'desktop-workbench/src-tauri/src/remote_archive.rs': ('fn local_archive_filename(', 'archived_media_exists'),
-        **{name: ('!archivedUpscale(job) && usesUpscaleApi(job)', 'archiveKey: job.archiveKey', "invoke('upscale_video'")
+        **{name: ('archivedUpscaleEndpoint(signal)', 'idle_only=true', 'archiveKey: job.archiveKey', "invoke('upscale_video'")
            for name in ('desktop-workbench/src/demo-runtime.js', 'web/studio/demo-runtime.js')},
+    },
+    'private-archive-upscale-offload': {
+        'app/lan.py': ("@router.post('/upscale/local-archive')", '/upscale/results/{filename}', "not info.get('busy')"),
+        'app/lan_tasks.py': ('def private_upscale_path(', 'return_to_client'),
+        'desktop-workbench/src-tauri/src/main.rs': ('fn local_archive_video(',),
+        'desktop-workbench/src/demo-runtime.js': ("invoke('local_archive_video'", 'acknowledgeReturnedUpscale'),
     },
     'server-video-upscale-variant-sync': {
         'app/lan_tasks.py': ('def video_upscales(', 'def attach_video_upscale('),

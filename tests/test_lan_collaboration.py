@@ -449,6 +449,11 @@ def test_manual_upscale_recovers_and_can_be_deleted_while_running(devices):
         recovered = status('/api/upscale', 'resume-upscale', 'done')
         assert len([row for row in client.get('/test/events').json() if row['type'] == 'upscale']) == 2
         assert client.get(recovered['output']).content == client.get(work['output']).content
+        history = client.get('/api/job-history').raise_for_status().json()['items']
+        original_row = next(row for row in history if row['id'] == first['id'])
+        assert original_row['upscale']['status'] == 'done'
+        assert original_row['upscale']['output'] == recovered['output']
+        assert client.get(f"/api/jobs/{first['id']}").json()['upscale'] == original_row['upscale']
         client.delete(f"/api/lan/works/{work['id']}?include_upscale=true").raise_for_status()
         assert client.get(f"/api/jobs/{first['id']}").status_code == 404
         assert client.get(work['output']).status_code == 404 and client.get(recovered['output']).status_code == 404
@@ -644,3 +649,41 @@ def test_uploaded_upscale_waits_for_cloud_and_publishes_local_copy(devices):
         assert Path(row['works'][0]['local_copy_path']).read_bytes()==data
         assert client.get(row['output']).content==data
         assert source.read_bytes()==data
+
+def test_archived_upscale_uses_idle_worker_and_returns_a_private_result(devices):
+    from uuid import uuid4
+
+    server, worker, _, client_a, client_d = devices
+    with httpx.Client(trust_env=False, timeout=15) as client:
+        host = server['url']
+        (server['root']/'config/control-panel-settings.json').write_text(json.dumps({'compute_nodes': [
+            {'address': worker['url'], 'name': worker['name'], 'enabled': True},
+        ]}), encoding='utf-8')
+        for peer in (client_a, client_d):
+            client.post(peer['url']+'/api/lan/local/connect', json={'base_url':host,'access_code':'0007'}).raise_for_status()
+        requester, other = client_a['url'], client_d['url']
+        probe = requester+'/api/lan/upscale/availability?idle_only=true'
+        client.post(worker['url']+'/test/busy').raise_for_status()
+        assert client.get(probe).raise_for_status().json() == {'remote_available':False,'idle_only':True}
+        client.delete(worker['url']+'/test/busy').raise_for_status()
+        assert client.get(probe).raise_for_status().json() == {'remote_available':True,'idle_only':True}
+        media = (server['root'].parent/'sample.mp4').read_bytes()
+        digest = hashlib.sha256(media).hexdigest()
+        client.put(requester+f'/api/lan/materials/{digest}?filename=client-archive.mp4',content=media).raise_for_status()
+        identifier = str(uuid4())
+        client.post(requester+'/api/lan/upscale/local-archive',
+                    json={'material_sha256':digest,'request_id':identifier}).raise_for_status()
+        status_url = requester+'/api/upscale/'+identifier
+        job = wait_for(lambda: (lambda row: row if row.get('status') == 'done' else None)(
+            client.get(status_url).raise_for_status().json()), seconds=35)
+        assert job['execution_device'] == worker['name']
+        output = job['works'][0]['output']
+        assert client.get(other+'/api/upscale/'+identifier).status_code == 404
+        assert client.get(other+output).status_code == 404
+        assert client.get(requester+output).raise_for_status().content == media
+        assert hashlib.sha256(media).hexdigest() == job['works'][0]['sha256']
+        assert all(item['output']!=output for item in client.get(host+'/api/works/page').json()['items'])
+        assert not list((worker['root']/'outputs/web').glob('lan-upscale-input-*.mp4'))
+        client.delete(requester+output).raise_for_status()
+        assert client.get(requester+output).status_code == 404
+        assert client.get(status_url).json()['received_local'] is True

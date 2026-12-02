@@ -2041,6 +2041,12 @@ fn node_work_url(base_url: &str, output: &str) -> Result<(url::Url, String), Str
         image_works::image_path(Path::new(""), id)?;
         return Ok((base.join(output).map_err(|_| "节点图片地址无效")?, format!("{id}.png")));
     }
+    if let Some(id) = output.strip_prefix("/api/lan/upscale/results/").and_then(|name| name.strip_suffix(".mp4")) {
+        if id.len()!=36 || !id.chars().all(|ch| ch.is_ascii_hexdigit() || ch=='-') {
+            return Err("超分结果编号无效".into());
+        }
+        return Ok((base.join(output).map_err(|_| "超分结果地址无效")?, format!("{id}.mp4")));
+    }
     if let Some(id) = output.strip_prefix("/api/lan/works/").and_then(|value| value.strip_suffix("/file")) {
         if id.is_empty() || !id.chars().all(|ch| ch.is_ascii_hexdigit() || ch=='-') { return Err("局域网作品编号无效".into()); }
         return Ok((base.join(output).map_err(|_| "局域网作品地址无效")?, format!("{id}.mp4")));
@@ -2258,6 +2264,13 @@ fn run_upscale_command(root: &Path, args: &[String], require_cuda: bool) -> Resu
     let stdout = String::from_utf8_lossy(&output.stdout);
     serde_json::from_str(stdout.lines().last().unwrap_or(""))
         .map_err(|e| format!("超分组件返回数据无效：{e}"))
+}
+
+#[tauri::command]
+fn local_archive_video(source_filename: String, archive_key: String) -> Result<String, String> {
+    let root = project_root()?;
+    let filename = remote_archive::local_archive_filename(&root, &state_store::remote_task(&archive_key), &source_filename)?;
+    Ok(root.join("outputs/web").join(filename).to_string_lossy().into_owned())
 }
 
 #[tauri::command]
@@ -2953,6 +2966,7 @@ fn main() {
             service_runtime_available,
             install_service_runtime,
             upscale_video,
+            local_archive_video,
             get_upscale_settings,
             external_models::get_external_models,
             external_models::workflow_center,

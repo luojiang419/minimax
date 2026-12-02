@@ -140,6 +140,11 @@ class LanRuntime:
             return nodes if self.config.cluster_only else [*nodes, own]
         return [own, *(peer for peer in self.discovery.devices() if peer.get('compute_enabled'))]
 
+    def upscale_execution_nodes(self, nodes):
+        known = {node['base_url'] for node in nodes}
+        return [*nodes, *({**node, 'archive_only': True} for node in self.configured_nodes()
+                          if node['base_url'] not in known)]
+
     def node_info(self, node):
         if not node['base_url']:
             return {**self.info(), 'compute_enabled': not self.config.cluster_only}
@@ -613,17 +618,49 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
         return info
 
     @router.get('/upscale/availability')
-    async def upscale_availability():
+    async def upscale_availability(idle_only: bool = False):
         nodes = [node for node in runtime.execution_nodes() if node['base_url']]
+        if idle_only:
+            nodes = runtime.upscale_execution_nodes(nodes)
+            reserved = {row['node']['base_url'] for row in runtime.store.rows('tasks')
+                        if row.get('node') and row['status'] not in FINAL}
+            nodes = [node for node in nodes if node['base_url'] not in reserved]
         infos = await asyncio.gather(*(asyncio.to_thread(runtime.node_info, node) for node in nodes))
-        # 忙碌算力仍在集群排队；旧版纯生成 API 不支持超分。
-        return {'remote_available': any(info.get('compute_enabled') and not info.get('generation_api')
-                                        and info.get('device_id') != runtime.config.data['device_id']
-                                        for info in infos)}
+        available = any(info.get('compute_enabled') and not info.get('generation_api')
+                        and info.get('device_id') != runtime.config.data['device_id']
+                        and (not idle_only or not info.get('busy')) for info in infos)
+        return {'remote_available': available, **({'idle_only': True} if idle_only else {})}
+
+    @router.post('/upscale/local-archive')
+    def upscale_local_archive(payload: dict, request: Request):
+        owner = runtime.session(request) or runtime.owner()
+        return runtime.broker.create('upscale', {**payload, 'return_to_client': True}, owner)
+
+    @router.get('/upscale/results/{filename}')
+    @router.delete('/upscale/results/{filename}')
+    def private_upscale_result(filename: str, request: Request):
+        identifier = filename.removesuffix('.mp4')
+        task = runtime.store.get('tasks', identifier)
+        owner = runtime.session(request) or runtime.owner()
+        if not task or task['owner_id'] != owner['device_id'] or task['kind'] != 'upscale' or not task['payload'].get('return_to_client'):
+            raise HTTPException(404, '超分成片不存在')
+        path = runtime.broker.private_upscale_path(identifier)
+        if task['status'] != 'done':
+            raise HTTPException(404, '超分成片不存在')
+        if request.method == 'DELETE':
+            path.unlink(missing_ok=True)
+            task['received_local'] = True
+            runtime.store.save('tasks', identifier, task)
+            return {'deleted': True}
+        if not path.is_file():
+            raise HTTPException(404, '超分成片不存在')
+        return FileResponse(path, filename=task['name'], media_type='video/mp4')
 
     @router.get('/queue')
-    def queue():
-        return {'items': sorted([*runtime.broker.rows(), *runtime.direct.rows()], key=lambda item: item['created_at'])}
+    def queue(request: Request):
+        owner = runtime.session(request) or runtime.owner()
+        tasks = [row for row in runtime.broker.rows() if not row.get('return_to_client') or row['owner_id'] == owner['device_id']]
+        return {'items': sorted([*tasks, *runtime.direct.rows()], key=lambda item: item['created_at'])}
 
     @router.post('/assistant/optimize')
     def optimize(payload: dict, request: Request):
@@ -734,7 +771,7 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
             actual = runtime.media_digest(path)
             if actual['size'] != receipt['size'] or actual['sha256'] != receipt['sha256']:
                 raise HTTPException(409, '作品接收校验不一致，执行节点保留文件')
-        if row['kind'] in {'video', 'upscale'} and runtime.retention.schedule(
+        if row['kind'] in {'video', 'upscale'} and not row.get('return_to_client') and runtime.retention.schedule(
                 [identifier, row['raw_id']], list(zip(paths, payload['files'])), row['record'].get('completed_at')):
             if row['kind'] == 'upscale':
                 (runtime.storage.output_dir / row['temporary_source']).unlink(missing_ok=True)
@@ -1117,6 +1154,8 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
             if match:
                 row = runtime.store.get('tasks', match[2])
                 if row:
+                    if row['kind'] == 'upscale' and row['payload'].get('return_to_client') and row['owner_id'] != own['device_id']:
+                        raise HTTPException(404, '超分任务不存在')
                     if method == 'DELETE':
                         return JSONResponse(runtime.broker.cancel(row['id']))
                     if method == 'GET' and match[3] and row.get('works'):

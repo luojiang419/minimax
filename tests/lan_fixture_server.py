@@ -256,7 +256,8 @@ def active():
 
 @app.get('/api/job-history')
 def history():
-    return {'items': list(jobs.values()), 'total': len(jobs)}
+    items = [row for row in jobs.values() if row.get('kind', 'video') == 'video']
+    return {'items': items, 'total': len(items)}
 
 
 @app.delete('/api/job-history/failed')

@@ -58,6 +58,11 @@ class LanTaskBroker:
             identifier = identifier.replace('-', '')
         with self.lock:
             if kind == 'upscale':
+                if payload.get('return_to_client'):
+                    if not payload.get('material_sha256'):
+                        raise HTTPException(400, '取回本机的超分任务需要本机原片')
+                    if not isinstance(identifier, str) or str(uuid.UUID(identifier)) != identifier:
+                        raise HTTPException(400, '超分请求编号无效')
                 work, source = self.runtime.upscale_source(payload)
                 material = self.runtime.storage.material(payload['material_sha256']) if payload.get('material_sha256') else None
                 payload['filename'] = work['filename'] if work else material['filename'] if material else source.name
@@ -100,6 +105,8 @@ class LanTaskBroker:
         if row['kind'] == 'upscale':
             item['task_id'] = row['id']
             item['source_work_id'] = row['payload'].get('work_id')
+            if row['payload'].get('return_to_client'):
+                item['return_to_client'] = True
         if row['status'] == 'queued':
             queue = [task for task in self.runtime.store.rows('tasks') if task['status'] == 'queued']
             queue.sort(key=lambda task: task['created_at'])
@@ -165,6 +172,8 @@ class LanTaskBroker:
             if row is None:
                 raise HTTPException(404, '任务不存在')
             if row['status'] not in FINAL:
+                if row['kind']=='upscale' and row['payload'].get('return_to_client'):
+                    self.private_upscale_path(identifier).unlink(missing_ok=True)
                 row['cancel_requested'] = True
                 if not row['node']:
                     row.update(status='canceled', message='已取消排队', updated_at=time.time())
@@ -193,7 +202,8 @@ class LanTaskBroker:
             record = {'id': identifier, 'kind': kind, 'raw_id': raw.get('id') or raw['task_id'], 'owner_id': request['owner_id'],
                       'record': raw, 'confirmed': False, 'fingerprint': fingerprint}
             if kind == 'upscale':
-                record.update(temporary_source=payload['filename'], filename=packed.get('filename'), created_at=time.time())
+                record.update(temporary_source=payload['filename'], filename=packed.get('filename'), created_at=time.time(),
+                              return_to_client=bool(payload.get('return_to_client')))
             runtime.store.save('workers', identifier, record)
             return record
 
@@ -232,13 +242,26 @@ class LanTaskBroker:
             paths.append(variant)
         return paths
 
+    def private_upscale_path(self, identifier):
+        return self.runtime.root / 'outputs/lan-upscale-results' / f'{identifier}.mp4'
+
+    @staticmethod
+    def private_upscale_work(identifier, node_output, destination):
+        return {'id': identifier, 'sha256': file_digest(destination), 'size': destination.stat().st_size,
+                'filename': Path(node_output).name, 'output': f'/api/lan/upscale/results/{identifier}.mp4'}
+
     def collect(self, row, worker):
         runtime = self.runtime
         paths = self.media_paths(worker)
         if not paths:
             raise ValueError('执行节点尚未返回完整作品')
         works = []
+        private = row['kind'] == 'upscale' and row['payload'].get('return_to_client')
+        destination = self.private_upscale_path(row['id']) if private else None
         for index, path in enumerate(paths):
+            if private and destination.is_file():
+                works.append(self.private_upscale_work(row['id'], path, destination))
+                continue
             work_id = uuid.uuid5(uuid.NAMESPACE_URL, f"{row['id']}:{index}").hex
             saved = runtime.store.get('works', work_id)
             if saved and Path(saved['local_path']).is_file() and file_digest(saved['local_path']) == saved['sha256']:
@@ -259,6 +282,11 @@ class LanTaskBroker:
                 if row['kind'] == 'upscale' and runtime.store.get('tasks', row['id'])['cancel_requested']:
                     staged.unlink()
                     return []
+                if private:
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    staged.replace(destination)
+                    works.append(self.private_upscale_work(row['id'], path, destination))
+                    continue
                 work = runtime.storage.publish(staged, {**{key: value for key, value in image.items() if key in IMAGE_FIELDS}, 'id': work_id,
                     'job_id': row['id'], 'media_type': 'image' if row['kind'].startswith('image') else 'video',
                     'source_image_id': image.get('id'), 'source_job_id': worker['raw_id'],
@@ -347,11 +375,16 @@ class LanTaskBroker:
         waiting = [task for task in rows if not task['node']]
 
         def accepts(node, task):
+            if node.get('archive_only') and not task['payload'].get('return_to_client'):
+                return False
             if node['generation_api'] and task['kind'] not in GENERATION_API_KINDS:
                 return False
             return bool(node['base_url']) or not (task['kind'] == 'upscale' and task['payload'].get('material_sha256'))
 
-        for node in runtime.execution_nodes():
+        nodes = runtime.execution_nodes()
+        if any(task['kind']=='upscale' and task['payload'].get('return_to_client') for task in waiting):
+            nodes = runtime.upscale_execution_nodes(nodes)
+        for node in nodes:
             if node['base_url'] in reserved:
                 continue
             info = runtime.node_info(node)

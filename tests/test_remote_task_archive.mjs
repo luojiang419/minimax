@@ -266,3 +266,32 @@ test('本机文件扫描只隐藏已配对的节点占位卡，保留生成数�
   assert.deepEqual(hideArchivedVideoFiles([archive,placeholder,unrelated]),[archive,unrelated]);
   assert.deepEqual(hideArchivedVideoFiles([placeholder,unrelated]),[placeholder,unrelated]);
 });
+
+test('服务器在同步原片后完成超分，客户端增量同步本机成片并保留状态', async()=>{
+  storage();
+  const base='https://server.example', proxy='http://127.0.0.1:7861';
+  const writes=[];
+  const archive=new RemoteTaskArchive(async(command,args)=>{
+    if(command!=='archive_node_work')return args.task;
+    writes.push(args);
+    const task=args.task;
+    const upscale=task.upscale?.status==='done'
+      ? {...task.upscale,localPath:'C:/local/variant-2x.mp4',localOutput:task.upscale.output} : task.upscale;
+    return {...task,localPath:'C:/local/original.mp4',downloadPath:'C:/local/original.mp4',upscale};
+  },async()=>({items:[]}));
+  archive.getTransferBase=()=>proxy;
+  await archive.watch(base);
+  const original={id:'video',status:'done',output:'/outputs/original.mp4',updated_at:1};
+  await archive.remember(base,'video',original);
+  await tick();
+  await archive.remember(base,'video',{...original,updated_at:2,upscale:{status:'running'}});
+  assert.equal(archive.rows()[0].upscale.status,'running');
+  await archive.remember(base,'video',{...original,updated_at:3,upscale:{status:'done',output:'/outputs/new-2x.mp4'}});
+  await tick();
+  assert.equal(writes.length,2);
+  assert(writes.every(args=>args.transferBase===proxy&&args.task.retainRemote));
+  assert.equal(archive.rows()[0].upscale.localPath,'C:/local/variant-2x.mp4');
+  const reopened=new RemoteTaskArchive(async()=>{},async()=>{},()=>{},{add(){}});
+  assert.equal(reopened.rows()[0].upscale.localPath,'C:/local/variant-2x.mp4');
+  assert.equal(reopened.rows()[0].upscale.status,'done');
+});

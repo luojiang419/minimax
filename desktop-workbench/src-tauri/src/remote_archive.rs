@@ -45,15 +45,17 @@ pub(super) fn local_archive_filename(root: &Path, task: &Value, filename: &str) 
         task["sourceBase"].as_str().unwrap_or_default(),
         task["output"].as_str().unwrap_or_default(),
         task["archiveKey"].as_str().unwrap_or_default(), false);
-    [expected.as_str(), task["filename"].as_str().unwrap_or_default(), filename]
-        .into_iter()
-        .find(|name| Path::new(name).file_name().and_then(|part| part.to_str()) == Some(*name)
+    for name in [expected.as_str(), task["filename"].as_str().unwrap_or_default(), filename] {
+        if Path::new(name).file_name().and_then(|part| part.to_str()) == Some(name)
             && name.to_ascii_lowercase().ends_with(".mp4")
-            && archived_media_exists(&directory.join(name), false))
-        .map(str::to_owned)
-        .ok_or_else(|| "工作台的本机原片不存在，请重新同步原片".into())
+            && archived_media_exists(&directory.join(name), false) {
+            return Ok(name.to_owned());
+        }
+    }
+    Err("工作台的本机原片不存在，请重新同步原片".into())
 }
 
+#[cfg(test)]
 fn archive(root: &Path, base: &str, output: &str, key: &str, image: bool) -> Result<String,String> {
     archive_from(root, base, base, output, key, image, false)
 }
@@ -162,7 +164,7 @@ pub async fn archive_node_upscale(base_url: String, work: Value) -> Result<Strin
     tauri::async_runtime::spawn_blocking(move || {
         let output = work["output"].as_str().ok_or("缺少超分作品地址")?;
         let id = work["id"].as_str().ok_or("缺少超分作品编号")?;
-        let path = archive(&super::project_root()?, &base_url, output, id, false)?;
+        let path = archive_from(&super::project_root()?, &base_url, &base_url, output, id, false, true)?;
         verify_transfer_copy(Path::new(&path), &work)?;
         Ok(path)
     }).await.map_err(|error| format!("本机超分作品保存失败：{error}"))?

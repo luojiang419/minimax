@@ -277,10 +277,10 @@ def test_lan_video_card_replaces_archived_execution_copy():
         server.shutdown()
         server.server_close()
 
-@pytest.mark.parametrize('route_case', ['online', 'cold', 'offline', 'unreachable', 'resume'])
+@pytest.mark.parametrize('route_case', ['idle', 'busy', 'cold', 'offline', 'unreachable', 'resume'])
 def test_archived_video_uses_local_bytes_and_shows_saved_result(route_case):
     cold = route_case == 'cold'
-    remote = route_case in ('online', 'cold', 'resume')
+    remote = route_case in ('idle', 'cold', 'resume')
     from hashlib import sha256
     from urllib.parse import urlsplit
 
@@ -291,7 +291,7 @@ def test_archived_video_uses_local_bytes_and_shows_saved_result(route_case):
     digest = sha256(media).hexdigest()
     archived = {'id':'archived-video','archiveKey':'http://source.invalid|video|archived-video',
                 'sourceBase':'http://source.invalid','kind':'video','remoteNode':True,
-                'remoteCleaned':True,'localPath':'C:/fixture/saved.mp4','filename':'saved.mp4',
+                'remoteCleaned':True,'localPath':r'Y:\retired\cloud-deleted.mp4','filename':'saved.mp4',
                 'output':'/outputs/cloud-deleted.mp4','status':'done','created_at':300}
     requests = []
     probe = {'reject':False}
@@ -310,7 +310,8 @@ def test_archived_video_uses_local_bytes_and_shows_saved_result(route_case):
                     if probe['reject']:
                         probe['reject']=False
                         return route.abort('connectionrefused')
-                    return route.fulfill(json={'remote_available':remote})
+                    assert 'idle_only=true' in request.url
+                    return route.fulfill(json={'idle_only':True,'remote_available':remote})
                 if path=='/api/lan/local/state':
                     return route.fulfill(json={'server_enabled':True,'device_id':'server','devices':[],
                                                'assistant':{'enabled':False}})
@@ -320,13 +321,17 @@ def test_archived_video_uses_local_bytes_and_shows_saved_result(route_case):
                     assert request.post_data_buffer==media
                     requests.append('upload')
                     return route.fulfill(json={'sha256':digest})
-                if path=='/api/upscale':
+                if path=='/api/lan/upscale/local-archive':
                     assert request.post_data_json=={'material_sha256':digest,'request_id':request.post_data_json['request_id']}
                     requests.append('submit')
                     return route.fulfill(json={'task_id':'cluster-upscale','status':'queued'})
                 if path=='/api/upscale/cluster-upscale':
                     return route.fulfill(json={'status':'done','name':'saved-2x.mp4',
-                      'output':'/api/lan/works/abcd/file','works':[{'local_copy_path':'C:/fixture/saved-2x.mp4'}]})
+                      'output':'/api/lan/upscale/results/result.mp4','works':[{'output':'/api/lan/upscale/results/result.mp4'}]})
+                if path=='/api/lan/upscale/results/result.mp4':
+                    assert request.method=='DELETE'
+                    requests.append('ack')
+                    return route.fulfill(json={'deleted':True})
                 return route.fulfill(json={'items':[],'total':0})
             page.route('**/api/**',api)
             page.route('**/fixture/*.mp4',lambda route: route.fulfill(body=media,content_type='video/mp4'))
@@ -338,6 +343,12 @@ def test_archived_video_uses_local_bytes_and_shows_saved_result(route_case):
                 const previousInvoke=window.__TAURI__.core.invoke;
                 window.__TAURI__.core.invoke=(name,args)=>{
                   if(name==='start_aux_service') window.__archiveServiceStarts++;
+                  if(name==='local_archive_video') {
+                    window.__archiveSource=args;
+                    return Promise.resolve('C:/fixture/saved.mp4');
+                  }
+                  if(name==='archive_node_upscale') return Promise.resolve('C:/fixture/saved-2x.mp4');
+                  if(name==='upscale_video') window.__nativeArchiveKey=args.archiveKey;
                   return previousInvoke(name,args);
                 };
                 window.__TAURI__.core.convertFileSrc=path=>'/fixture/'+path.split('/').pop();
@@ -345,7 +356,7 @@ def test_archived_video_uses_local_bytes_and_shows_saved_result(route_case):
                 </script></head>'''.replace('ROW',json.dumps(archived)),1)))
             if route_case == 'resume':
                 page.add_init_script("""if (window === window.top) localStorage.setItem('minimax-upscale-records', JSON.stringify([{
-                    sourceId:'archived-video',status:'failed',fromArchive:true,nodeBase:location.origin,
+                    sourceId:'archived-video',status:'failed',fromArchive:true,returnToClient:true,nodeBase:location.origin,
                     requestId:'already-submitted',taskId:'cluster-upscale'
                 }]))""")
             page.goto(origin)
@@ -358,9 +369,14 @@ def test_archived_video_uses_local_bytes_and_shows_saved_result(route_case):
             action = '重试超分' if route_case == 'resume' else '生成超分'
             card.get_by_role('button',name=action,exact=True).click()
             expect(card.get_by_role('button',name='2× 超分',exact=True)).to_be_visible(timeout=12000)
-            assert requests == (['upload','submit'] if remote and route_case != 'resume' else [])
+            if remote:
+                page.wait_for_function("JSON.parse(localStorage.getItem('minimax-upscale-records'))[0].returnedOutput===null")
+            assert requests == (['ack'] if route_case=='resume' else ['upload','submit','ack'] if remote else [])
+            if remote and route_case!='resume':
+                assert page.evaluate('window.__archiveSource.archiveKey') == archived['archiveKey']
             if not remote:
                 assert page.evaluate('window.__upscaleSource') == 'saved.mp4'
+                assert page.evaluate('window.__nativeArchiveKey') == archived['archiveKey']
             assert page.evaluate('window.__archiveServiceStarts')==int(cold or route_case=='unreachable')
             saved=page.evaluate("JSON.parse(localStorage.getItem('minimax-upscale-records'))[0]")
             assert saved['path'].endswith('/saved-2x.mp4') and saved['status']=='done'

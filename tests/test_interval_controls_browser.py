@@ -193,3 +193,32 @@ def test_timeline_drag_snaps_and_marks_only_overlap():
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_advanced_editor_saved_preference_keeps_navigation_interactive():
+    server=ThreadingHTTPServer(('127.0.0.1',0),PreviewHandler)
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    try:
+        with sync_playwright() as playwright:
+            browser=playwright.chromium.launch(channel='msedge',headless=True)
+            page=browser.new_page(viewport={'width':1440,'height':960})
+            errors=[]
+            page.on('pageerror',lambda error:errors.append(str(error)))
+            bridge=(ROOT/'scripts/segment-workbench-preview-bridge.js').read_text(encoding='utf8')
+            bridge=bridge.replace('window.MinimaxSegmentDemo = true;', 'window.MinimaxSegmentDemo = false;')
+            page.route('**/_segment-demo/bridge.js',lambda route:route.fulfill(body=bridge,content_type='text/javascript'))
+            page.add_init_script("localStorage.setItem('minimax.editor-mode.v1.video', 'advanced')")
+            page.goto(f'http://127.0.0.1:{server.server_port}/')
+            page.locator('.dock [data-target="workbench"]').click()
+            expect(page.locator('.editor-mode-slot [data-ie-mode="segments"]')).to_have_attribute('aria-pressed','true')
+            expect(page.locator('.ie-track')).to_be_visible()
+            page.locator('.dock [data-target="settings"]').click()
+            expect(page.locator('[data-page="settings"]')).to_have_class('page active')
+            page.locator('.dock [data-target="works"]').click()
+            expect(page.locator('[data-page="works"]')).to_have_class('page active')
+            assert page.evaluate("localStorage.getItem('minimax.editor-mode.v1.video')")=='advanced'
+            assert not errors,errors
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()

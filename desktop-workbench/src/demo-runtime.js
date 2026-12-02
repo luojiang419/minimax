@@ -4900,6 +4900,15 @@ intercept(qs(".clear-failed-tasks"), async () => {
   }
 });
 installAssetPicker();
+// 分段编辑器构造时同步更新生成按钮，先初始化 API 选择器。
+const generationVideoPicker = bindGenerationPicker({
+  kind:'video', picker:qs('.video-generation-api'), fields:qs('.video-generation-fields'),
+  localFields:[qs('.video-local-fields')], enabled:() => !isNode() && !isCloud() && !window.MinimaxCloudPortal,
+  onChange(profile) {
+    qs('.video-api-reference').hidden = !profile || !acceptsGenerationReferences(profile);
+    syncVideoGenerationButton();
+  },
+});
 installVideoIntervals();
 videoSourceEditor=bindVideoSourceEditor({root,
   getSource:()=>assetPicker.mode==='references'?assetPicker.references.find(item=>item.video)||null:null,
@@ -4913,14 +4922,6 @@ bindWorksPagination();
 bindInterface();
 bindPerformanceSettings();
 bindRemainingSettings();
-const generationVideoPicker = bindGenerationPicker({
-  kind:'video', picker:qs('.video-generation-api'), fields:qs('.video-generation-fields'),
-  localFields:[qs('.video-local-fields')], enabled:() => !isNode() && !isCloud() && !window.MinimaxCloudPortal,
-  onChange(profile) {
-    qs('.video-api-reference').hidden = !profile || !acceptsGenerationReferences(profile);
-    syncVideoGenerationButton();
-  },
-});
 const generationApiSettings = bindGenerationSettings(root, async (path, options) => {
   await ensureLocalEndpoint(false, true);
   return submissionApi(LOCAL_API, path, options);

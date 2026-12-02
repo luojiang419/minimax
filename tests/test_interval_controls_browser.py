@@ -161,7 +161,11 @@ def test_timeline_drag_snaps_and_marks_only_overlap():
             assert abs(overlap.bounding_box()['width']-.5*pps)<2
             page.mouse.up()
             expect(overlap).to_have_count(1)
-            expect(page.locator('[data-ie-plan]')).to_be_disabled()
+            expect(page.locator('[data-ie-plan]')).to_be_enabled()
+            page.locator('[data-ie-plan]').click()
+            dialog=page.locator('dialog[open]')
+            expect(dialog.locator('[data-ie-window-edit]')).to_have_count(2)
+            dialog.locator('[data-ie-close]').first.click()
             assert abs(float(page.locator('[data-ie-end]').input_value())-
                        float(page.locator('[data-ie-start]').input_value())-2)<.01
             a=blocks.nth(0).locator('.ie-block-select')

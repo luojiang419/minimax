@@ -36,8 +36,8 @@ def test_short_crossings_and_fractional_tail_never_exceed_limit():
     fractional=execution_plan([segment(0,55.03)],55.03)
     assert fractional['total_frames']==1320
     assert all(0<j['generation_duration']<=15 for j in fractional['jobs'])
-    with pytest.raises(ValueError,match='重叠'):
-        execution_plan([segment(0,10),segment(9,20,'b')],60)
+    shared=execution_plan([segment(0,10),segment(9,20,'b')],60)
+    assert [(e['start'],e['end']) for e in shared['jobs'][0]['edits']]==[(0,10),(9,15)]
     with pytest.raises(ValueError):
         execution_plan([segment(0,float('nan'))],60)
 
@@ -133,7 +133,7 @@ def test_prepare_only_cuts_without_generation_and_rejects_bad_batch(runtime):
     for child in batch['children']:
         asset=manager.asset(child['source_id'])
         assert probe(manager.folder(asset['id'])/asset['file'])['duration']<=15.001
-    request['segments']=[segment(0,20),segment(19,30,'b')]
+    request['segments']=[segment(0,20),segment(19,56,'b')]
     request['request_id']='bad-'+uuid4().hex
     assert client.post('/api/clone/interval-batches',json=request).status_code==400
     capability=client.get('/api/clone/interval-batches/capabilities').json()
@@ -290,3 +290,19 @@ def test_high_bit_depth_odd_source_is_normalized_for_h3_and_playback(runtime):
     report=subprocess.run(['ffprobe','-v','error','-select_streams','v:0','-show_entries','stream=width,height,pix_fmt','-of','json',str(final)],check=True,capture_output=True,text=True)
     stream=json.loads(report.stdout)['streams'][0]
     assert (stream['width'],stream['height'],stream['pix_fmt'])==(96,64,'yuv420p')
+
+
+@pytest.mark.parametrize('output_mode,expected',[('selected',6),('full',18)])
+def test_shared_frames_and_audio_are_composed_once(runtime,output_mode,expected):
+    manager,client,source,output,calls=runtime
+    request=payload(source(18),[segment(12,16),segment(14,18,'b'),segment(14.5,15.5,'c')])
+    request['output']=output_mode
+    response=client.post('/api/clone/interval-batches',json=request)
+    assert response.status_code==200,response.text
+    result=wait(client,response.json()['id'])['result']
+    assert result['duration']==expected
+    path=output/Path(result['video']).name
+    assert abs(probe(path)['duration']-expected)<.09
+    assert manager.interval_batches.has_audio(path)
+    assert len(calls)==2
+    assert len(calls[0]['request']['interval_edit_plan']['edits'])==3

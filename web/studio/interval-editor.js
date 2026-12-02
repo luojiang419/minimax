@@ -1,6 +1,6 @@
 // 视频创作和克隆中心共用的分段草稿与交互。生成入口在演示阶段展示冻结的执行方案。
 import {enhanceReferenceInput,referenceEntries,referenceName,assetManifest,normalizeUserReferences,remapReferences} from './references.js';
-import {intervalExecutionPlan} from './interval-plan.js';
+import {intervalExecutionPlan,intervalOutputRanges} from './interval-plan.js';
 import {IntervalBatchClient} from './interval-submission.js';
 import {detectVideoShots,shotIntervals,sourceFrameStep,sourceFrameCache} from './shot-detection.js';
 import {timelineLayout,timelineScaleAt,zoomTimeline,timelinePointerTime,timelineTicks,moveTimelineInterval,timelineOverlaps} from './interval-timeline.js';
@@ -54,13 +54,10 @@ export function intervalErrors(segments, context, output = 'full') {
       }catch(error){errors.push(`${prefix}：${error.message}`);}
     }
   }
-  for (let a = 0; a < segments.length; a++) for (let b = a + 1; b < segments.length; b++)
-    if (segments[a].start < segments[b].end && segments[b].start < segments[a].end)
-      errors.push(`${segments[a].name} 段与 ${segments[b].name} 段重叠，请调整时间。`);
   if (!segments.length) errors.push('请添加至少一个区间。');
   else if(!segments.some(segment=>segment.edit_enabled!==false))errors.push('镜头区间已就绪，请选择需要修改的镜头并填写本段要求；其余镜头保留原片。');
   if (!context.duration) errors.push('请先导入源视频，或设置创作总时长。');
-  const used = segments.filter(s=>s.edit_enabled!==false).reduce((sum,s) => sum + Math.max(0,s.end-s.start),0);
+  const used = intervalOutputRanges(segments.filter(s=>s.edit_enabled!==false).sort((a,b)=>a.start-b.start)).duration;
   if (!context.sourceId && output === 'full' && used < context.duration - 1e-6 && !context.globalPrompt.trim())
     errors.push('空白时段需要全局创作需求，请在“全局需求”中补充描述。');
   return errors;
@@ -74,10 +71,10 @@ export function intervalPlan(segments, context, output = 'full') {
     const reference=context.referenceManifest?normalizeUserReferences(segment.instruction,context.referenceManifest):null;
     parts.push({...segment,kind:'edit',start_frame:Math.round(segment.start*FPS),end_frame:Math.round(segment.end*FPS),
       ...(reference?{compiled_instruction:reference.text,reference_bindings:reference.bindings}:{})});
-    cursor = segment.end;
+    cursor = Math.max(cursor,segment.end);
   }
   if (output === 'full' && cursor < context.duration) parts.push({start:cursor,end:context.duration,kind:context.sourceId?'preserve':'global',instruction:context.globalPrompt});
-  return {schema:'studio.intervals/v1',source_id:context.sourceId || null,duration:output==='full'?context.duration:ordered.reduce((n,s)=>n+s.end-s.start,0),fps:FPS,output,parts,
+  return {schema:'studio.intervals/v1',source_id:context.sourceId || null,duration:output==='full'?context.duration:intervalOutputRanges(ordered).duration,fps:FPS,output,parts,
     execution:intervalExecutionPlan(ordered,context.duration)};
 }
 

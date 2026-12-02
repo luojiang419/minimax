@@ -20,11 +20,14 @@ test('所选片段输出移除空白且不改变源片绝对时间',()=>{
   assert.equal(plan.duration,4);
   assert.deepEqual(plan.parts.map(s=>s.start),[1,4]);
 });
-test('相邻区间允许共享边界，重叠必须拦截',()=>{
+test('相邻区间和重叠区间均可执行',()=>{
   const rows=segments();rows[1].start=3;
   assert.deepEqual(intervalErrors(rows,context),[]);
   rows[1].start=2.5;
-  assert.ok(intervalErrors(rows,context).some(s=>s.includes('重叠')));
+  assert.deepEqual(intervalErrors(rows,context),[]);
+  const plan=intervalPlan(rows,context,'selected');
+  assert.equal(plan.duration,5);
+  assert.deepEqual(plan.execution.jobs[0].edits.map(e=>[e.start,e.end]),[[1,3],[2.5,6]]);
 });
 test('丢失素材、非数字、越界和过短区间均明确报错',()=>{
   for(const patch of [{refs:['removed']},{start:NaN},{start:-1},{end:14},{end:1}]){

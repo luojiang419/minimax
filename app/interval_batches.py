@@ -54,8 +54,6 @@ def execution_plan(segments, duration):
                          'local_start':(a-window['start_frame'])/FPS,'local_end':(b-window['start_frame'])/FPS,
                          'trim_start_frame':a-window['start_frame'],'trim_frames':b-a})
     edits.sort(key=lambda row:row['start_frame'])
-    if any(b['start_frame']<a['end_frame'] for a,b in zip(edits,edits[1:])):
-        raise ValueError('编辑区间不能重叠')
     jobs=[]
     for window in windows:
         spans=[edit for edit in edits if edit['window_index']==window['index']]
@@ -183,7 +181,7 @@ class IntervalBatchService:
         prompt=(f'编辑 <Video 1>。本次是一个生成请求，包含 {len(spans)} 个独立编辑区间。\n'
                 f'参考视频来自原片 {job["clip_start"]:.6f}–{job["clip_end"]:.6f} 秒；'
                 f'本次输入时间从 0 秒开始，总长 {job["generation_duration"]:.6f} 秒。\n'
-                '以下时间均相对此次输入视频，不是原片绝对时间。严格按区间切换要求和绑定图片，禁止把一个区间的要求或图片应用到其他区间。'
+                '以下时间均相对此次输入视频，不是原片绝对时间。按区间执行要求和绑定图片。重叠时间共享同一画面，兼容要求同时生效，冲突时以较后的区间要求为准；要求和图片限于各自区间。'
                 '未列出的时段保持参考视频原样；保持原片镜头、动作、位置及连续性，不增加转场。\n'
                 +'\n'.join(instructions))
         if len(prompt)>7000:
@@ -317,11 +315,15 @@ class IntervalBatchService:
             job=child['job']
             output=self.manager.get(child['task_id'])['result']['video']
             for span in job.get('edits',[job]):
-                if request['output']=='full' and span['start_frame']>cursor:
-                    parts.append((original,cursor,span['start_frame']-cursor))
-                parts.append((self.result_path(output),span['trim_start_frame'],span['trim_frames']))
-                selected_spans.append(span)
-                cursor=span['end_frame']
+                start,end=max(cursor,span['start_frame']),span['end_frame']
+                if start>=end:
+                    continue
+                if request['output']=='full' and start>cursor:
+                    parts.append((original,cursor,start-cursor))
+                offset=start-span['start_frame']
+                parts.append((self.result_path(output),span['trim_start_frame']+offset,end-start))
+                selected_spans.append((start/FPS,end/FPS))
+                cursor=end
         if request['output']=='full' and cursor<plan['total_frames']:
             parts.append((original,cursor,plan['total_frames']-cursor))
         clips=[]
@@ -343,8 +345,8 @@ class IntervalBatchService:
             self.command(batch_id,['-i',joined,'-i',original,'-map','0:v:0','-map','1:a:0','-c:v','copy','-c:a','aac','-t',plan['duration'],'-movflags','+faststart',temporary])
         else:
             filters=[];labels=[]
-            for index,span in enumerate(selected_spans):
-                filters.append(f'[1:a:0]atrim=start={span["start"]}:end={span["end"]},asetpts=PTS-STARTPTS[a{index}]');labels.append(f'[a{index}]')
+            for index,(start,end) in enumerate(selected_spans):
+                filters.append(f'[1:a:0]atrim=start={start}:end={end},asetpts=PTS-STARTPTS[a{index}]');labels.append(f'[a{index}]')
             filters.append(''.join(labels)+f'concat=n={len(labels)}:v=0:a=1[audio]')
             self.command(batch_id,['-i',joined,'-i',original,'-filter_complex',';'.join(filters),'-map','0:v:0','-map','[audio]','-c:v','copy','-c:a','aac','-movflags','+faststart',temporary])
         duration=sum(frames for _,_,frames in parts)/FPS

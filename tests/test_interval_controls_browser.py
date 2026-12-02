@@ -164,6 +164,27 @@ def test_timeline_drag_snaps_and_marks_only_overlap():
             expect(page.locator('[data-ie-plan]')).to_be_disabled()
             assert abs(float(page.locator('[data-ie-end]').input_value())-
                        float(page.locator('[data-ie-start]').input_value())-2)<.01
+            a=blocks.nth(0).locator('.ie-block-select')
+            a.click()
+            for index, edge, direction in ((0, 'end', -1), (1, 'start', 1)):
+                if index == 1:
+                    b.click()
+                handle=blocks.nth(index).locator(f'[data-ie-edge="{edge}"]')
+                assert handle.evaluate("""el => {
+                    const box=el.getBoundingClientRect();
+                    return document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)===el;
+                }""")
+                assert handle.evaluate("el => getComputedStyle(el).zIndex")=="4"
+                rect=handle.bounding_box()
+                hx,hy=rect['x']+rect['width']/2,rect['y']+rect['height']/2
+                field=page.locator(f'[data-ie-{edge}]')
+                before=float(field.input_value())
+                page.mouse.move(hx,hy)
+                page.mouse.down()
+                page.mouse.move(hx+direction*.125*pps,hy,steps=4)
+                page.mouse.up()
+                assert (float(field.input_value())-before)*direction>.05
+                expect(overlap).to_have_count(1)
             browser.close()
     finally:
         server.shutdown()

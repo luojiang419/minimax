@@ -236,7 +236,7 @@
 .ie-prompt-label .reference-input-wrap>.mention-menu.open,#minimax-plan .ie-prompt-label .reference-input-wrap>.mention-menu.open{display:grid;gap:3px}
 .ie-prompt-label .mention-menu>button,#minimax-plan .ie-prompt-label .mention-menu>button{justify-content:flex-start;min-height:44px;font-size:12px}
 @media(max-width:700px){.ie-prompt-label>.reference-input-wrap>.reference-editor,#minimax-plan .ie-prompt-label>.reference-input-wrap>.reference-editor{min-height:90px;font-size:16px}}
-.ie-limit-marker{position:absolute;inset-block:0;width:1px;border-left:1px dashed var(--ie-muted);opacity:.7;pointer-events:none;z-index:1}
+.ie-limit-marker{position:absolute;inset-block:0;width:1px;border-left:1px dashed var(--ie-muted);opacity:.7;pointer-events:none}
 .ie-toolbar{flex-wrap:wrap}
 .interval-editor .ie-toolbar [data-ie-shot-mode]{width:auto;max-width:142px;padding:4px;font-size:10px}
 .ie-source-clock .ie-fields input[type=number]{font-size:10px;font-variant-numeric:tabular-nums;padding-inline:3px;appearance:textfield;-moz-appearance:textfield}
@@ -290,7 +290,7 @@
 .interval-editor .ie-overview>.ie-error{order:2;flex:none;min-height:0;max-height:none;margin:8px 0 0;padding:3px 0 5px;overflow-x:auto;overflow-y:hidden;white-space:nowrap;overflow-wrap:normal;font-size:12px;line-height:20px;scrollbar-width:thin}
 .interval-editor .ie-overview>.ie-error::-webkit-scrollbar{height:6px}
 .interval-editor .ie-overview>.ie-status{order:3}
-.interval-editor .ie-block{z-index:2}
+.interval-editor .ie-block.is-selected .ie-edge{position:relative;z-index:4}
 /* 桌面分段参数与参考图各占一行，为要求编辑区保留剩余高度。 */
 @media(min-width:701px){
  .ie-bottom:has(>.ie-parameters-dock){grid-template-columns:minmax(350px,1fr) auto auto auto auto;overflow-x:auto}

@@ -2468,7 +2468,9 @@ function renderTaskItems(items) {
     }
     const copy = document.createElement("div");
     const title = document.createElement("strong");
-    const videoName = (job.remoteNode && (job.source_filename || taskVideoName({output:job.output}))) || taskVideoName(job);
+    const videoName = job.remoteNode && /^node-[a-f0-9]{32}\.mp4$/i.test(job.filename || '')
+      ? job.source_filename || taskVideoName({output:job.output}) || taskVideoName(job)
+      : taskVideoName(job);
     title.textContent = job.lan ? `${taskStatusLabel(job)} · ${job.device_name}` : videoName || `任务 ${job.id.replace(/^prepare-/, '').slice(0, 8)}`;
     const meta = document.createElement("div");
     meta.className = "task-meta";
@@ -2577,7 +2579,9 @@ function renderTaskItems(items) {
     }
     const copy = document.createElement("div");
     const title = document.createElement("strong");
-    const videoName = (job.remoteNode && (job.source_filename || taskVideoName({output:job.output}))) || taskVideoName(job);
+    const videoName = job.remoteNode && /^node-[a-f0-9]{32}\.mp4$/i.test(job.filename || '')
+      ? job.source_filename || taskVideoName({output:job.output}) || taskVideoName(job)
+      : taskVideoName(job);
     title.textContent = job.lan ? `${taskStatusLabel(job)} · ${job.device_name}` : videoName || `任务 ${job.id.replace(/^prepare-/, '').slice(0, 8)}`;
     const meta = document.createElement("small");
     meta.textContent = `${displayResolution(job.resolution || "-")} · ${displayVideoDuration(job.duration)} 秒 · ${job.steps || "-"} steps`;

@@ -2410,9 +2410,10 @@ async function loadTasks() {
           runtime.activeSignature = activeSignature;
         }
         const activeIds = new Set(activeItems.map(job => job.id));
-        localItems = [...activeItems,...runtime.taskItems.filter(job => !activeIds.has(job.id) && !['queued','running'].includes(job.status))];
+        localItems = hideArchivedVideoFiles([...activeItems,...runtime.taskItems.filter(job => !activeIds.has(job.id) && !['queued','running'].includes(job.status))]);
       } catch { runtime.activeSignature = ''; }
     }
+    if (!localItems && window.MinimaxLan?.server_enabled) return;
     if (!localItems && !isNode()) {
       try {
         const offline = await invoke('list_local_works', {offset:0,limit:100,order:'desc',query:''});
@@ -2447,7 +2448,10 @@ async function loadTasks() {
 const taskTimeJobs = new Map();
 const taskCardNumber = new Intl.NumberFormat('zh-CN', {maximumFractionDigits: 1, useGrouping: false});
 function updateTaskTimes() {
-  for (const element of qsa('.task-elapsed')) element.textContent=taskTimeLabel(taskTimeJobs.get(element.dataset.taskTimeId)||{});
+  for (const element of qsa('.task-elapsed')) {
+    const label = taskTimeLabel(taskTimeJobs.get(element.dataset.taskTimeId) || {});
+    if (element.textContent !== label) element.textContent = label;
+  }
 }
 function archivedTaskLabel(job) {
   const label = document.createElement('small');
@@ -2529,7 +2533,7 @@ function renderTaskItems(items) {
   runtime.autoUpscalesPending = items.some(job => job.upscale?.status === 'running' || ['queued','running'].includes(job.manualUpscale?.status));
   if (runtime.autoUpscalesPending && !wasUpscaling) queueMicrotask(() => tasksPoller.wake());
 
-  const signature = JSON.stringify(items.map((job) => [taskKey(job), job.kind, job.filename, job.execution_device, job.error, job.received_local, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.remoteCleanupPending, job.remoteCleanupError, job.output_available, job.mode, job.resolution, job.ratio, job.source_code, job.source_name, job.archivedDeleted, job.mediaMissing, job.remoteCleaned, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, job.manualUpscale, upscaleRecord(job.id)]));
+  const signature = JSON.stringify(items.map((job) => [taskKey(job), job.kind, job.filename, job.execution_device, job.error, job.received_local, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.remoteCleanupPending, job.remoteCleanupError, job.output_available, job.mode, job.resolution, job.ratio, job.source_code, job.source_name, job.archivedDeleted, job.mediaMissing, job.remoteCleaned, job.duration, job.steps, job.seed, job.lan, job.device_name, job.user_name, job.source_filename, job.thumbnail_version, (job.cloud || job.status === "unavailable") && job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, job.manualUpscale, upscaleRecord(job.id)]));
   const active = items.filter((job) => job.cloud ? !['done','failed','error','canceled','cancelled'].includes(job.status) : ["queued", "running"].includes(job.status)).length;
   if (!["overview", "workbench"].includes(runtime.page)) return;
   qs(".task-count").textContent = active ? String(active) : "";
@@ -2540,7 +2544,7 @@ function renderTaskItems(items) {
   const previous = new Map([...list.children].map((card) => [card.dataset.taskKey, card]));
   const cards = [];
   for (const job of (runtime.page === "workbench" ? items : [])) {
-    const cardSignature = JSON.stringify([job.id, job.kind, job.filename, job.execution_device, job.error, job.received_local, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.remoteCleanupPending, job.remoteCleanupError, job.output_available, job.mode, job.resolution, job.ratio, job.source_code, job.source_name, job.archivedDeleted, job.mediaMissing, job.remoteCleaned, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, job.manualUpscale, upscaleRecord(job.id)]);
+    const cardSignature = JSON.stringify([job.id, job.kind, job.filename, job.execution_device, job.error, job.received_local, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.remoteCleanupPending, job.remoteCleanupError, job.output_available, job.mode, job.resolution, job.ratio, job.source_code, job.source_name, job.archivedDeleted, job.mediaMissing, job.remoteCleaned, job.duration, job.steps, job.seed, job.lan, job.device_name, job.user_name, job.source_filename, job.thumbnail_version, (job.cloud || job.status === "unavailable") && job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, job.manualUpscale, upscaleRecord(job.id)]);
     const key = taskKey(job);
     const old = previous.get(key);
     if (old?.dataset.signature === cardSignature) { cards.push(old); previous.delete(key); continue; }
@@ -2558,7 +2562,7 @@ function renderTaskItems(items) {
       card.classList.toggle("selected", runtime.previewJobId === job.id && (!runtime.previewTaskKey || runtime.previewTaskKey === key));
       card.addEventListener("click", (event) => {
         if (!event.target.closest("button")) {
-          showTaskInPreview(job);
+          showTaskInPreview(taskTimeJobs.get(key) || job);
         }
       });
       card.addEventListener("dblclick",event=>{if(!event.target.closest("button"))videoComparison.open(job).catch(notifyError);});
@@ -2566,7 +2570,7 @@ function renderTaskItems(items) {
         if(event.key==='Enter'&&event.target===card&&job.status==='done'){event.preventDefault();videoComparison.open(job).catch(notifyError);return;}
         if (event.target !== card || !["Enter", " "].includes(event.key)) return;
         event.preventDefault();
-        showTaskInPreview(job);
+        showTaskInPreview(taskTimeJobs.get(key) || job);
       });
     }
     const thumbnail = document.createElement("div");
@@ -2658,7 +2662,7 @@ function renderTaskItems(items) {
     action.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      openTaskMenu(job, action);
+      openTaskMenu(taskTimeJobs.get(key) || job, action);
     });
     if(job.lan){const owner=document.createElement('small');owner.textContent=job.user_name;owner.className='lan-task-owner';body.append(owner);}
     card.append(thumbnail, heading, action, body);
@@ -2669,22 +2673,35 @@ function renderTaskItems(items) {
     // insertBefore 只移动顺序有变化的卡片，保留焦点和已加载缩略图。
     cards.forEach((card, index) => { if (list.children[index] !== card) list.insertBefore(card, list.children[index] || null); });
   }
+  if (runtime.page !== "overview") return;
   const activity = qs(".activity");
   qs('.activity-empty').hidden = items.length > 0;
   qs('.activity-empty').textContent = '暂无任务';
-  releaseTaskMedia(activity);
-  qsa(".activity-row").forEach((row) => row.remove());
+  const recent = new Map(qsa(".activity-row").map(row => [row.dataset.taskKey, row]));
+  const rows = [];
   for (const job of items.slice(0, 3)) {
+    const key = taskKey(job);
+    const signature = JSON.stringify([taskStatusLabel(job), job.status, job.output, job.output_available,
+      job.localPath, job.sourceBase, job.filename, job.source_filename, job.thumbnail_version, job.lan,
+      job.device_name, job.resolution, job.duration, job.steps, job.completed_at, job.created_at]);
+    const old = recent.get(key);
+    if (old?.dataset.signature === signature) {
+      rows.push(old);
+      recent.delete(key);
+      continue;
+    }
     const row = document.createElement("div");
     row.className = "activity-row";
+    row.dataset.taskKey = key;
+    row.dataset.signature = signature;
     row.tabIndex = 0;
     row.setAttribute("role", "button");
     row.setAttribute("aria-label", `查看任务 ${taskVideoName(job) || job.id.replace(/^prepare-/, '').slice(0, 8)}${job.status === 'done' ? ' 并播放作品' : ' 的状态'}`);
-    row.addEventListener("click", () => openRecentTask(job).catch(notifyError));
+    row.addEventListener("click", () => openRecentTask(taskTimeJobs.get(key) || job).catch(notifyError));
     row.addEventListener("keydown", event => {
       if (event.target !== row || !["Enter", " "].includes(event.key)) return;
       event.preventDefault();
-      openRecentTask(job).catch(notifyError);
+      openRecentTask(taskTimeJobs.get(key) || job).catch(notifyError);
     });
     const outputAvailable = Boolean(job.output) && job.output_available !== false;
     const missingOutput = job.status === "done" && job.output && !outputAvailable;
@@ -2711,7 +2728,13 @@ function renderTaskItems(items) {
     badge.className = `badge${missingOutput ? " is-missing" : ""}`;
     badge.textContent = status;
     row.append(thumbnail, copy, badge);
-    activity.append(row);
+    rows.push(row);
+  }
+  for (const row of recent.values()) { releaseTaskMedia(row); row.remove(); }
+  let anchor = qs(".activity-empty");
+  for (const row of rows) {
+    if (anchor.nextElementSibling !== row) anchor.after(row);
+    anchor = row;
   }
 }
 
@@ -3704,6 +3727,7 @@ async function assistantAudioDurations(mode, source = assetPicker) {
   return Object.fromEntries(entries);
 }
 
+const workCardSnapshots = new WeakMap();
 async function loadWorks({ offset = runtime.worksTargetOffset, force = false, background = false } = {}) {
   if (background && (runtime.worksLoading || runtime.page !== "works")) return;
   const request = worksRequest.begin();
@@ -3713,7 +3737,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
   runtime.worksTargetOffset = offset;
   runtime.worksFailed = false;
   if (!background && !runtime.worksSignature) status.textContent = "正在读取作品…";
-  renderPagination();
+  if (!background) renderPagination();
   const size = runtime.worksSize;
   const query = runtime.worksQuery;
   const order = runtime.worksOrder;
@@ -3755,11 +3779,18 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
       : (query ? `找到 ${data.total} 个作品` : `${data.total} 个作品`);
     if (!whitebox) data.items = enrichUnifiedWorks(filterVisibleWorks(data.items || []));
     const signature = JSON.stringify([offset, size, query, order, mediaType, data.items]);
-    if (signature === runtime.worksSignature && !force) return data.items;
+    if (signature === runtime.worksSignature) return data.items;
     runtime.worksSignature = signature;
-    thumbnails.release(grid);
-    const fragment = document.createDocumentFragment();
+    const previous = new Map([...grid.children].map(card => [card.dataset.workId, card]));
+    const cards = [];
     for (const work of data.items || []) {
+      const snapshot = JSON.stringify([API, mediaType, work]);
+      const existing = previous.get(String(work.id));
+      if (existing && workCardSnapshots.get(existing) === snapshot) {
+        cards.push(existing);
+        previous.delete(String(work.id));
+        continue;
+      }
       const card = document.createElement("article");
       card.className = "work-card";
       card.dataset.workId = work.id;
@@ -3814,16 +3845,23 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
       const menu = workCardActions(actions, buttons);
       card.append(media, info, actions);
       worksBatch.decorate(card, work);
-      fragment.append(card);
+      workCardSnapshots.set(card, snapshot);
+      cards.push(card);
     }
     if (!data.items?.length) {
       const empty = document.createElement("p");
       empty.className = "subtitle works-empty";
       empty.textContent = whitebox && !query ? '还没有白模参考。从 AI片场导出后可在这里管理。'
         : query || Object.keys(worksBatch.params()).length ? "没有匹配的作品，请调整搜索或筛选条件。" : "还没有作品，完成生成后会显示在这里。";
-      fragment.append(empty);
+      cards.push(empty);
     }
-    grid.replaceChildren(fragment);
+    for (const obsolete of previous.values()) {
+      thumbnails.release(obsolete);
+      obsolete.remove();
+    }
+    cards.forEach((card, index) => {
+      if (grid.children[index] !== card) grid.insertBefore(card, grid.children[index] || null);
+    });
     worksBatch.update(data.items || []);
     if (runtime.selectedWork) {
       const selected = data.items.find((work) => work.id === runtime.selectedWork.id);

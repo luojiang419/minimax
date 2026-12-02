@@ -16,6 +16,12 @@ FEATURES = {
         **{name: ('archivedUpscaleEndpoint(signal)', 'idle_only=true', 'archiveKey: job.archiveKey', "localCommand('upscale_video'")
            for name in ('desktop-workbench/src/demo-runtime.js', 'web/studio/demo-runtime.js')},
     },
+    'stable-work-refresh-and-lan-history-aliases': {
+        'app/lan.py': ("aliases.add('file:' + work['filename'])", "history = [item for item in history if item['id'] not in aliases]"),
+        'desktop-workbench/src/remote-tasks.js': ('const files = new Map(), workIds = new Map()', 'works:raw.works?.map'),
+        'desktop-workbench/src/demo-runtime.js': ('const workCardSnapshots = new WeakMap()', 'grid.insertBefore(card'),
+        'web/studio/demo-runtime.js': ('const workCardSnapshots = new WeakMap()', 'grid.insertBefore(card'),
+    },
     'local-upscale-engine-without-device-inspection': {
         'app/topaz_video.py': ('GetLogicalDrives', 'GetDriveTypeW'),
         'app/browser_settings.py': ('settingsOnly', 'load_upscale_settings(root)'),
@@ -63,8 +69,8 @@ FEATURES = {
     },
     'atlas-in-place-gallery': {
         'app/atlas_workbench.py': ('uuid.NAMESPACE_URL, work_key', 'atlas_revision={state["revision"]}', "old['atlas_internal'] = True"),
-        'desktop-workbench/src/image-studio/app.js': ('thumbnail.src!==image.url', 'const images=[...nextJobs.flatMap(job=>job.images),'),
-        'web/image-studio/app.js': ('thumbnail.src!==image.url', 'const images=[...nextJobs.flatMap(job=>job.images),'),
+        'desktop-workbench/src/image-studio/app.js': ("thumbnail.getAttribute('src')!==image.url", "syncListOrder($('gallery'), nodes)", 'const images=[...nextJobs.flatMap(job=>job.images),'),
+        'web/image-studio/app.js': ("thumbnail.getAttribute('src')!==image.url", "syncListOrder($('gallery'), nodes)", 'const images=[...nextJobs.flatMap(job=>job.images),'),
     },
     'video-task-history-and-selected-path': {
         'app/job_store.py': ('_HISTORY_FILTER', 'is_upscaled_output(output)', 'item.get("isUpscaleVariant")'),

@@ -1444,10 +1444,15 @@ async function acknowledgeReturnedUpscale(record) {
   }
 }
 
+function matchingLocalArchive(work, rows) {
+  const sourceBase = work.sourceBase || connectedLan()?.base_url || (isNode() ? API : '');
+  return rows.find(row => row.kind==='video' && row.localPath && !row.archivedDeleted &&
+    (work.archiveKey===row.archiveKey || work.localPath===row.localPath ||
+      (sourceBase===row.sourceBase && work.output===row.output)));
+}
+
 async function upscaleWork(job) {
-  if (job.localPath && !window.MinimaxBrowser) {
-    job = remoteArchive.rows().find(row => row.kind === 'video' && row.localPath === job.localPath) || job;
-  }
+  if (!window.MinimaxBrowser) job = matchingLocalArchive(job, remoteArchive.rows()) || job;
   if (runningUpscales.has(job.id) || !(job.output || job.localPath)) return;
   const fromArchive = archivedUpscale(job);
   const controller = new AbortController();
@@ -3539,21 +3544,23 @@ function bindWorksPagination() {
 
 function enrichUnifiedWorks(works) {
   const cloudByFile = new Map(savedCloudTasks().filter(task => task.filename).map(task => [task.filename, task]));
-  const nodeByFile = new Map(remoteArchive.rows().filter(task=>task.localPath&&task.filename).map(task=>[task.filename,task]));
-  const syncedVariants = new Map(remoteArchive.rows().filter(task=>task.upscale?.localPath && task.upscale.status==='done')
-    .map(task=>[task.upscale.localPath.split(/[\\/]/).pop(),task]));
+  const archives = remoteArchive.rows();
+  const nodeByFile = new Map(archives.filter(task=>task.localPath&&task.filename).map(task=>[task.filename,task]));
+  const variants = archives.filter(task=>task.upscale?.localPath && task.upscale.status==='done');
+  const syncedVariants = new Map(variants.map(task=>[task.upscale.localPath.split(/[\\/]/).pop(),task]));
   const variantsByFile = new Map(upscaleRecords().filter(record => record.status === 'done' && record.name && (record.path || (isNode() ? record.nodeBase === API : !record.nodeBase))).map(record => [record.path?.split(/[\\/]/).pop() || record.name, record]));
   return works.map(work => {
     const cloud = cloudByFile.get(work.filename);
     if (cloud) return {...work,id:cloud.id,cloud:true,localPath:cloud.localPath || work.localPath,
       prompt:cloud.prompt,userBrief:cloud.userBrief,promptPlan:cloud.promptPlan,
       resolution:cloud.resolution,duration:cloud.duration,mode:cloud.mode,created_at:cloud.created_at};
-    const node = nodeByFile.get(work.filename);
+    const node = nodeByFile.get(work.filename) || matchingLocalArchive(work, archives);
     if(node)return {...work,id:node.id,remoteNode:true,archiveKey:node.archiveKey,sourceBase:node.sourceBase,
       source_name:node.source_name||computePool.label(node.sourceBase),localPath:node.localPath,
       prompt:node.prompt,resolution:node.resolution,duration:node.duration,mode:node.mode,steps:node.steps,
       elapsed_seconds:node.elapsed_seconds,created_at:node.created_at};
-    const synced = syncedVariants.get(work.filename);
+    const sourceBase = work.sourceBase || connectedLan()?.base_url || (isNode() ? API : '');
+    const synced = syncedVariants.get(work.filename) || variants.find(task=>task.sourceBase===sourceBase && task.upscale.output===work.output);
     if (synced) return {...work, id:`${synced.id}:remote-upscale`, sourceId:synced.id,
       isUpscaleVariant:true, localPath:synced.upscale.localPath, prompt:synced.prompt, duration:synced.duration,
       resolution:`${synced.resolution || ''} · ${upscaleVideoLabel(synced.upscale.filename || work.filename)}`};

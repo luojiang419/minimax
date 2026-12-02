@@ -1544,8 +1544,12 @@ async function upscaleWork(job) {
       sendCloneState();
       return;
     }
-    const upscaleSettings = await invoke('get_upscale_settings', {path:null});
-    if (!['topaz','moody_fps','seedvr2','dlss'].includes(upscaleSettings.settings.engine) && !(await ensureAuxRuntime())) {
+    const localCommand = window.MinimaxBrowser ? invoke : nativeInvoke;
+    const upscaleSettings = await localCommand('get_upscale_settings', {settingsOnly:true});
+    const runtimeReady = upscaleSettings.settings.engine === 'realesrgan'
+      ? await ensureAuxRuntime(localCommand)
+      : !window.MinimaxLan?.native_client || await ensureServiceRuntime(localCommand);
+    if (!runtimeReady) {
       saveUpscaleRecord({sourceId:job.id,status:'deferred',createdAt:Date.now()});
       return;
     }
@@ -1558,7 +1562,7 @@ async function upscaleWork(job) {
     } else if (job.cloud) {
       sourceFilename = job.filename || decodeURIComponent(job.output.split('/').pop());
     }
-    const result = await invoke('upscale_video', {sourceFilename, ...(fromArchive ? {archiveKey: job.archiveKey} : {})});
+    const result = await localCommand('upscale_video', {sourceFilename, ...(fromArchive ? {archiveKey: job.archiveKey} : {})});
     saveUpscaleRecord({sourceId:job.id,status:'done',path:result.path,output:result.output,name:result.name,createdAt:Date.now()});
     runtime.worksSignature = '';
     if (runtime.page === 'works') loadWorks({force:true}).catch(() => {});
@@ -1577,21 +1581,21 @@ async function upscaleWork(job) {
 }
 
 let auxiliaryInstallPromise = null;
-async function ensureAuxRuntime() {
+async function ensureAuxRuntime(command=invoke) {
   if (auxiliaryInstallPromise) await auxiliaryInstallPromise;
-  if (await invoke('aux_runtime_available')) return true;
+  if (await command('aux_runtime_available')) return true;
   if (!window.confirm('此功能需要可选辅助运行时（下载约 4 GB，安装后约 8 GB，不包含本地 H3 权重）。现在从魔塔下载并安装吗？')) return false;
-  if (!auxiliaryInstallPromise) auxiliaryInstallPromise = invoke('install_aux_runtime').finally(() => { auxiliaryInstallPromise = null; });
+  if (!auxiliaryInstallPromise) auxiliaryInstallPromise = command('install_aux_runtime').finally(() => { auxiliaryInstallPromise = null; });
   qs('.workbench-subtitle').textContent = '正在从魔塔下载并安装辅助运行环境…';
   await auxiliaryInstallPromise;
   return true;
 }
 
-async function ensureServiceRuntime() {
+async function ensureServiceRuntime(command=invoke) {
   if (auxiliaryInstallPromise) await auxiliaryInstallPromise;
-  if (await invoke('service_runtime_available')) return true;
+  if (await command('service_runtime_available')) return true;
   if (!window.confirm('本地服务尚未安装 Python 运行环境，需要从魔塔下载并安装运行时（约 4 GB，不包含 H3 模型权重）。现在安装吗？')) return false;
-  if (!auxiliaryInstallPromise) auxiliaryInstallPromise = invoke('install_service_runtime').finally(() => { auxiliaryInstallPromise = null; });
+  if (!auxiliaryInstallPromise) auxiliaryInstallPromise = command('install_service_runtime').finally(() => { auxiliaryInstallPromise = null; });
   qs('.workbench-subtitle').textContent = '正在安装本地服务运行环境…';
   await auxiliaryInstallPromise;
   return true;

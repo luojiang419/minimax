@@ -215,21 +215,31 @@ def _unique_paths(values: Iterable[Path]) -> list[Path]:
     return list(unique.values())
 
 
+def _local_windows_drives() -> list[Path]:
+    from ctypes import windll
+
+    kernel = windll.kernel32
+    mask = kernel.GetLogicalDrives()
+    drives = [f"{letter}:\\" for index, letter in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ") if mask & (1 << index)]
+    # Win32 drive types: removable, fixed, RAM disk.
+    return [Path(drive) for drive in drives if kernel.GetDriveTypeW(drive) in (2, 3, 6)]
+
+
 def candidate_topaz_install_dirs(configured_dir: str = "") -> list[Path]:
     candidates: list[Path] = []
     configured = str(configured_dir or os.environ.get("TOPAZ_VIDEO_AI_DIR") or "").strip().strip('"')
     if configured:
         candidate = Path(configured).expanduser()
         candidates.append(candidate.parent if candidate.name.lower() in {"ffmpeg.exe", "topaz video ai.exe", "topaz video.exe"} else candidate)
+        if str(configured_dir).strip():
+            return candidates
     for variable in ("ProgramW6432", "ProgramFiles"):
         value = str(os.environ.get(variable) or "").strip()
         if value:
             candidates.extend((Path(value) / TOPAZ_CURRENT_PRODUCT_DIR, Path(value) / TOPAZ_PRODUCT_DIR))
     if os.name == "nt":
-        for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
-            drive = Path(f"{letter}:\\")
-            if drive.exists():
-                candidates.extend((drive / "Program Files" / TOPAZ_CURRENT_PRODUCT_DIR, drive / "Program Files" / TOPAZ_PRODUCT_DIR))
+        for drive in _local_windows_drives():
+            candidates.extend((drive / "Program Files" / TOPAZ_CURRENT_PRODUCT_DIR, drive / "Program Files" / TOPAZ_PRODUCT_DIR))
     return _unique_paths(candidates)
 
 

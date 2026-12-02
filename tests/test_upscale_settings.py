@@ -236,3 +236,16 @@ def test_topaz_rejects_overwriting_source(tmp_path):
     with pytest.raises(ValueError, match='覆盖输入'):
         run_topaz_upscale(source, source, {**DEFAULTS, 'engine': 'topaz'})
     assert source.read_bytes() == b'original'
+
+
+@pytest.mark.parametrize('engine', ['realesrgan','dlss','topaz'])
+def test_execution_settings_only_skips_topaz_and_dlss_discovery(tmp_path, engine):
+    from app.browser_settings import execute
+
+    config = tmp_path / 'config'
+    config.mkdir()
+    (config / 'upscale-settings.json').write_text(json.dumps({'engine':engine}), encoding='utf-8')
+    denied = OSError(13, '用户名或密码不正确。', 'Q:/', 1326)
+    with patch('app.browser_settings.inspect_upscale_settings', side_effect=denied) as inspect:
+        assert execute('get_upscale_settings', {'settingsOnly':True}, tmp_path) == {'settings':{'engine':engine}}
+    inspect.assert_not_called()

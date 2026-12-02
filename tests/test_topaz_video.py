@@ -91,6 +91,23 @@ class TopazVideoTests(unittest.TestCase):
         self.assertLess(definitions.index(Path("C:/ProgramData/Topaz Labs LLC/Topaz Video/models")),
                         definitions.index(Path("C:/ProgramData/Topaz Labs LLC/Topaz Video AI/models")))
 
+    @unittest.skipUnless(os.name == "nt", "Win32 本机磁盘枚举")
+    def test_auto_detection_excludes_network_and_unavailable_drive_letters(self):
+        from ctypes import windll
+        from string import ascii_uppercase
+
+        types = {"C": 3, "E": 2, "Q": 4, "Y": 1}
+        mask = sum(1 << ascii_uppercase.index(drive) for drive in types)
+        with (
+            patch.object(windll.kernel32, "GetLogicalDrives", return_value=mask),
+            patch.object(windll.kernel32, "GetDriveTypeW", side_effect=lambda drive: types[drive[0]]),
+            patch.object(Path, "exists", side_effect=AssertionError("自动发现不打开卷根路径")),
+        ):
+            candidates = candidate_topaz_install_dirs()
+        self.assertIn(Path("C:/Program Files") / "Topaz Labs LLC/Topaz Video", candidates)
+        self.assertIn(Path("E:/Program Files") / "Topaz Labs LLC/Topaz Video", candidates)
+        self.assertFalse(any(path.drive in {"Q:", "Y:"} for path in candidates))
+
     def test_model_data_uses_current_registry_path_before_definition_fallback(self):
         with (
             patch.dict(os.environ, {"TVAI_MODEL_DATA_DIR": ""}, clear=False),

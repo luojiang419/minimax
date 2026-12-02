@@ -280,6 +280,7 @@ def test_lan_video_card_replaces_archived_execution_copy():
 @pytest.mark.parametrize('route_case', ['idle', 'busy', 'cold', 'offline', 'unreachable', 'resume'])
 def test_archived_video_uses_local_bytes_and_shows_saved_result(route_case):
     cold = route_case == 'cold'
+    retired_drive = 'Q' if route_case in ('busy','idle') else 'Y'
     remote = route_case in ('idle', 'cold', 'resume')
     from hashlib import sha256
     from urllib.parse import urlsplit
@@ -291,7 +292,7 @@ def test_archived_video_uses_local_bytes_and_shows_saved_result(route_case):
     digest = sha256(media).hexdigest()
     archived = {'id':'archived-video','archiveKey':'http://source.invalid|video|archived-video',
                 'sourceBase':'http://source.invalid','kind':'video','remoteNode':True,
-                'remoteCleaned':True,'localPath':r'Y:\retired\cloud-deleted.mp4','filename':'saved.mp4',
+                'remoteCleaned':True,'localPath':fr'{retired_drive}:\retired\cloud-deleted.mp4','filename':'saved.mp4',
                 'output':'/outputs/cloud-deleted.mp4','status':'done','created_at':300}
     requests = []
     probe = {'reject':False}
@@ -348,6 +349,10 @@ def test_archived_video_uses_local_bytes_and_shows_saved_result(route_case):
                     return Promise.resolve('C:/fixture/saved.mp4');
                   }
                   if(name==='archive_node_upscale') return Promise.resolve('C:/fixture/saved-2x.mp4');
+                  if(name==='get_upscale_settings' && args?.settingsOnly) {
+                    window.__executionSettingsRead = true;
+                    return Promise.resolve({settings:{engine:'dlss'}});
+                  }
                   if(name==='upscale_video') window.__nativeArchiveKey=args.archiveKey;
                   return previousInvoke(name,args);
                 };
@@ -377,6 +382,7 @@ def test_archived_video_uses_local_bytes_and_shows_saved_result(route_case):
             if not remote:
                 assert page.evaluate('window.__upscaleSource') == 'saved.mp4'
                 assert page.evaluate('window.__nativeArchiveKey') == archived['archiveKey']
+                assert page.evaluate('window.__executionSettingsRead') is True
             assert page.evaluate('window.__archiveServiceStarts')==int(cold or route_case=='unreachable')
             saved=page.evaluate("JSON.parse(localStorage.getItem('minimax-upscale-records'))[0]")
             assert saved['path'].endswith('/saved-2x.mp4') and saved['status']=='done'

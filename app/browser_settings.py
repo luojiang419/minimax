@@ -18,7 +18,7 @@ from .prompt_optimizer import (
     _provider_completion,
     shared_assistant_providers,
 )
-from .upscale_settings import inspect_upscale_settings, save_upscale_settings
+from .upscale_settings import inspect_upscale_settings, load_upscale_settings, save_upscale_settings
 
 LOCK = threading.RLock()
 SETTING_COMMANDS = {
@@ -258,6 +258,8 @@ def execute(command: str, args: dict, root: Path, *, service_control=None):
     if command in ('fetch_assistant_models', 'chat_assistant_api'):
         return assistant_request(command, args, root)
     if command == 'get_upscale_settings':
+        if args.get('settingsOnly') is True:
+            return {'settings': {'engine': load_upscale_settings(root)['engine']}}
         return inspect_upscale_settings(args.get('path'), root)
     if command in {'get_external_models', 'reset_external_models', 'scan_external_models', 'scan_external_model_directory','import_external_model_paths', 'save_external_models'}:
         from .external_models import command as external_command

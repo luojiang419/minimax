@@ -2211,10 +2211,33 @@ async fn install_aux_runtime(app: AppHandle) -> Result<bool, String> {
         .await.map_err(|e| e.to_string())?
 }
 
+fn local_upscale_engine(root: &Path) -> Result<&'static str, String> {
+    let path = root.join("config/upscale-settings.json");
+    let settings: Value = match fs::read_to_string(path) {
+        Ok(text) => serde_json::from_str(&text).map_err(|error| format!("超分配置无效：{error}"))?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok("realesrgan"),
+        Err(error) => return Err(format!("读取本机超分配置失败：{error}")),
+    };
+    if !settings.is_object() {
+        return Err("超分配置必须是对象".into());
+    }
+    let engine = match settings.get("engine").map(|value| value.as_str().unwrap_or_default()) {
+        Some("topaz") => "topaz",
+        Some("moody_fps") => "moody_fps",
+        Some("dlss") => "dlss",
+        None | Some("realesrgan" | "vosr2" | "seedvr2") => "realesrgan",
+        Some(_) => return Err("不支持的超分引擎".into()),
+    };
+    Ok(engine)
+}
+
 #[tauri::command]
-async fn get_upscale_settings(path: Option<String>) -> Result<Value, String> {
+async fn get_upscale_settings(path: Option<String>, settings_only: Option<bool>) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let root = project_root()?;
+        if settings_only == Some(true) {
+            return Ok(serde_json::json!({"settings":{"engine":local_upscale_engine(&root)?}}));
+        }
         let mut args = vec!["--inspect".to_string()];
         if let Some(path) = path { args.extend(["--path".into(), path]); }
         run_upscale_command(&root, &args, false)
@@ -2285,12 +2308,8 @@ async fn upscale_video(source_filename: String, archive_key: Option<String>) -> 
             || !source_filename.to_ascii_lowercase().ends_with(".mp4") {
             return Err("视频文件名无效".into());
         }
-        let settings_path = root.join("config/upscale-settings.json");
-        let settings: Value = if settings_path.is_file() {
-            serde_json::from_str(&fs::read_to_string(settings_path).map_err(|e| e.to_string())?)
-                .map_err(|e| format!("超分配置无效：{e}"))?
-        } else { serde_json::json!({"engine":"realesrgan"}) };
-        run_upscale_command(&root, &[source_filename], !matches!(settings["engine"].as_str(), Some("topaz" | "moody_fps" | "seedvr2" | "dlss")))
+        let require_cuda = local_upscale_engine(&root)? == "realesrgan";
+        run_upscale_command(&root, &[source_filename], require_cuda)
     }).await.map_err(|e| e.to_string())?
 }
 
@@ -3051,6 +3070,24 @@ fn refresh_webview_cache<R: tauri::Runtime>(app: &tauri::App<R>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_upscale_profile_reads_only_the_current_installation() {
+        let root = std::env::temp_dir().join(format!("minimax-upscale-profile-{}", now_ms()));
+        let folder = root.join("config");
+        fs::create_dir_all(&folder).unwrap();
+        assert_eq!(local_upscale_engine(&root).unwrap(), "realesrgan");
+        let config = folder.join("upscale-settings.json");
+        for engine in ["dlss", "topaz", "moody_fps"] {
+            fs::write(&config, serde_json::json!({"engine":engine,"topaz_path":r"Q:\unavailable\Topaz"}).to_string()).unwrap();
+            assert_eq!(local_upscale_engine(&root).unwrap(), engine);
+        }
+        fs::write(&config, r#"{"engine":"seedvr2"}"#).unwrap();
+        assert_eq!(local_upscale_engine(&root).unwrap(), "realesrgan");
+        fs::write(&config, r#"{"engine":null}"#).unwrap();
+        assert!(local_upscale_engine(&root).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn service_control_status_does_not_wait_for_busy_lifecycle_lock() {

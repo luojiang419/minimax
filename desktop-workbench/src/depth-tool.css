@@ -56,8 +56,8 @@
   background:color-mix(in srgb,var(--dt-fg) 5%,var(--dt-field));
 }
 #minimax-plan .depth-tool .depth-header .goto-workbench{border-color:transparent}
-.depth-tool .depth-header label{position:relative;overflow:hidden}
-.depth-tool .depth-header input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.depth-tool .depth-source-row label{position:relative;overflow:hidden}
+.depth-tool .depth-source-row input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
 .depth-tool .depth-layout{
   display:grid;
   grid-template-rows:minmax(440px,1fr) auto;

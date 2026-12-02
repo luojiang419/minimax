@@ -1,19 +1,20 @@
 {
   "schema": 1,
-  "version": "0.4.204",
-  "release_branch": "release/workbench-0.4.204-navigation",
-  "source_commit": "a04ce296d77220dcd92801ea8b60c5f890925107",
-  "verified_at": "2026-12-02T21:19:00+08:00",
+  "version": "0.4.205",
+  "release_branch": "release/workbench-0.4.205-local-upscale",
+  "source_commit": "ea605d6476c17d31de3c7bab41fa2f5ef68e3dc4",
+  "verified_at": "2026-12-02T22:48:59+08:00",
   "platform": "windows",
   "modelscope_repo": "jiangjiang419/minimaxh3",
   "publication_status": "published",
   "asset": {
-    "name": "MiniMax-H3-Workbench-Setup-0.4.204.exe",
-    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.204/MiniMax-H3-Workbench-Setup-0.4.204.exe",
-    "size": 39849186,
-    "sha256": "34343ae7ae2fffa70f15bd8f29d70d8c6f0ddbd53fb1fdd26f929924159b0da1"
+    "name": "MiniMax-H3-Workbench-Setup-0.4.205.exe",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.205/MiniMax-H3-Workbench-Setup-0.4.205.exe",
+    "size": 39850143,
+    "sha256": "097a47b87846deb656883df89d8185fddf893184809ac090b65149bd64093516"
   },
   "feature_groups": [
+    "archived-video-local-gpu-fallback",
     "restored-video-editor-navigation",
     "workflow-lora-file-import-and-strength",
     "stable-h3-resolution-presets",
@@ -103,29 +104,28 @@
     "assistant_cpu": "b12559-win-cpu-x64-1"
   },
   "validation": {
-    "source_browser_cases": 4,
-    "release_upgrade_and_task_history_cases": 85,
-    "node_cases": 18,
+    "source_routing_and_navigation_cases": 12,
+    "release_upgrade_contract_cases": 77,
     "packaged_upgrade_state_reopens": 8,
-    "public_payload_backend_verified": true,
     "payload_sources_verified": 725,
     "web_manifest_hashes_verified": 305,
-    "feature_groups_verified": 76,
+    "feature_groups_verified": 77,
     "public_download_entries_verified": 421,
     "anonymous_installer_full_download_verified": true,
+    "public_payload_backend_verified": true,
     "latest_normal_and_uncached_match": true,
     "installer_range_offsets_verified": [
       0,
       1024,
-      19924593,
-      39848162
+      19925071,
+      39849119
     ],
-    "webview_cache_version": "workbench-0.4.204-navigation-startup-20261202",
-    "native_exe_sha256": "8ceab6261f126d437747b98ac48d3829b7a96bef250b82a62f7dfbf29a629617",
+    "webview_cache_version": "workbench-0.4.205-archive-upscale-local-20261202",
+    "native_exe_sha256": "8dac63557f5fc01a2232a5bb70dad8e9539ce3b675afffbb5a8545f26e868cf7",
     "embedded_assets_compared": 4,
-    "native_desktop_relaunch_on_user_machine": false,
+    "actual_local_dlss_upscale": true,
     "local_install_updated": false,
-    "actual_video_rendering": false,
+    "actual_video_generation": false,
     "optional_shared_model_assets_unavailable": [
       "assistant/qwen35-9b-heretic-iq4-xs/Qwen3.5-9B Heretic v2 · IQ4_XS",
       "assistant/qwen35-9b-heretic-q8-0/Qwen3.5-9B Heretic v2 · Q8_0",
@@ -137,9 +137,9 @@
       "assistant/qwen35-heretic-filvyb-mmproj/Qwen3.5-9B Heretic v2 · filvyb 视觉组件"
     ]
   },
-  "task_document": "开发任务/387-工作台导航卡死修复发布.md",
-  "receipt": "release/workbench-0.4.204-navigation/h3-build-receipt.json",
-  "evidence_directory": "release/workbench-0.4.204-navigation",
+  "task_document": "开发任务/388-归档原片无在线节点时本机超分.md",
+  "receipt": "release/workbench-0.4.205-local-upscale/h3-build-receipt.json",
+  "evidence_directory": "release/workbench-0.4.205-local-upscale",
   "minimax_image_dependency": {
     "version": "20261114-minimax-image-1",
     "manifest_sha256": "1c7a63d310cdabc64907420634a19877c534e0a3d78586431cbcfde7c7c08c2b",
@@ -170,35 +170,35 @@
     ]
   },
   "verification": {
-    "packaged_native_file_version": "0.4.204",
+    "packaged_native_file_version": "0.4.205",
     "public_verification": {
-      "version": "0.4.204",
-      "size": 39849186,
-      "sha256": "34343ae7ae2fffa70f15bd8f29d70d8c6f0ddbd53fb1fdd26f929924159b0da1",
+      "version": "0.4.205",
+      "size": 39850143,
+      "sha256": "097a47b87846deb656883df89d8185fddf893184809ac090b65149bd64093516",
       "ordinary_and_uncached_index": true,
       "range_offsets": [
         0,
         1024,
-        19924593,
-        39848162
+        19925071,
+        39849119
       ],
-      "verified": true,
       "asset": {
-        "name": "MiniMax-H3-Workbench-Setup-0.4.204.exe",
-        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.204/MiniMax-H3-Workbench-Setup-0.4.204.exe",
-        "size": 39849186,
-        "sha256": "34343ae7ae2fffa70f15bd8f29d70d8c6f0ddbd53fb1fdd26f929924159b0da1"
+        "name": "MiniMax-H3-Workbench-Setup-0.4.205.exe",
+        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.205/MiniMax-H3-Workbench-Setup-0.4.205.exe",
+        "size": 39850143,
+        "sha256": "097a47b87846deb656883df89d8185fddf893184809ac090b65149bd64093516"
       },
+      "verified": true,
       "anonymous_full_download": true,
-      "native_file_version": "0.4.204",
+      "verified_at": "2026-12-02T22:48:59+08:00",
+      "native_file_version": "0.4.205",
       "application_payload_files": 725,
       "web_hashes": 305,
-      "feature_groups": 76,
       "backend_bootstrap": true,
-      "verified_at": "2026-12-02T21:19:00+08:00"
+      "feature_groups": 77
     }
   },
-  "previous_public_version": "0.4.203",
+  "previous_public_version": "0.4.204",
   "withdrawal_history": [
     {
       "version": "0.4.183",
@@ -251,7 +251,7 @@
     "modelscope_commit": "e715f79ea809c1009d953309623c97eb07e3329c",
     "task_document": "开发任务/344-工作台0.4.194图片创作累计发布.md"
   },
-  "previous_public_source_commit": "d6f350aeb56e73063ac0bb24df6ec19563a59857",
+  "previous_public_source_commit": "a04ce296d77220dcd92801ea8b60c5f890925107",
   "creative_tools": {
     "manifest_url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261126-creative-tools-2/manifest.json",
     "sam_version": "20261126-creative-tools-1",
@@ -458,6 +458,53 @@
         "cross_machine_smb_verified": false,
         "local_install_updated": false,
         "native_exe_sha256": "f61a34c5054b6bd8c893e40cd5881a0163a4d008361ab0f17a8ca55f570ac213"
+      }
+    },
+    {
+      "version": "0.4.204",
+      "release_branch": "release/workbench-0.4.204-navigation",
+      "source_commit": "a04ce296d77220dcd92801ea8b60c5f890925107",
+      "verified_at": "2026-12-02T21:19:00+08:00",
+      "asset": {
+        "name": "MiniMax-H3-Workbench-Setup-0.4.204.exe",
+        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.204/MiniMax-H3-Workbench-Setup-0.4.204.exe",
+        "size": 39849186,
+        "sha256": "34343ae7ae2fffa70f15bd8f29d70d8c6f0ddbd53fb1fdd26f929924159b0da1"
+      },
+      "validation": {
+        "source_browser_cases": 4,
+        "release_upgrade_and_task_history_cases": 85,
+        "node_cases": 18,
+        "packaged_upgrade_state_reopens": 8,
+        "public_payload_backend_verified": true,
+        "payload_sources_verified": 725,
+        "web_manifest_hashes_verified": 305,
+        "feature_groups_verified": 76,
+        "public_download_entries_verified": 421,
+        "anonymous_installer_full_download_verified": true,
+        "latest_normal_and_uncached_match": true,
+        "installer_range_offsets_verified": [
+          0,
+          1024,
+          19924593,
+          39848162
+        ],
+        "webview_cache_version": "workbench-0.4.204-navigation-startup-20261202",
+        "native_exe_sha256": "8ceab6261f126d437747b98ac48d3829b7a96bef250b82a62f7dfbf29a629617",
+        "embedded_assets_compared": 4,
+        "native_desktop_relaunch_on_user_machine": false,
+        "local_install_updated": false,
+        "actual_video_rendering": false,
+        "optional_shared_model_assets_unavailable": [
+          "assistant/qwen35-9b-heretic-iq4-xs/Qwen3.5-9B Heretic v2 · IQ4_XS",
+          "assistant/qwen35-9b-heretic-q8-0/Qwen3.5-9B Heretic v2 · Q8_0",
+          "assistant/qwen35-9b-heretic-q2-k/Qwen3.5-9B Heretic v2 · Q2_K",
+          "assistant/qwen35-9b-heretic-q3-k-m/Qwen3.5-9B Heretic v2 · Q3_K_M",
+          "assistant/qwen35-9b-heretic-q5-k-m/Qwen3.5-9B Heretic v2 · Q5_K_M",
+          "assistant/qwen35-9b-heretic-q6-k/Qwen3.5-9B Heretic v2 · Q6_K",
+          "assistant/qwen35-9b-heretic-bf16/Qwen3.5-9B Heretic v2 · BF16",
+          "assistant/qwen35-heretic-filvyb-mmproj/Qwen3.5-9B Heretic v2 · filvyb 视觉组件"
+        ]
       }
     }
   ]

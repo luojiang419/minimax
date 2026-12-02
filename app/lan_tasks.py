@@ -97,6 +97,7 @@ class LanTaskBroker:
             item['kind'] = 'generate'
         if row['kind'] == 'upscale':
             item['task_id'] = row['id']
+            item['source_work_id'] = row['payload'].get('work_id')
         if row['status'] == 'queued':
             queue = [task for task in self.runtime.store.rows('tasks') if task['status'] == 'queued']
             queue.sort(key=lambda task: task['created_at'])

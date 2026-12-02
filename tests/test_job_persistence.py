@@ -293,6 +293,21 @@ class JobPersistenceTests(unittest.TestCase):
             enhanced.unlink()
             self.assertIsNone(manager.list_job_history()['items'][0]['upscale'])
 
+    def test_history_finds_saved_manual_upscale_without_an_active_receipt(self) -> None:
+        output_dir = Path(self.temp_dir.name)
+        (output_dir / '原片.mp4').write_bytes(b'original')
+        (output_dir / '原片-2x.partial.mp4').write_bytes(b'incomplete')
+        JobStore(self.database).import_completed([
+            {'id': 'original', 'output': '/outputs/原片.mp4'},
+        ])
+        with patch('app.jobs.WEB_OUTPUT_DIR', output_dir):
+            self.assertIsNone(self.manager().list_job_history()['items'][0]['upscale'])
+            (output_dir / '原片-dlss5-4x.mp4').write_bytes(b'upscaled')
+            history = self.manager().list_job_history()
+        self.assertEqual(history['total'], 1)
+        self.assertEqual(history['items'][0]['upscale']['status'], 'done')
+        self.assertEqual(unquote(history['items'][0]['upscale']['output']), '/outputs/原片-dlss5-4x.mp4')
+
     def test_disabled_done_and_failed_generations_do_not_enqueue_auto_upscale(self) -> None:
         root = Path(self.temp_dir.name)
         enqueue = Mock()

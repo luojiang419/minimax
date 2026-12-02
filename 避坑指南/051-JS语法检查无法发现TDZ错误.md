@@ -27,3 +27,5 @@
 - 根因：`IntervalEditor` 在构造期间同步调用 `onUpdate`，生成按钮回调读到了尚未初始化的 `generationVideoPicker`，模块在绑定导航之前中断。
 - 修复：在桌面源码里先绑定生成 API 选择器，再构造分段编辑器。Web 资源由同一份源码生成并同步 manifest。桌面升级重新构建内嵌资源并更新 WebView 缓存标识，保留用户原有编辑模式与草稿。
 - 验证：浏览器在加载前预置 `minimax.editor-mode.v1.video=advanced`，修复前可复现导航无效，修复后可进入视频创作、设置和作品管理且页面无异常。回归用例位于 `tests/test_interval_controls_browser.py`。
+
+本机 0.4.203 构建源码为 `a495bf6e`，安装包和本机服务均用预置「进阶编辑」的浏览器会话复测通过。已核验 723 个应用文件、303 项 Web 哈希、内嵌脚本缓存标识及桌面窗口启动。旧 EXE 和 Web 资源备份在 `backup/v072`。

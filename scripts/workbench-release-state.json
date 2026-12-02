@@ -1,19 +1,20 @@
 {
   "schema": 1,
-  "version": "0.4.203",
-  "release_branch": "release/workbench-0.4.203-cluster-only",
-  "source_commit": "d6f350aeb56e73063ac0bb24df6ec19563a59857",
-  "verified_at": "2026-12-01T08:24:17+08:00",
+  "version": "0.4.204",
+  "release_branch": "release/workbench-0.4.204-navigation",
+  "source_commit": "a04ce296d77220dcd92801ea8b60c5f890925107",
+  "verified_at": "2026-12-02T21:19:00+08:00",
   "platform": "windows",
   "modelscope_repo": "jiangjiang419/minimaxh3",
   "publication_status": "published",
   "asset": {
-    "name": "MiniMax-H3-Workbench-Setup-0.4.203.exe",
-    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.203/MiniMax-H3-Workbench-Setup-0.4.203.exe",
-    "size": 38027971,
-    "sha256": "85696ca675a7f7445f077e104162408257a84f70c12b276ab84483592d23f1bc"
+    "name": "MiniMax-H3-Workbench-Setup-0.4.204.exe",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.204/MiniMax-H3-Workbench-Setup-0.4.204.exe",
+    "size": 39849186,
+    "sha256": "34343ae7ae2fffa70f15bd8f29d70d8c6f0ddbd53fb1fdd26f929924159b0da1"
   },
   "feature_groups": [
+    "restored-video-editor-navigation",
     "workflow-lora-file-import-and-strength",
     "stable-h3-resolution-presets",
     "low-vram-standard-video-choice",
@@ -102,31 +103,43 @@
     "assistant_cpu": "b12559-win-cpu-x64-1"
   },
   "validation": {
-    "packaged_backend_and_web_cases_verified": 73,
-    "payload_sources_verified": 708,
-    "web_manifest_hashes_verified": 293,
-    "feature_groups_verified": 75,
+    "source_browser_cases": 4,
+    "release_upgrade_and_task_history_cases": 85,
+    "node_cases": 18,
+    "packaged_upgrade_state_reopens": 8,
+    "public_payload_backend_verified": true,
+    "payload_sources_verified": 725,
+    "web_manifest_hashes_verified": 305,
+    "feature_groups_verified": 76,
     "public_download_entries_verified": 421,
     "anonymous_installer_full_download_verified": true,
     "latest_normal_and_uncached_match": true,
     "installer_range_offsets_verified": [
       0,
       1024,
-      19013985,
-      38026947
+      19924593,
+      39848162
     ],
-    "public_payload_backend_verified": true,
-    "webview_cache_version": "workbench-0.4.203-cluster-only-20261201",
-    "actual_video_rendering": true,
-    "actual_cloud_rendering": true,
-    "cloud_authenticated_worker_rendering": true,
-    "cross_machine_smb_verified": false,
+    "webview_cache_version": "workbench-0.4.204-navigation-startup-20261202",
+    "native_exe_sha256": "8ceab6261f126d437747b98ac48d3829b7a96bef250b82a62f7dfbf29a629617",
+    "embedded_assets_compared": 4,
+    "native_desktop_relaunch_on_user_machine": false,
     "local_install_updated": false,
-    "native_exe_sha256": "f61a34c5054b6bd8c893e40cd5881a0163a4d008361ab0f17a8ca55f570ac213"
+    "actual_video_rendering": false,
+    "optional_shared_model_assets_unavailable": [
+      "assistant/qwen35-9b-heretic-iq4-xs/Qwen3.5-9B Heretic v2 · IQ4_XS",
+      "assistant/qwen35-9b-heretic-q8-0/Qwen3.5-9B Heretic v2 · Q8_0",
+      "assistant/qwen35-9b-heretic-q2-k/Qwen3.5-9B Heretic v2 · Q2_K",
+      "assistant/qwen35-9b-heretic-q3-k-m/Qwen3.5-9B Heretic v2 · Q3_K_M",
+      "assistant/qwen35-9b-heretic-q5-k-m/Qwen3.5-9B Heretic v2 · Q5_K_M",
+      "assistant/qwen35-9b-heretic-q6-k/Qwen3.5-9B Heretic v2 · Q6_K",
+      "assistant/qwen35-9b-heretic-bf16/Qwen3.5-9B Heretic v2 · BF16",
+      "assistant/qwen35-heretic-filvyb-mmproj/Qwen3.5-9B Heretic v2 · filvyb 视觉组件"
+    ]
   },
-  "task_document": "开发任务/373-局域网服务器集群优先与专用调度.md",
-  "receipt": "release/workbench-0.4.203-cluster-only/h3-build-receipt.json",
-  "evidence_directory": "release/workbench-0.4.203-cluster-only",
+  "task_document": "开发任务/387-工作台导航卡死修复发布.md",
+  "receipt": "release/workbench-0.4.204-navigation/h3-build-receipt.json",
+  "evidence_directory": "release/workbench-0.4.204-navigation",
   "minimax_image_dependency": {
     "version": "20261114-minimax-image-1",
     "manifest_sha256": "1c7a63d310cdabc64907420634a19877c534e0a3d78586431cbcfde7c7c08c2b",
@@ -157,78 +170,35 @@
     ]
   },
   "verification": {
-    "packaged_native_file_version": "0.4.203",
+    "packaged_native_file_version": "0.4.204",
     "public_verification": {
-      "version": "0.4.203",
-      "asset": {
-        "name": "MiniMax-H3-Workbench-Setup-0.4.203.exe",
-        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.203/MiniMax-H3-Workbench-Setup-0.4.203.exe",
-        "size": 38027971,
-        "sha256": "85696ca675a7f7445f077e104162408257a84f70c12b276ab84483592d23f1bc"
-      },
-      "application_payload_files": 708,
-      "web_hashes": 293,
-      "native_file_version": "0.4.203",
-      "feature_groups": 75,
-      "backend_bootstrap": true,
-      "verified": true,
-      "anonymous_full_download": true,
+      "version": "0.4.204",
+      "size": 39849186,
+      "sha256": "34343ae7ae2fffa70f15bd8f29d70d8c6f0ddbd53fb1fdd26f929924159b0da1",
+      "ordinary_and_uncached_index": true,
       "range_offsets": [
         0,
         1024,
-        19013985,
-        38026947
+        19924593,
+        39848162
       ],
-      "verified_at": "2026-12-01T08:24:17+08:00"
-    },
-    "packaged_cluster_only": {
-      "version": "0.4.203",
-      "full_packaged_web_and_backend": true,
-      "browser_toggle_persists": true,
-      "task_queued_without_node": true,
-      "local_backend_ready": false
-    },
-    "cloud_legacy_generation": {
-      "bytes": 125793,
-      "sha256": "b7f2ab7499a8dadce825f16250acb1456821399e3f248a308f014a938a3a7aa2",
-      "streams": [
-        {
-          "codec_name": "h264",
-          "width": 608,
-          "height": 352,
-          "nb_frames": "56"
-        },
-        {
-          "codec_name": "aac",
-          "width": null,
-          "height": null,
-          "nb_frames": "74"
-        }
-      ],
-      "no_local_generation": true
-    },
-    "cloud_worker_generation": {
-      "bytes": 126119,
-      "sha256": "56ac63aae062db4728f8237b2b655a545e62934f070951ac2c385c1cf516412a",
-      "streams": [
-        {
-          "codec_name": "h264",
-          "width": 608,
-          "height": 352,
-          "nb_frames": "56"
-        },
-        {
-          "codec_name": "aac",
-          "width": null,
-          "height": null,
-          "nb_frames": "74"
-        }
-      ],
-      "no_local_generation": true,
-      "authenticated_worker": true
+      "verified": true,
+      "asset": {
+        "name": "MiniMax-H3-Workbench-Setup-0.4.204.exe",
+        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.204/MiniMax-H3-Workbench-Setup-0.4.204.exe",
+        "size": 39849186,
+        "sha256": "34343ae7ae2fffa70f15bd8f29d70d8c6f0ddbd53fb1fdd26f929924159b0da1"
+      },
+      "anonymous_full_download": true,
+      "native_file_version": "0.4.204",
+      "application_payload_files": 725,
+      "web_hashes": 305,
+      "feature_groups": 76,
+      "backend_bootstrap": true,
+      "verified_at": "2026-12-02T21:19:00+08:00"
     }
   },
-  "previous_public_version": "0.4.202",
+  "previous_public_version": "0.4.203",
   "withdrawal_history": [
     {
       "version": "0.4.183",
@@ -281,7 +251,7 @@
     "modelscope_commit": "e715f79ea809c1009d953309623c97eb07e3329c",
     "task_document": "开发任务/344-工作台0.4.194图片创作累计发布.md"
   },
-  "previous_public_source_commit": "df4ac55207794d845754805cbd4a0006c541dda0",
+  "previous_public_source_commit": "d6f350aeb56e73063ac0bb24df6ec19563a59857",
   "creative_tools": {
     "manifest_url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261126-creative-tools-2/manifest.json",
     "sam_version": "20261126-creative-tools-1",
@@ -453,6 +423,41 @@
         "cross_machine_smb_verified": false,
         "local_install_updated": false,
         "native_exe_sha256": "86489254fa0ef75cd2b3bc1ea523a8dce4fd20d652c955139e2f2136705f1223"
+      }
+    },
+    {
+      "version": "0.4.203",
+      "release_branch": "release/workbench-0.4.203-cluster-only",
+      "source_commit": "d6f350aeb56e73063ac0bb24df6ec19563a59857",
+      "verified_at": "2026-12-01T08:24:17+08:00",
+      "asset": {
+        "name": "MiniMax-H3-Workbench-Setup-0.4.203.exe",
+        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.203/MiniMax-H3-Workbench-Setup-0.4.203.exe",
+        "size": 38027971,
+        "sha256": "85696ca675a7f7445f077e104162408257a84f70c12b276ab84483592d23f1bc"
+      },
+      "validation": {
+        "packaged_backend_and_web_cases_verified": 73,
+        "payload_sources_verified": 708,
+        "web_manifest_hashes_verified": 293,
+        "feature_groups_verified": 75,
+        "public_download_entries_verified": 421,
+        "anonymous_installer_full_download_verified": true,
+        "latest_normal_and_uncached_match": true,
+        "installer_range_offsets_verified": [
+          0,
+          1024,
+          19013985,
+          38026947
+        ],
+        "public_payload_backend_verified": true,
+        "webview_cache_version": "workbench-0.4.203-cluster-only-20261201",
+        "actual_video_rendering": true,
+        "actual_cloud_rendering": true,
+        "cloud_authenticated_worker_rendering": true,
+        "cross_machine_smb_verified": false,
+        "local_install_updated": false,
+        "native_exe_sha256": "f61a34c5054b6bd8c893e40cd5881a0163a4d008361ab0f17a8ca55f570ac213"
       }
     }
   ]

@@ -34,3 +34,40 @@ export function timelineTicks(layout){
   }
   return ticks;
 }
+
+export function moveTimelineInterval(interval, start, segments, limit, pixelsPerSecond, snapTime){
+  const length=interval.end-interval.start, lastStart=Math.max(0,limit-length);
+  start=clamp(start,0,lastStart);
+  const tolerance=Math.min(.35,8/pixelsPerSecond);
+  let snapped=null,distance=tolerance;
+  for(const other of segments){
+    if(other.id===interval.id)continue;
+    for(const boundary of [other.end,other.start-length]){
+      const gap=Math.abs(boundary-start);
+      if(boundary>=0&&boundary<=lastStart&&gap<=distance){
+        snapped=boundary;
+        distance=gap;
+      }
+    }
+  }
+  const moved=snapped??clamp(snapTime(start),0,lastStart);
+  return {start:moved,end:moved+length};
+}
+
+export function timelineOverlaps(segments,duration){
+  const edges=[];
+  for(const {start,end} of segments){
+    if(!Number.isFinite(start)||!Number.isFinite(end))continue;
+    const from=clamp(start,0,duration),to=clamp(end,0,duration);
+    if(to>from)edges.push([from,1],[to,-1]);
+  }
+  edges.sort((a,b)=>a[0]-b[0]||b[1]-a[1]);
+  const overlaps=[];
+  let count=0,start=0;
+  for(const [at,change] of edges){
+    count+=change;
+    if(count===2&&change===1)start=at;
+    if(count===1&&change===-1&&at-start>1e-7)overlaps.push({start,end:at});
+  }
+  return overlaps;
+}

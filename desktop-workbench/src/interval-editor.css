@@ -316,3 +316,11 @@
 .ie-recent-batch[hidden]{display:none!important}
 .ie-batch-result{display:block;width:100%;max-height:42dvh;background:var(--ip-bg);margin:8px 0;object-fit:contain}
 @media(max-width:600px){.ie-prepared-clips{grid-template-columns:minmax(0,1fr)}}
+
+.interval-editor .ie-block-select{cursor:grab;touch-action:none}
+.interval-editor .ie-block-select:active{cursor:grabbing}
+.ie-overlaps{position:absolute;inset:4px 0;z-index:3;pointer-events:none}
+.ie-overlaps>span{
+  position:absolute;inset-block:0;border-inline:1px solid #ffb4dc;
+  background:repeating-linear-gradient(135deg,#ff168bc9 0 4px,#ff775f9e 4px 8px);
+}

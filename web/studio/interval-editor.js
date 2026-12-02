@@ -3,7 +3,7 @@ import {enhanceReferenceInput,referenceEntries,referenceName,assetManifest,norma
 import {intervalExecutionPlan} from './interval-plan.js';
 import {IntervalBatchClient} from './interval-submission.js';
 import {detectVideoShots,shotIntervals,sourceFrameStep,sourceFrameCache} from './shot-detection.js';
-import {timelineLayout,timelineScaleAt,zoomTimeline,timelinePointerTime,timelineTicks} from './interval-timeline.js';
+import {timelineLayout,timelineScaleAt,zoomTimeline,timelinePointerTime,timelineTicks,moveTimelineInterval,timelineOverlaps} from './interval-timeline.js';
 import {BatchTasksPanel} from './batch-tasks.js';
 const FPS = 24;
 const snap = value => Math.round(Number(value) * FPS) / FPS;
@@ -532,7 +532,13 @@ export class IntervalEditor {
       const start = Number.isFinite(s.start)?Math.max(0,Math.min(s.start,this.context.duration)):0;
       const end = Number.isFinite(s.end)?Math.max(start,Math.min(s.end,this.context.duration)):start;
       return `<div class="ie-block ${s.id===this.selected?'is-selected':''}" data-ie-id="${escape(s.id)}" style="--ie-segment-color:${intervalColor(s.colorIndex)};left:${this.context.duration?start/this.context.duration*100:0}%;width:${this.context.duration?(end-start)/this.context.duration*100:0}%" ${end-start<.1?'hidden':''}><button type="button" class="ie-edge" data-ie-edge="start" role="slider" aria-label="${escape(s.name)} 段开始" aria-valuemin="0" aria-valuemax="${this.context.duration}" aria-valuenow="${start}">┃</button><button type="button" class="ie-block-select" data-ie-select="${escape(s.id)}" aria-label="选择 ${escape(s.name)} 段">${escape(s.name)}</button><button type="button" class="ie-edge" data-ie-edge="end" role="slider" aria-label="${escape(s.name)} 段结束" aria-valuemin="0" aria-valuemax="${this.context.duration}" aria-valuenow="${end}">┃</button></div>`;
-    }).join('');
+    }).join('')+'<div class="ie-overlaps" aria-hidden="true"></div>';
+    this.renderTimelineOverlaps();
+  }
+  renderTimelineOverlaps(){
+    const {duration}=this.context;
+    this.$('.ie-overlaps').innerHTML=timelineOverlaps(this.segments,duration).map(({start,end})=>
+      `<span style="left:${start/duration*100}%;width:${(end-start)/duration*100}%"></span>`).join('');
   }
   render(fields = true, track = true) {
     // 隐藏手动保留选项后统一默认保留，明确修改仍由用户要求优先规则处理。
@@ -706,23 +712,50 @@ export class IntervalEditor {
       else return;
       this.render(false);this.persist();
     });
+    const dragTime=event=>timelinePointerTime(event.clientX,this.timelineScroll.getBoundingClientRect().left,this.timelineScroll.scrollLeft,this.timelineGeometry.pixelsPerSecond);
     this.host.addEventListener('pointerdown',event=>{
-      const edge=event.target.closest('[data-ie-edge]');if(!edge)return;
-      const s=this.segments.find(item=>item.id===edge.closest('[data-ie-id]').dataset.ieId);
-      const pointerTime=timelinePointerTime(event.clientX,this.timelineScroll.getBoundingClientRect().left,this.timelineScroll.scrollLeft,this.timelineGeometry.pixelsPerSecond);
-      this.selected=s.id;this.drag={edge:edge.dataset.ieEdge,offset:s[edge.dataset.ieEdge]-pointerTime,element:edge};
-      edge.setPointerCapture(event.pointerId);event.preventDefault();this.form();
+      const control=event.target.closest('[data-ie-edge],.ie-block-select');
+      if(!control||event.button!==0||this.drag)return;
+      const block=control.closest('.ie-block'),s=this.segments.find(item=>item.id===block.dataset.ieId);
+      const edge=control.dataset.ieEdge;
+      this.drag={pointerId:event.pointerId,edge,block,segment:s,original:{id:s.id,start:s.start,end:s.end},
+        x:event.clientX,offset:s[edge||'start']-dragTime(event),moved:false};
+      control.setPointerCapture(event.pointerId);
+      if(edge){event.preventDefault();this.selected=s.id;this.form();}
     });
     this.host.addEventListener('pointermove',event=>{
-      if(!this.drag)return;
-      const s=this.current(),d=this.drag,pointerTime=timelinePointerTime(event.clientX,this.timelineScroll.getBoundingClientRect().left,this.timelineScroll.scrollLeft,this.timelineGeometry.pixelsPerSecond);
-      const frameDuration=1/(this.sourceClock?.fps||FPS),limit=this.sourceClock?this.context.duration:Math.floor(this.context.duration*FPS+1e-6)/FPS;
-      const value=Math.max(0,Math.min(limit,this.snapSourceTime(pointerTime+d.offset)));
-      s[d.edge]=d.edge==='start'?Math.min(s.end-frameDuration,value):Math.max(s.start+frameDuration,value);
-      const block=d.element.closest('.ie-block');block.style.left=`${s.start/this.context.duration*100}%`;block.style.width=`${(s.end-s.start)/this.context.duration*100}%`;
-      this.$('[data-ie-start]').value=this.formatInputTime(s.start);this.$('[data-ie-end]').value=this.formatInputTime(s.end);this.render(false,false);this.options.onRange?.(s);
+      const d=this.drag;
+      if(d?.pointerId!==event.pointerId||(!d.edge&&!d.moved&&Math.abs(event.clientX-d.x)<3))return;
+      const s=d.segment,limit=this.sourceClock?this.context.duration:Math.floor(this.context.duration*FPS+1e-6)/FPS;
+      const proposed=dragTime(event)+d.offset;
+      this.selected=s.id;
+      d.moved=true;
+      if(d.edge){
+        const frameDuration=1/(this.sourceClock?.fps||FPS);
+        const value=Math.max(0,Math.min(limit,this.snapSourceTime(proposed)));
+        s[d.edge]=d.edge==='start'?Math.min(s.end-frameDuration,value):Math.max(s.start+frameDuration,value);
+      }else{
+        Object.assign(s,moveTimelineInterval(d.original,proposed,this.segments,limit,this.timelineGeometry.pixelsPerSecond,
+          value=>this.snapSourceTime(value)));
+      }
+      d.block.style.left=`${s.start/this.context.duration*100}%`;
+      d.block.style.width=`${(s.end-s.start)/this.context.duration*100}%`;
+      this.$('.ie-block.is-selected')?.classList.remove('is-selected');
+      d.block.classList.add('is-selected');
+      this.renderTimelineOverlaps();
+      this.$('[data-ie-start]').value=this.formatInputTime(s.start);this.$('[data-ie-end]').value=this.formatInputTime(s.end);
+      this.render(false,false);this.options.onRange?.(s);
     });
-    const finish=()=>{if(!this.drag)return;this.drag=null;this.render();this.persist();};
+    const finish=event=>{
+      const d=this.drag;
+      if(d?.pointerId!==event.pointerId)return;
+      this.drag=null;
+      if(!d.moved&&!d.edge)return;
+      if(event.type==='pointercancel'&&d.moved){
+        d.segment.start=d.original.start;d.segment.end=d.original.end;this.options.onRange?.(d.segment);
+      }
+      this.render();this.persist();
+    };
     this.host.addEventListener('pointerup',finish);this.host.addEventListener('pointercancel',finish);
     this.host.addEventListener('keydown',event=>{
       const edge=event.target.closest('[data-ie-edge]');if(!edge||!['ArrowLeft','ArrowRight'].includes(event.key))return;

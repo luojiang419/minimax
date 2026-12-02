@@ -56,7 +56,23 @@
   background:color-mix(in srgb,var(--dt-fg) 5%,var(--dt-field));
 }
 #minimax-plan .depth-tool .depth-header .goto-workbench{border-color:transparent}
-.depth-tool .depth-source-row label{position:relative;overflow:hidden}
+#minimax-plan .depth-tool .depth-source-row label{
+  position:relative;
+  flex-shrink:0;
+  border-radius:8px;
+  border-color:color-mix(in srgb,var(--dt-fg) 16%,var(--dt-line));
+  background:linear-gradient(to bottom,var(--mm-raised),var(--dt-field));
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--dt-fg) 12%,transparent),0 2px 4px #0004;
+  transition:border-color .15s,box-shadow .15s,transform .15s;
+}
+#minimax-plan .depth-tool .depth-source-row label:hover{
+  border-color:color-mix(in srgb,var(--dt-accent) 45%,var(--dt-line));
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--dt-fg) 16%,transparent),0 3px 6px #0005;
+}
+#minimax-plan .depth-tool .depth-source-row label:active{
+  transform:translateY(1px);
+  box-shadow:inset 0 1px 3px #0003;
+}
 .depth-tool .depth-source-row input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
 .depth-tool .depth-layout{
   display:grid;

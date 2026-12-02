@@ -1,0 +1,364 @@
+{
+  "image": {
+    "request": {
+      "workflow_id": "qwen-default",
+      "prompt": "A small red ceramic teapot on a wooden table by a window, soft daylight, clean product photograph",
+      "size": "512x512",
+      "steps": 4,
+      "seed": 364,
+      "optimize_prompt": false
+    },
+    "id": "f66b489acf4a4421ad784844492b8dbb",
+    "initial": {
+      "id": "f66b489acf4a4421ad784844492b8dbb",
+      "status": "queued",
+      "phase": "queued",
+      "message": "等待共用 GPU 队列",
+      "prompt": "A small red ceramic teapot on a wooden table by a window, soft daylight, clean product photograph",
+      "model": "qwen-image-2.1",
+      "requested_model": "qwen_image_2.1_int8_convrot.safetensors",
+      "workflow": {
+        "id": "qwen-default",
+        "name": "Qwen 2.1 图片生成",
+        "family": "qwen21",
+        "steps": 4,
+        "cfg": 4
+      },
+      "workflow_settings": {
+        "path": "",
+        "components": {
+          "model": "/root/minimax-comfy/models/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+          "clip": "/root/minimax-comfy/models/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+          "vae": "/root/minimax-comfy/models/vae/qwen_image_2.1_vae_bf16.safetensors"
+        },
+        "loras": [],
+        "workflow_id": "qwen-default",
+        "workflow_name": "Qwen 2.1 图片生成",
+        "workflow_steps": 4,
+        "workflow_cfg": 4,
+        "workflow_route": null
+      },
+      "loras": [],
+      "raw_prompt": "A small red ceramic teapot on a wooden table by a window, soft daylight, clean product photograph",
+      "wildcard_plan": [],
+      "optimize_prompt": false,
+      "prompt_optimizer": {
+        "source": "original",
+        "status": "not_requested"
+      },
+      "size": "512x512",
+      "steps": 4,
+      "sampling": {},
+      "seed": 364,
+      "total": 1,
+      "completed": 0,
+      "images": [],
+      "created_at": 1796002742.5782874,
+      "reference_count": 0,
+      "generation_mode": "文本生成",
+      "references": [],
+      "atlas_internal": false,
+      "mask": false,
+      "transparent": false,
+      "key_id": null,
+      "key_name": null
+    },
+    "result": {
+      "id": "f66b489acf4a4421ad784844492b8dbb",
+      "status": "completed",
+      "phase": "completed",
+      "message": "图片已完成，可用作视频首帧",
+      "prompt": "A small red ceramic teapot on a wooden table by a window, soft daylight, clean product photograph",
+      "model": "qwen-image-2.1",
+      "requested_model": "qwen_image_2.1_int8_convrot.safetensors",
+      "workflow": {
+        "id": "qwen-default",
+        "name": "Qwen 2.1 图片生成",
+        "family": "qwen21",
+        "steps": 4,
+        "cfg": 4
+      },
+      "workflow_settings": {
+        "path": "",
+        "components": {
+          "model": "/root/minimax-comfy/models/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+          "clip": "/root/minimax-comfy/models/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+          "vae": "/root/minimax-comfy/models/vae/qwen_image_2.1_vae_bf16.safetensors"
+        },
+        "loras": [],
+        "workflow_id": "qwen-default",
+        "workflow_name": "Qwen 2.1 图片生成",
+        "workflow_steps": 4,
+        "workflow_cfg": 4,
+        "workflow_route": null
+      },
+      "loras": [],
+      "raw_prompt": "A small red ceramic teapot on a wooden table by a window, soft daylight, clean product photograph",
+      "wildcard_plan": [],
+      "optimize_prompt": false,
+      "prompt_optimizer": {
+        "source": "original",
+        "status": "not_requested"
+      },
+      "size": "512x512",
+      "steps": 4,
+      "sampling": {},
+      "seed": 364,
+      "total": 1,
+      "completed": 1,
+      "images": [
+        {
+          "id": "0a598155b4c344e6916e41033cc159e7",
+          "job_id": "f66b489acf4a4421ad784844492b8dbb",
+          "model": "qwen-image-2.1",
+          "workflow": {
+            "id": "qwen-default",
+            "name": "Qwen 2.1 图片生成",
+            "family": "qwen21",
+            "steps": 4,
+            "cfg": 4
+          },
+          "requested_model": "qwen_image_2.1_int8_convrot.safetensors",
+          "sampling": {},
+          "loras": [],
+          "prompt": "A small red ceramic teapot on a wooden table by a window, soft daylight, clean product photograph",
+          "raw_prompt": "A small red ceramic teapot on a wooden table by a window, soft daylight, clean product photograph",
+          "optimized_prompt": null,
+          "generation_prompt": "A small red ceramic teapot on a wooden table by a window, soft daylight, clean product photograph",
+          "prompt_optimizer": {
+            "source": "original",
+            "status": "not_requested"
+          },
+          "width": 512,
+          "height": 512,
+          "steps": 4,
+          "elapsed_seconds": 19.245500564575195,
+          "seed": 364,
+          "created_at": 1796002762.457464,
+          "sampling_size": "512x512",
+          "native_resolution": true,
+          "url": "/api/image-studio/images/0a598155b4c344e6916e41033cc159e7/file",
+          "prompt_id": "2a2f472f-f8f1-404f-9b94-7b6279493b8e",
+          "backend_url": "http://127.0.0.1:8188",
+          "filename": "0a598155b4c344e6916e41033cc159e7.png",
+          "favorite": false,
+          "batch_index": 1,
+          "transparent": false,
+          "masked": false,
+          "key_id": null,
+          "key_name": null
+        }
+      ],
+      "created_at": 1796002742.5782874,
+      "reference_count": 0,
+      "generation_mode": "文本生成",
+      "references": [],
+      "atlas_internal": false,
+      "mask": false,
+      "transparent": false,
+      "key_id": null,
+      "key_name": null,
+      "started_at": 1796002743.1940732,
+      "generation_prompt": "A small red ceramic teapot on a wooden table by a window, soft daylight, clean product photograph",
+      "prompt_id": "2a2f472f-f8f1-404f-9b94-7b6279493b8e",
+      "sample_step": null,
+      "sample_total": null,
+      "finished_at": 1796002762.5696592
+    },
+    "decoded": {
+      "width": 512,
+      "height": 512,
+      "mode": "RGBA",
+      "bytes": 209256
+    }
+  },
+  "video": {
+    "request": {
+      "workflow_id": "h3-default",
+      "mode": "keyframes",
+      "prompt": "A small red ceramic teapot on a wooden table, soft daylight, camera slowly moves closer, cinematic product shot.",
+      "resolution": "0.2MP 16:9 - 608x352",
+      "duration": 1,
+      "steps": 4,
+      "seed": 364,
+      "acceleration_mode": "standard",
+      "optimize_prompt": false
+    },
+    "id": "4e0723b6-2028-4381-8b2b-30363a6a10f0",
+    "initial": {
+      "id": "4e0723b6-2028-4381-8b2b-30363a6a10f0",
+      "status": "queued",
+      "message": "等待开始",
+      "created_at": 1796002763.405329,
+      "started_at": null,
+      "updated_at": 1796002763.40533,
+      "output": null,
+      "upscale": null,
+      "error": null,
+      "completed_at": null,
+      "elapsed_seconds": null,
+      "mode": "keyframes",
+      "prompt": "A small red ceramic teapot on a wooden table, soft daylight, camera slowly moves closer, cinematic product shot.",
+      "user_brief": "",
+      "prompt_plan": {},
+      "resolution": "0.2MP 16:9 - 608x352",
+      "requested_resolution": "0.2MP 16:9 - 608x352",
+      "resolution_adjustment": "",
+      "duration": 1.0,
+      "steps": 4,
+      "seed": 364,
+      "first_frame": null,
+      "last_frame": null,
+      "reference_images": [],
+      "reference_videos": [],
+      "reference_audios": [],
+      "depth_control": false,
+      "control_video": null,
+      "control_strength": 1.0,
+      "reference_model": "ref2va",
+      "acceleration_mode": "standard",
+      "nsfw_enabled": false,
+      "nsfw_profile": null,
+      "progress": 0,
+      "sampling_timing": null,
+      "external_models": {
+        "path": "",
+        "components": {
+          "model": "/root/minimax-comfy/models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "clip": "/root/minimax-comfy/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "vae": "/root/minimax-comfy/models/vae/minimax_h3_video_vae_fp16.safetensors",
+          "audio_vae": "/root/minimax-comfy/models/vae/minimax_h3_audio_vae_fp32.safetensors"
+        },
+        "loras": [
+          {
+            "path": "/root/minimax-comfy/models/loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+            "strength": 1.0
+          }
+        ],
+        "workflow_id": "h3-default",
+        "workflow_name": "标准视频生成（H3）",
+        "workflow_steps": 4,
+        "workflow_cfg": 1,
+        "workflow_route": "FL2VA",
+        "advanced": {}
+      },
+      "workflow": {
+        "id": "h3-default",
+        "name": "标准视频生成（H3）",
+        "family": "h3",
+        "steps": 4,
+        "cfg": 1
+      },
+      "model_preparation": null
+    },
+    "result": {
+      "id": "4e0723b6-2028-4381-8b2b-30363a6a10f0",
+      "status": "done",
+      "message": "生成完成",
+      "created_at": 1796002763.405329,
+      "started_at": 1796002763.428262,
+      "updated_at": 1796002836.9314249,
+      "output": "/outputs/本地H3-001-LWai-20261130-094036.mp4",
+      "upscale": null,
+      "error": null,
+      "completed_at": 1796002836.930982,
+      "elapsed_seconds": 73.50272011756897,
+      "mode": "keyframes",
+      "prompt": "A small red ceramic teapot on a wooden table, soft daylight, camera slowly moves closer, cinematic product shot.",
+      "user_brief": "",
+      "prompt_plan": {},
+      "resolution": "0.2MP 16:9 - 608x352",
+      "requested_resolution": "0.2MP 16:9 - 608x352",
+      "resolution_adjustment": "",
+      "duration": 1.0,
+      "steps": 4,
+      "seed": 364,
+      "first_frame": null,
+      "last_frame": null,
+      "reference_images": [],
+      "reference_videos": [],
+      "reference_audios": [],
+      "depth_control": false,
+      "control_video": null,
+      "control_strength": 1.0,
+      "reference_model": "ref2va",
+      "acceleration_mode": "standard",
+      "nsfw_enabled": false,
+      "nsfw_profile": null,
+      "progress": 0,
+      "sampling_timing": {
+        "stage": "save",
+        "sampling_started_at": 1796002797.1003041,
+        "sampling_finished_at": 1796002824.0217679,
+        "completed_steps": 4,
+        "total_steps": 4,
+        "first_step_seconds": 26.126645373995416,
+        "average_step_seconds": 0.26493184198625386,
+        "estimated_completion_at": 1796002884.0217602,
+        "tail_seconds": 60,
+        "tail_source": "reserve",
+        "reference_model": "ref2va"
+      },
+      "external_models": {
+        "path": "",
+        "components": {
+          "model": "/root/minimax-comfy/models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "clip": "/root/minimax-comfy/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "vae": "/root/minimax-comfy/models/vae/minimax_h3_video_vae_fp16.safetensors",
+          "audio_vae": "/root/minimax-comfy/models/vae/minimax_h3_audio_vae_fp32.safetensors"
+        },
+        "loras": [
+          {
+            "path": "/root/minimax-comfy/models/loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+            "strength": 1.0
+          }
+        ],
+        "workflow_id": "h3-default",
+        "workflow_name": "标准视频生成（H3）",
+        "workflow_steps": 4,
+        "workflow_cfg": 1,
+        "workflow_route": "FL2VA",
+        "advanced": {}
+      },
+      "workflow": {
+        "id": "h3-default",
+        "name": "标准视频生成（H3）",
+        "family": "h3",
+        "steps": 4,
+        "cfg": 1
+      },
+      "model_preparation": null,
+      "queue_position": null,
+      "jobs_ahead": null,
+      "queued_count": 0,
+      "running_count": 0,
+      "run_seconds": 73.50272011756897,
+      "warning": null
+    },
+    "decoded": {
+      "probe": {
+        "programs": [],
+        "streams": [
+          {
+            "codec_name": "h264",
+            "width": 608,
+            "height": 352,
+            "r_frame_rate": "24/1",
+            "nb_frames": "39"
+          },
+          {
+            "codec_name": "aac",
+            "r_frame_rate": "0/0",
+            "nb_frames": "52"
+          }
+        ],
+        "format": {
+          "duration": "1.625000"
+        }
+      },
+      "ffmpeg_exit": 0,
+      "stderr": "",
+      "bytes": 206814
+    }
+  }
+}

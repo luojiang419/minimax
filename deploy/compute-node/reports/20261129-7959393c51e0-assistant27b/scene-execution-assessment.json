@@ -1,0 +1,79 @@
+[
+  {
+    "model": "Qwen3.5 27B 底座微调 Q4_K_M",
+    "application_version": "0.1.27",
+    "result": "failed",
+    "scene_written": false,
+    "reason": "连续程序调用未通过片场SDK校验，主动结束本次测试",
+    "steps": [
+      {
+        "tool": "read",
+        "ok": true
+      },
+      {
+        "tool": "program",
+        "ok": false,
+        "error": "各关键帧需要相同的属性/关节结构"
+      },
+      {
+        "tool": "program",
+        "ok": false,
+        "error": "各关键帧需要相同的属性/关节结构"
+      },
+      {
+        "tool": "capabilities",
+        "ok": true
+      },
+      {
+        "tool": "program",
+        "ok": false,
+        "error": "各关键帧需要相同的属性/关节结构"
+      }
+    ]
+  },
+  {
+    "model": "Qwen3.8 27B Q4_K_M",
+    "application_version": "0.1.28",
+    "result": "failed",
+    "scene_written": false,
+    "reason": "连续程序调用未通过片场SDK校验，主动结束本次测试",
+    "steps": [
+      {
+        "tool": "read",
+        "ok": true
+      },
+      {
+        "tool": "program",
+        "ok": false,
+        "error": "SyntaxError: redeclaration of 'scene'\n    at <eval> (scene-program.js:1)\n"
+      },
+      {
+        "tool": "program",
+        "ok": false,
+        "error": "Error: 未知kind，请查看scene.catalog\n    at g (scene-sdk.js)\n    at ee (scene-sdk.js)\n    at <anonymous> (scene-program.js)\n    at forEach (native)\n    at <eval> (scene-program.js:6)\n"
+      },
+      {
+        "tool": "capabilities",
+        "ok": true
+      },
+      {
+        "tool": "program",
+        "ok": false,
+        "error": "旋转 必须在 -3600～3600 之间"
+      },
+      {
+        "tool": "read",
+        "ok": true
+      },
+      {
+        "tool": "program",
+        "ok": false,
+        "error": "旋转 必须在 -3600～3600 之间"
+      },
+      {
+        "tool": "inspect",
+        "ok": true
+      }
+    ]
+  }
+]

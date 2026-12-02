@@ -1,0 +1,465 @@
+[
+  {
+    "model": {
+      "id": "qwen35-27b-q4-k-m-nothink-public",
+      "name": "Qwen3.5-27B 底座微调 Q4_K_M",
+      "path": "/.autodl-model/data/2d/28/76/2d28763dd20466374449a42072a3c4db",
+      "template_file": "/root/minimax-node/outputs/assistant360/qwen35-nothink.jinja"
+    },
+    "command": [
+      "/root/minimax-node/vendor/clone-llama/llama-server",
+      "-m",
+      "/.autodl-model/data/2d/28/76/2d28763dd20466374449a42072a3c4db",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "59355",
+      "--alias",
+      "qwen35-27b-q4-k-m-nothink-public",
+      "-c",
+      "8192",
+      "-ngl",
+      "999",
+      "--device",
+      "CUDA0",
+      "--fit",
+      "off",
+      "--parallel",
+      "1",
+      "--threads",
+      "8",
+      "--no-warmup",
+      "--reasoning-budget",
+      "0",
+      "--chat-template-file",
+      "/root/minimax-node/outputs/assistant360/qwen35-nothink.jinja"
+    ],
+    "runs": [
+      {
+        "repeat": 1,
+        "ttft_seconds": 0.3068365305662155,
+        "total_seconds": 15.66720900312066,
+        "usage": {
+          "completion_tokens": 751,
+          "prompt_tokens": 227,
+          "total_tokens": 978,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 227,
+          "prompt_ms": 296.351,
+          "prompt_per_token_ms": 1.305511013215859,
+          "prompt_per_second": 765.9835802814905,
+          "predicted_n": 751,
+          "predicted_ms": 15359.757,
+          "predicted_per_token_ms": 20.479675999999998,
+          "predicted_per_second": 48.8288974884173
+        },
+        "finish_reason": "stop",
+        "output": "/root/minimax-node/outputs/assistant360/qwen35-27b-q4-k-m-nothink-public-run1.txt",
+        "characters": 1562,
+        "gpu": "16744, 97"
+      },
+      {
+        "repeat": 2,
+        "ttft_seconds": 0.5296767018735409,
+        "total_seconds": 15.866041127592325,
+        "usage": {
+          "completion_tokens": 751,
+          "prompt_tokens": 227,
+          "total_tokens": 978,
+          "prompt_tokens_details": {
+            "cached_tokens": 223
+          }
+        },
+        "timings": {
+          "cache_n": 223,
+          "prompt_n": 4,
+          "prompt_ms": 146.111,
+          "prompt_per_token_ms": 36.52775,
+          "prompt_per_second": 27.376446674103935,
+          "predicted_n": 751,
+          "predicted_ms": 15335.644,
+          "predicted_per_token_ms": 20.447525333333335,
+          "predicted_per_second": 48.90567360588183
+        },
+        "finish_reason": "stop",
+        "output": "/root/minimax-node/outputs/assistant360/qwen35-27b-q4-k-m-nothink-public-run2.txt",
+        "characters": 1562,
+        "gpu": "16744, 37"
+      }
+    ],
+    "load_seconds": 5.080303680151701
+  },
+  {
+    "model": {
+      "id": "qwen38-27b-q3-k-m",
+      "name": "Qwen3.8-27B Q3_K_M",
+      "path": "/.autodl-model/data/7b/ce/49/7bce49356c7bc3522ec102c7d1fd5182"
+    },
+    "command": [
+      "/root/minimax-node/vendor/clone-llama/llama-server",
+      "-m",
+      "/.autodl-model/data/7b/ce/49/7bce49356c7bc3522ec102c7d1fd5182",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "42283",
+      "--alias",
+      "qwen38-27b-q3-k-m",
+      "-c",
+      "8192",
+      "-ngl",
+      "999",
+      "--device",
+      "CUDA0",
+      "--fit",
+      "off",
+      "--parallel",
+      "1",
+      "--threads",
+      "8",
+      "--no-warmup",
+      "--reasoning-budget",
+      "0"
+    ],
+    "runs": [
+      {
+        "repeat": 1,
+        "ttft_seconds": 0.41914721578359604,
+        "total_seconds": 16.804963406175375,
+        "usage": {
+          "completion_tokens": 915,
+          "prompt_tokens": 227,
+          "total_tokens": 1142,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 227,
+          "prompt_ms": 407.606,
+          "prompt_per_token_ms": 1.7956211453744493,
+          "prompt_per_second": 556.910349700446,
+          "predicted_n": 915,
+          "predicted_ms": 16385.15,
+          "predicted_per_token_ms": 17.926859956236324,
+          "predicted_per_second": 55.782217434689336
+        },
+        "finish_reason": "stop",
+        "output": "/root/minimax-node/outputs/assistant360/qwen38-27b-q3-k-m-run1.txt",
+        "characters": 1797,
+        "gpu": "14094, 73"
+      },
+      {
+        "repeat": 2,
+        "ttft_seconds": 0.5632765665650368,
+        "total_seconds": 16.984797414392233,
+        "usage": {
+          "completion_tokens": 915,
+          "prompt_tokens": 227,
+          "total_tokens": 1142,
+          "prompt_tokens_details": {
+            "cached_tokens": 223
+          }
+        },
+        "timings": {
+          "cache_n": 223,
+          "prompt_n": 4,
+          "prompt_ms": 162.376,
+          "prompt_per_token_ms": 40.594,
+          "prompt_per_second": 24.634182391486426,
+          "predicted_n": 915,
+          "predicted_ms": 16420.932,
+          "predicted_per_token_ms": 17.96600875273523,
+          "predicted_per_second": 55.660665302066896
+        },
+        "finish_reason": "stop",
+        "output": "/root/minimax-node/outputs/assistant360/qwen38-27b-q3-k-m-run2.txt",
+        "characters": 1797,
+        "gpu": "14094, 40"
+      }
+    ],
+    "load_seconds": 17.46380566060543
+  },
+  {
+    "model": {
+      "id": "qwen38-27b-q8-0",
+      "name": "Qwen3.8-27B Q8_0",
+      "path": "/.autodl-model/data/fe/a1/49/fea14983d80c2f78f9a8278ee9e71037"
+    },
+    "command": [
+      "/root/minimax-node/vendor/clone-llama/llama-server",
+      "-m",
+      "/.autodl-model/data/fe/a1/49/fea14983d80c2f78f9a8278ee9e71037",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "45487",
+      "--alias",
+      "qwen38-27b-q8-0",
+      "-c",
+      "8192",
+      "-ngl",
+      "999",
+      "--device",
+      "CUDA0",
+      "--fit",
+      "off",
+      "--parallel",
+      "1",
+      "--threads",
+      "8",
+      "--no-warmup",
+      "--reasoning-budget",
+      "0"
+    ],
+    "runs": [
+      {
+        "repeat": 1,
+        "ttft_seconds": 0.38092461600899696,
+        "total_seconds": 30.664980940520763,
+        "usage": {
+          "completion_tokens": 944,
+          "prompt_tokens": 227,
+          "total_tokens": 1171,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 227,
+          "prompt_ms": 359.523,
+          "prompt_per_token_ms": 1.5838017621145375,
+          "prompt_per_second": 631.3921501545103,
+          "predicted_n": 944,
+          "predicted_ms": 30283.787,
+          "predicted_per_token_ms": 32.114302226935315,
+          "predicted_per_second": 31.13877402453002
+        },
+        "finish_reason": "stop",
+        "output": "/root/minimax-node/outputs/assistant360/qwen38-27b-q8-0-run1.txt",
+        "characters": 1663,
+        "gpu": "27628, 98"
+      },
+      {
+        "repeat": 2,
+        "ttft_seconds": 0.5690955519676208,
+        "total_seconds": 30.91884806752205,
+        "usage": {
+          "completion_tokens": 944,
+          "prompt_tokens": 227,
+          "total_tokens": 1171,
+          "prompt_tokens_details": {
+            "cached_tokens": 223
+          }
+        },
+        "timings": {
+          "cache_n": 223,
+          "prompt_n": 4,
+          "prompt_ms": 171.015,
+          "prompt_per_token_ms": 42.75375,
+          "prompt_per_second": 23.38976113206444,
+          "predicted_n": 944,
+          "predicted_ms": 30349.211,
+          "predicted_per_token_ms": 32.183680805938494,
+          "predicted_per_second": 31.071647958162735
+        },
+        "finish_reason": "stop",
+        "output": "/root/minimax-node/outputs/assistant360/qwen38-27b-q8-0-run2.txt",
+        "characters": 1663,
+        "gpu": "27628, 98"
+      }
+    ],
+    "load_seconds": 36.39245264977217
+  },
+  {
+    "model": {
+      "id": "qwen38-27b-q6-k",
+      "name": "Qwen3.8-27B Q6_K",
+      "path": "/.autodl-model/data/43/10/3c/43103cbafbfb3bd17aea86fcc0356d9e"
+    },
+    "command": [
+      "/root/minimax-node/vendor/clone-llama/llama-server",
+      "-m",
+      "/.autodl-model/data/43/10/3c/43103cbafbfb3bd17aea86fcc0356d9e",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "33679",
+      "--alias",
+      "qwen38-27b-q6-k",
+      "-c",
+      "8192",
+      "-ngl",
+      "999",
+      "--device",
+      "CUDA0",
+      "--fit",
+      "off",
+      "--parallel",
+      "1",
+      "--threads",
+      "8",
+      "--no-warmup",
+      "--reasoning-budget",
+      "0"
+    ],
+    "runs": [
+      {
+        "repeat": 1,
+        "ttft_seconds": 0.34129755571484566,
+        "total_seconds": 27.51242433860898,
+        "usage": {
+          "completion_tokens": 1064,
+          "prompt_tokens": 227,
+          "total_tokens": 1291,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 227,
+          "prompt_ms": 335.219,
+          "prompt_per_token_ms": 1.4767356828193832,
+          "prompt_per_second": 677.1692535327651,
+          "predicted_n": 1064,
+          "predicted_ms": 27170.671,
+          "predicted_per_token_ms": 25.560367826904983,
+          "predicted_per_second": 39.12306766365836
+        },
+        "finish_reason": "stop",
+        "output": "/root/minimax-node/outputs/assistant360/qwen38-27b-q6-k-run1.txt",
+        "characters": 1986,
+        "gpu": "21282, 89"
+      },
+      {
+        "repeat": 2,
+        "ttft_seconds": 0.5279433913528919,
+        "total_seconds": 27.662309285253286,
+        "usage": {
+          "completion_tokens": 1064,
+          "prompt_tokens": 227,
+          "total_tokens": 1291,
+          "prompt_tokens_details": {
+            "cached_tokens": 223
+          }
+        },
+        "timings": {
+          "cache_n": 223,
+          "prompt_n": 4,
+          "prompt_ms": 145.825,
+          "prompt_per_token_ms": 36.45625,
+          "prompt_per_second": 27.430138865078007,
+          "predicted_n": 1064,
+          "predicted_ms": 27133.927,
+          "predicted_per_token_ms": 25.525801505174034,
+          "predicted_per_second": 39.176047020396275
+        },
+        "finish_reason": "stop",
+        "output": "/root/minimax-node/outputs/assistant360/qwen38-27b-q6-k-run2.txt",
+        "characters": 1986,
+        "gpu": "21282, 98"
+      }
+    ],
+    "load_seconds": 28.65864109992981
+  },
+  {
+    "model": {
+      "id": "qwen38-27b-q4-k-m",
+      "name": "Qwen3.8-27B Q4_K_M",
+      "path": "/.autodl-model/data/8c/4d/cb/8c4dcbef6f69b16a2ca5bc1970067fa9"
+    },
+    "command": [
+      "/root/minimax-node/vendor/clone-llama/llama-server",
+      "-m",
+      "/.autodl-model/data/8c/4d/cb/8c4dcbef6f69b16a2ca5bc1970067fa9",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "41051",
+      "--alias",
+      "qwen38-27b-q4-k-m",
+      "-c",
+      "8192",
+      "-ngl",
+      "999",
+      "--device",
+      "CUDA0",
+      "--fit",
+      "off",
+      "--parallel",
+      "1",
+      "--threads",
+      "8",
+      "--no-warmup",
+      "--reasoning-budget",
+      "0"
+    ],
+    "runs": [
+      {
+        "repeat": 1,
+        "ttft_seconds": 0.40938980504870415,
+        "total_seconds": 21.587658889591694,
+        "usage": {
+          "completion_tokens": 1024,
+          "prompt_tokens": 227,
+          "total_tokens": 1251,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 227,
+          "prompt_ms": 395.315,
+          "prompt_per_token_ms": 1.74147577092511,
+          "prompt_per_second": 574.2256175455017,
+          "predicted_n": 1024,
+          "predicted_ms": 21177.359,
+          "predicted_per_token_ms": 20.701230694037147,
+          "predicted_per_second": 48.306306749581005
+        },
+        "finish_reason": "stop",
+        "output": "/root/minimax-node/outputs/assistant360/qwen38-27b-q4-k-m-run1.txt",
+        "characters": 1987,
+        "gpu": "17014, 23"
+      },
+      {
+        "repeat": 2,
+        "ttft_seconds": 0.5397895537316799,
+        "total_seconds": 21.768097184598446,
+        "usage": {
+          "completion_tokens": 1024,
+          "prompt_tokens": 227,
+          "total_tokens": 1251,
+          "prompt_tokens_details": {
+            "cached_tokens": 223
+          }
+        },
+        "timings": {
+          "cache_n": 223,
+          "prompt_n": 4,
+          "prompt_ms": 150.057,
+          "prompt_per_token_ms": 37.51425,
+          "prompt_per_second": 26.656537182537306,
+          "predicted_n": 1024,
+          "predicted_ms": 21227.78,
+          "predicted_per_token_ms": 20.75051808406647,
+          "predicted_per_second": 48.19156784176207
+        },
+        "finish_reason": "stop",
+        "output": "/root/minimax-node/outputs/assistant360/qwen38-27b-q4-k-m-run2.txt",
+        "characters": 1987,
+        "gpu": "17014, 90"
+      }
+    ],
+    "load_seconds": 23.685393396764994
+  }
+]

@@ -213,6 +213,9 @@ def _lmstudio_runtime():
 
 
 def runtime():
+    if os.name != 'nt':
+        from .linux_assistant import runtime as linux_runtime
+        return linux_runtime(ROOT_DIR)
     rtx = gpu_runtime.rtx_names()
     if rtx:
         return gpu_runtime.runtime(ROOT, rtx) if _verified(gpu_runtime.ASSET_ID) else None
@@ -226,6 +229,8 @@ def runtime():
 
 
 def runtime_asset():
+    if os.name != 'nt':
+        return 'linux-native'
     return gpu_runtime.ASSET_ID if gpu_runtime.rtx_names() else "llama-runtime"
 
 
@@ -290,7 +295,7 @@ def add_directory(value):
         _write(ROOT / "directories.json", {"directories": paths})
 
 
-def gguf_info(path):
+def gguf_info(path, *, include_template=False):
     """读取 GGUF 的基础元数据，不把投影器、嵌入模型或残缺文件列为助手模型。"""
     with path.open("rb") as file:
         if file.read(4) != b"GGUF":
@@ -301,10 +306,13 @@ def gguf_info(path):
             if len(raw) != size:
                 raise ValueError("GGUF 文件不完整")
             return struct.unpack(fmt, raw)[0]
-        def string():
+        def string(skip=False):
             size = read("<Q")
             if size > 16 * 1024**2:
                 raise ValueError("GGUF 元数据超出范围")
+            if skip:
+                file.seek(size, 1)
+                return None
             value = file.read(size)
             if len(value) != size:
                 raise ValueError("GGUF 元数据不完整")
@@ -312,7 +320,7 @@ def gguf_info(path):
         formats = {0:"<B",1:"<b",2:"<H",3:"<h",4:"<I",5:"<i",6:"<f",7:"<?",10:"<Q",11:"<q",12:"<d"}
         def value(kind, skip=False):
             if kind == 8:
-                return string()
+                return string(skip)
             if kind == 9:
                 subtype, length = read("<I"), read("<Q")
                 if length > 2000000 or subtype == 9:
@@ -332,11 +340,10 @@ def gguf_info(path):
         info = {}
         for _ in range(count):
             key, kind = string(), read("<I")
-            # 基础架构信息位于词表之前，避免读取数十万条词表。
-            if key.startswith("tokenizer.") and info.get("general.architecture"):
-                break
-            item = value(kind)
-            if key.startswith("general.") or key.endswith("context_length"):
+            wanted = (key.startswith('general.') or key.endswith('context_length')
+                      or include_template and key == 'tokenizer.chat_template')
+            item = value(kind, skip=not wanted)
+            if wanted:
                 info[key] = item
         if file.tell() >= path.stat().st_size or path.stat().st_size < 1024**2:
             raise ValueError("GGUF 模型不完整")
@@ -385,6 +392,9 @@ def _directory_models(refresh=False):
 
 def catalog(refresh=False):
     directory_rows = _directory_models(refresh)
+    if os.name != 'nt':
+        from .linux_assistant import models as public_models
+        directory_rows = [*public_models(ROOT_DIR, gguf_info, refresh), *directory_rows]
     rows = []
     with _lock:
         # 安装结果和下载状态取自同一次快照，避免刚校验完成时页面失去轮询信号。
@@ -396,6 +406,8 @@ def catalog(refresh=False):
             for owner in task["owners"]
         }
         for asset_id, spec in ASSETS.items():
+            if os.name != 'nt':
+                continue
             kind = spec.get("kind", "llama")
             if kind == "runtime" and asset_id != needed_runtime:
                 continue
@@ -458,6 +470,11 @@ def ready_models():
 
 
 def get_model(model_id):
+    if os.name != 'nt' and str(model_id).startswith('public-gguf-'):
+        from .linux_assistant import models as public_models
+        row = next((row for row in public_models(ROOT_DIR, gguf_info) if row['id'] == model_id), None)
+        if row:
+            return row
     if model_id in ASSETS and not ASSETS[model_id].get("kind"):
         if not _verified(model_id):
             raise ValueError("本地模型未下载完整或校验失效，请到助手模型管理重新下载")

@@ -1,0 +1,87 @@
+{
+  "selected": {
+    "id": "public-gguf-aa4278b74b361b0fbce7",
+    "name": "Qwen3.5 27B · 微调 6ebcfe1e · Q4_K_M",
+    "path": "/.autodl-model/data/2d/28/76/2d28763dd20466374449a42072a3c4db",
+    "size": 16547395456,
+    "architecture": "qwen35",
+    "source": "平台公共模型库",
+    "engine": "llama",
+    "ready": true,
+    "reason": "",
+    "downloadable": false,
+    "downloaded": true,
+    "deletable": false,
+    "managed_copy": false,
+    "recommended": false,
+    "version_group": "qwen3.5-27b-public",
+    "version": "Q4_K_M",
+    "dependencies": [],
+    "supports_vision": false,
+    "metadata": {
+      "general.architecture": "qwen35",
+      "general.type": "model",
+      "general.name": "6ebcfe1e24771daec7f2d43e020633e6cad985b4",
+      "general.finetune": "6ebcfe1e24771daec7f2d43e020633e6cad985b4",
+      "general.size_label": "27B",
+      "general.license": "apache-2.0",
+      "general.base_model.count": 1,
+      "general.base_model.0.name": "Qwen3.5 27B",
+      "general.base_model.0.organization": "Unsloth",
+      "general.base_model.0.repo_url": "https://huggingface.co/unsloth/Qwen3.5-27B",
+      "general.tags": null,
+      "general.languages": null,
+      "qwen35.context_length": 262144,
+      "general.quantization_version": 2,
+      "general.file_type": 15
+    }
+  },
+  "model_count": 16,
+  "discovery_seconds": 16.577048946172,
+  "runtime": {
+    "path": "/root/minimax-node/vendor/clone-llama/llama-server",
+    "source": "Linux CUDA 推理组件",
+    "gpu": true,
+    "require_gpu": true,
+    "device": "CUDA0",
+    "device_name": "NVIDIA GeForce RTX 4090"
+  },
+  "stage_providers": {
+    "providers": [
+      {
+        "id": "local-assistant-linux",
+        "name": "Linux 公共库 Qwen3.5 27B",
+        "default_model": "public-gguf-aa4278b74b361b0fbce7",
+        "chat_models": [
+          "public-gguf-aa4278b74b361b0fbce7",
+          "public-gguf-a3154d9a5030beb266fa",
+          "public-gguf-f8264c8f6eabbd403ca7",
+          "public-gguf-e815b49e588a2162f04e",
+          "public-gguf-398b02a173f1535aaaea",
+          "public-gguf-71e8073b40e54aab53e1",
+          "public-gguf-705817b5aba3afda74b3",
+          "public-gguf-c6cda02e6b648df4dee1",
+          "public-gguf-453270e18c28b0adf040",
+          "public-gguf-fd29ee0683c562f21463",
+          "public-gguf-b45b8b467213f598eba3",
+          "public-gguf-4a41302767f9d2aa42f5",
+          "public-gguf-272dece1657c4623e62d",
+          "public-gguf-959da685c8f5bfddfac0",
+          "public-gguf-02d1d2e02232699b0649",
+          "public-gguf-eff5bcf40531d77ad3e0"
+        ]
+      },
+      {
+        "id": "49cd9446-881b-4023-bc6c-764182bcf2de",
+        "name": "A01",
+        "default_model": "deepseek-flash",
+        "chat_models": [
+          "deepseek-flash"
+        ]
+      }
+    ],
+    "default_provider_ids": {
+      "chat": "local-assistant-linux"
+    }
+  }
+}

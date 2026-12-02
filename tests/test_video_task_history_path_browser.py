@@ -277,8 +277,10 @@ def test_lan_video_card_replaces_archived_execution_copy():
         server.shutdown()
         server.server_close()
 
-@pytest.mark.parametrize("cold", [False, True])
-def test_archived_video_uses_local_bytes_and_shows_saved_cluster_result(cold):
+@pytest.mark.parametrize('route_case', ['online', 'cold', 'offline', 'unreachable', 'resume'])
+def test_archived_video_uses_local_bytes_and_shows_saved_result(route_case):
+    cold = route_case == 'cold'
+    remote = route_case in ('online', 'cold', 'resume')
     from hashlib import sha256
     from urllib.parse import urlsplit
 
@@ -302,11 +304,13 @@ def test_archived_video_uses_local_bytes_and_shows_saved_cluster_result(cold):
             def api(route):
                 request=route.request
                 path=urlsplit(request.url).path
-                if path=='/api/lan/info':
+                if path=='/api/lan/upscale/availability':
+                    assert route_case != 'resume', '恢复集群任务不能重新选择本机'
+                    if route_case=='unreachable': return route.abort('connectionrefused')
                     if probe['reject']:
                         probe['reject']=False
                         return route.abort('connectionrefused')
-                    return route.fulfill(json={'server_enabled':True,'device_id':'server'})
+                    return route.fulfill(json={'remote_available':remote})
                 if path=='/api/lan/local/state':
                     return route.fulfill(json={'server_enabled':True,'device_id':'server','devices':[],
                                                'assistant':{'enabled':False}})
@@ -343,15 +347,22 @@ def test_archived_video_uses_local_bytes_and_shows_saved_cluster_result(cold):
             page.wait_for_function("!!localStorage.getItem('minimax-page')")
             page.locator('.dock [data-target="workbench"]').click()
             card=page.locator('.task-card[data-job-id="archived-video"]')
+            if route_case == 'resume':
+                page.evaluate("""() => localStorage.setItem('minimax-upscale-records', JSON.stringify([{
+                    sourceId:'archived-video',status:'failed',fromArchive:true,nodeBase:location.origin,
+                    requestId:'already-submitted',taskId:'cluster-upscale'
+                }]))""")
             if cold:
                 page.evaluate('window.MinimaxLan = undefined')
                 probe['reject']=True
             card.get_by_role('button',name='生成超分').click()
             expect(card.get_by_role('button',name='2× 超分',exact=True)).to_be_visible(timeout=12000)
-            assert requests==['upload','submit']
-            assert page.evaluate('window.__archiveServiceStarts')==int(cold)
+            assert requests == (['upload','submit'] if remote and route_case != 'resume' else [])
+            if not remote:
+                assert page.evaluate('window.__upscaleSource') == 'saved.mp4'
+            assert page.evaluate('window.__archiveServiceStarts')==int(cold or route_case=='unreachable')
             saved=page.evaluate("JSON.parse(localStorage.getItem('minimax-upscale-records'))[0]")
-            assert saved['path']=='C:/fixture/saved-2x.mp4' and saved['status']=='done'
+            assert saved['path'].endswith('/saved-2x.mp4') and saved['status']=='done'
             expect(page.locator('.task-list .task-card')).to_have_count(1)
             expect(card).to_contain_text('已完成')
             expect(card).to_contain_text('saved.mp4')

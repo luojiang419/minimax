@@ -605,6 +605,15 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
             info['enabled'] = info['optimization_enabled']
         return info
 
+    @router.get('/upscale/availability')
+    async def upscale_availability():
+        nodes = [node for node in runtime.execution_nodes() if node['base_url']]
+        infos = await asyncio.gather(*(asyncio.to_thread(runtime.node_info, node) for node in nodes))
+        # 忙碌算力仍在集群排队；旧版纯生成 API 不支持超分。
+        return {'remote_available': any(info.get('compute_enabled') and not info.get('generation_api')
+                                        and info.get('device_id') != runtime.config.data['device_id']
+                                        for info in infos)}
+
     @router.get('/queue')
     def queue():
         return {'items': sorted([*runtime.broker.rows(), *runtime.direct.rows()], key=lambda item: item['created_at'])}

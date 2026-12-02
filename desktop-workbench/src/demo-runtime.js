@@ -1403,40 +1403,55 @@ function lanVideoWorkId(work) {
   return /^\/api\/lan\/works\/([a-f0-9-]+)\/file$/.exec(work.output || '')?.[1];
 }
 
+async function archivedUpscaleEndpoint(signal) {
+  const probe = () => fetch(LOCAL_API+'/api/lan/upscale/availability', {
+    signal:combineAbortSignals([signal, AbortSignal.timeout(30000)]), cache:'no-store',
+  });
+  try {
+    await ensureLocalEndpoint(false,true);
+    let response;
+    try { response = await probe(); }
+    catch (error) {
+      signal.throwIfAborted();
+      await invoke('start_aux_service');
+      await ensureLocalEndpoint(true,true);
+      response = await probe();
+    }
+    return response.ok && (await response.json()).remote_available ? LOCAL_API : '';
+  } catch (error) {
+    signal.throwIfAborted();
+    return '';
+  }
+}
+
 async function upscaleWork(job) {
   if (job.localPath && !window.MinimaxBrowser) {
     job = remoteArchive.rows().find(row => row.kind === 'video' && row.localPath === job.localPath) || job;
   }
   if (runningUpscales.has(job.id) || !(job.output || job.localPath)) return;
   const fromArchive = archivedUpscale(job);
-  if (fromArchive && !(window.MinimaxLan?.server_enabled || connectedLan())) {
-    await ensureLocalEndpoint(false,true);
-    const probe = () => fetch(LOCAL_API+'/api/lan/info', {signal:AbortSignal.timeout(2500)});
-    const response = await probe().catch(async () => {
-      await invoke('start_aux_service');
-      await ensureLocalEndpoint(true,true);
-      return probe();
-    });
-    if (!response.ok || !(await response.json()).server_enabled) {
-      throw new Error('请先连接集群服务器或启用本机集群服务器');
-    }
-  }
-  if (runningUpscales.has(job.id)) return;
   const controller = new AbortController();
   const {signal} = controller;
   runningUpscales.set(job.id, controller);
-  const nodeBase = upscaleBase(job);
-  const saved = upscaleRecord(job.id);
-  const previous = nodeBase && saved && (!saved.nodeBase || saved.nodeBase === nodeBase) &&
-    (saved.status === 'running' || fromArchive && saved.status === 'failed' && saved.requestId && !saved.taskFailed) ? saved : null;
-  const record = {...previous, sourceId:job.id, status:'running', nodeBase,fromArchive,
-    requestId:nodeBase ? previous?.requestId || crypto.randomUUID() : undefined,
-    createdAt:previous?.createdAt || Date.now()};
-  saveUpscaleRecord(record);
-  sendCloneState();
-  runtime.taskSignature = '';
-  loadTasks().catch(() => {});
+  let record;
   try {
+    const saved = upscaleRecord(job.id);
+    let nodeBase = upscaleBase(job);
+    if (fromArchive) {
+      // 已经发给集群的请求沿用原回执，避免切换路径重复执行。
+      const resume = saved?.nodeBase && saved.requestId && !saved.taskFailed &&
+        (saved.status === 'running' || saved.status === 'failed' && (saved.taskId || saved.phase === 'submitting'));
+      nodeBase = resume ? saved.nodeBase : await archivedUpscaleEndpoint(signal);
+    }
+    const previous = nodeBase && saved && (!saved.nodeBase || saved.nodeBase === nodeBase) &&
+      (saved.status === 'running' || fromArchive && saved.status === 'failed' && saved.requestId && !saved.taskFailed) ? saved : null;
+    record = {...previous, sourceId:job.id, status:'running', nodeBase,fromArchive,
+      requestId:nodeBase ? previous?.requestId || crypto.randomUUID() : undefined,
+      createdAt:previous?.createdAt || Date.now()};
+    saveUpscaleRecord(record);
+    sendCloneState();
+    runtime.taskSignature = '';
+    loadTasks().catch(() => {});
     if (nodeBase) {
       const sourceFilename = taskVideoName(job);
       const workId = lanVideoWorkId(job);
@@ -1458,6 +1473,8 @@ async function upscaleWork(job) {
           const file = new File([await response.blob()], sourceFilename, {type:'video/mp4'});
           const material = await uploadLanMaterial(nodeBase,file,signal);
           source = {material_sha256:material.sha256};
+          record.phase = 'submitting';
+          saveUpscaleRecord(record);
         }
         const started = await request('/api/upscale', {method:'POST',headers:{'Content-Type':'application/json'},
           body:JSON.stringify({...source,request_id:record.requestId})});
@@ -1507,7 +1524,8 @@ async function upscaleWork(job) {
       saveUpscaleRecord({sourceId:job.id,status:'deferred',createdAt:Date.now()});
       return;
     }
-    let sourceFilename = job.cloud ? job.filename : decodeURIComponent(job.output.split('/').pop());
+    let sourceFilename = fromArchive ? job.localPath.split(/[\\/]/).pop()
+      : job.cloud ? job.filename : decodeURIComponent(job.output.split('/').pop());
     if (job.cloud && job.output.startsWith('https://')) {
       const localPath = await invoke('cloud_h3_download', {taskId:job.id,url:job.output,filename:job.filename || null});
       sourceFilename = localPath.split(/[\\/]/).pop();
@@ -1522,7 +1540,7 @@ async function upscaleWork(job) {
     sendCloneState();
   } catch (error) {
     if (!signal.aborted) {
-      saveUpscaleRecord({...record,status:'failed',error:String(error)});
+      if (record) saveUpscaleRecord({...record,status:'failed',error:String(error)});
       notifyError(error);
     }
   } finally {

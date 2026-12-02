@@ -612,11 +612,21 @@ def test_uploaded_upscale_waits_for_cloud_and_publishes_local_copy(devices):
     source = server['root'].parent / 'sample.mp4'
     data = source.read_bytes()
     digest = hashlib.sha256(data).hexdigest()
-    (server['root']/'config/control-panel-settings.json').write_text(json.dumps({
+    route = server['url']+'/api/lan/upscale/availability'
+    assert httpx.get(route).raise_for_status().json() == {'remote_available':False}
+    panel = server['root']/'config/control-panel-settings.json'
+    panel.write_text(json.dumps({'compute_nodes': [
+        {'address':f'http://127.0.0.1:{free_port()}', 'enabled':True},
+        {'address':worker['url'], 'enabled':False},
+    ]}), encoding='utf-8')
+    assert httpx.get(route).raise_for_status().json() == {'remote_available':False}
+    panel.write_text(json.dumps({
         'compute_nodes': [{'address': worker['url'], 'name': 'cloud-upscale', 'enabled': True}]
     }), encoding='utf-8')
     with httpx.Client(base_url=server['url'], trust_env=False, timeout=10) as client:
+        assert client.get(route).raise_for_status().json() == {'remote_available':True}
         httpx.post(worker['url']+'/test/busy').raise_for_status()
+        assert client.get(route).raise_for_status().json() == {'remote_available':True}
         client.put('/api/lan/materials/'+digest,params={'filename':'archived.mp4'},content=data).raise_for_status()
         payload = {'material_sha256':digest,'request_id':'uploaded-upscale'}
         assert client.post('/api/upscale',json=payload).raise_for_status().json()['task_id']=='uploaded-upscale'

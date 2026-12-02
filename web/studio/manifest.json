@@ -109,7 +109,7 @@
   "image-studio/task-time.js": "ee482c09d0fe1b4d128d32619372811f8cf8419ef85a27a21a43507f3a53468e",
   "image-studio/viewport.js": "a35b43788faac8799321baf3af154b6f92789d7376a78066d3f6d26c48b280b8",
   "image-studio/workflow-selector.js": "0dc593cda3dc3cff6b387491c685268ecd14b9cf3f20e320277bedb9546fc306",
-  "index.html": "957df632687a87a8c8df5a643e05f37796951a52fd0399f5c16a19c387fb955d",
+  "index.html": "01340da9465342557a889d0aeca8230018e3d3690a8eeeb2642e88df87c8ef06",
   "interval-editor.css": "46f6ad50425344ed1fe54763ed5eab3c668de79b8ce56e1db195ac65b1c4997b",
   "interval-editor.js": "1204a7de29a26f7c534ad0556f34c6b7b3fabdc9df5a7b45971e04355efeb6f5",
   "interval-plan.js": "fe7319ff6c02b397033b3ffcd6b60231da2c8157798d6d4910f71fc3707af0c6",
@@ -298,5 +298,8 @@
   "workflow-catalog.js": "ae1d4c975ecfc4deb7194cf83f6474328618a74ad56a35e8ed33fbdf3510229c",
   "workflow-choices.js": "56d55cf33843a9ff907a5dfd7ad53cc4edcb4e2f6186e7478b9449e6efe2b16d",
   "workflow-picker.css": "df79e84aec127aa4b929998d6c54f126a86af25d27377d316fda3a570b5e0a15",
-  "workflow-picker.js": "d296707badedbf432b444b251125c4d5e7cc4847e79d90be2389a8c9e5d2673c"
+  "workflow-picker.js": "d296707badedbf432b444b251125c4d5e7cc4847e79d90be2389a8c9e5d2673c",
+  "studio/api-catalog.css": "e63f64d9d00a07d6d7605fa463b65770edf65d1a1da180a31d83fc1b80fec2ab",
+  "studio/api-catalog.js": "037330769a88df0cc3d055d73add594e3d7a6f73128e95b0e2dce509db76afe6",
+  "studio/agent-api.md": "1d39f6291277ec1366febfffe59ee698a319032c53aed1200ec3afee34dcf073"
 }

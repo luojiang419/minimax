@@ -195,7 +195,7 @@ function browserControls() {
     const panes = root.querySelectorAll('[data-setting-pane]:not([data-setting-pane="window"], [data-setting-pane="appearance"])');
     for (const pane of panes) {
       for (const scope of [pane, pane.shadowRoot]) {
-        scope?.querySelectorAll('button:not(.about-contact-copy), input, select, textarea').forEach(control => {control.disabled = true;});
+        scope?.querySelectorAll('button:not(.about-contact-copy, #open-api-catalog), input, select, textarea').forEach(control => {control.disabled = true;});
       }
     }
   }

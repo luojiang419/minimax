@@ -3632,6 +3632,10 @@
                 </div>
                 <button class="secondary settings-view-addresses" type="button">查看地址</button>
               </div>
+              <button class="setting" type="button" id="open-api-catalog" aria-haspopup="dialog" aria-controls="api-catalog">
+                <span><strong>API 接口列表</strong><small>查看智能体可调用的工作台接口，下载接入文档</small></span>
+                <span class="api-catalog-action" aria-hidden="true">查看接口 <span>›</span></span>
+              </button>
             </section>
           </div>
 
@@ -4352,4 +4356,14 @@
   <script type="module" src="./demo-runtime.js?v=upscale-task-list-20261201"></script>
   <script type="module" src="./updater-ui.js?v=20261017-shared-motion"></script>
 </div>
+  <dialog id="api-catalog" aria-labelledby="api-catalog-title">
+    <header>
+      <div><h2 id="api-catalog-title">API 接口列表</h2><p>工作台常用接口</p></div>
+      <a class="api-download" href="./agent-api.md" download="工作台 API 调用文档.md">下载 API 文档 <span aria-hidden="true">↓</span></a>
+      <form method="dialog"><button type="submit" aria-label="关闭接口列表" autofocus>×</button></form>
+    </header>
+    <div class="api-groups"></div>
+  </dialog>
+  <link rel="stylesheet" href="./api-catalog.css">
+  <script type="module" src="./api-catalog.js"></script>
 </body></html>

@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0,str(ROOT))
 FILES = (
+    'api-catalog.js', 'api-catalog.css',
     'local-assistant.js', 'local-assistant.css', 'local-assistant-downloads.js',
     'video-source-editor.js', 'video-source-editor.css', 'clone-center/clip-timeline.js',
     'compute-pool.js', 'compute-pool.css',
@@ -75,6 +76,7 @@ def desktop_outputs(root: Path = ROOT) -> dict[Path, bytes]:
     from scripts.shot_dependencies import load_manifest,client_manifest
     data[source/'shot-model-manifest.js']=client_manifest(load_manifest(root))
     data[source / 'image-studio/task-time.js'] = (source / 'task-time.js').read_bytes()
+    data[source / 'agent-api.md'] = (root / 'API文档-局域网调用.md').read_text(encoding='utf-8').encode('utf-8')
     data[source / 'index.html'] = desktop_document(root).encode('utf-8')
     data[source / 'workflow-catalog.js'] = workflow_catalog(root)
     return data
@@ -86,6 +88,7 @@ def outputs(root: Path = ROOT) -> dict[Path, bytes]:
     from scripts.shot_dependencies import load_manifest,client_manifest
     generated=client_manifest(load_manifest(root))
     data = {web / 'studio' / name: generated if name=='shot-model-manifest.js' else (source / name).read_text(encoding='utf-8').encode('utf-8') for name in FILES}
+    data[web / 'studio/agent-api.md'] = (root / 'API文档-局域网调用.md').read_text(encoding='utf-8').encode('utf-8')
     data[web / 'studio/workflow-catalog.js'] = data[web / 'workflow-catalog.js'] = workflow_catalog(root)
     for path in (source / 'vendor/batch-documents').iterdir():
         if path.is_file():

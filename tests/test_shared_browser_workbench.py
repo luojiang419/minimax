@@ -387,16 +387,157 @@ def test_same_workbench_on_desktop_and_mobile(studio,width,height):
     assert not dialogs,dialogs
 
 
-def test_browser_has_no_settings_page_or_configuration_writes(studio):
+def test_browser_can_browse_all_settings_without_configuration_writes(studio):
     page,_,data,errors,dialogs=install(studio,admin=False)
-    expect(page.locator('.dock [data-target="settings"]')).to_be_hidden()
-    expect(page.locator('.page[data-page="settings"]')).to_be_hidden()
-    page.evaluate('localStorage.setItem("minimax-page","settings")')
+    page.locator('.dock [data-target="settings"]').click()
+    expect(page.locator('[data-setting="generation"]')).to_have_attribute('aria-current','page')
+    expect(page.locator('[data-setting-pane="engine"]')).to_be_visible()
+    expect(page.locator('.performance-default-steps')).to_have_value('12')
+    expect(page.locator('.performance-default-steps')).to_be_disabled()
+    for group in ('connection','cluster','lan','assistant','assistant-models','api-config',
+                  'qwen-api','files','upload-cache','app','diagnostics'):
+        page.locator(f'[data-setting="{group}"]').click()
+        expect(page.locator(f'[data-setting="{group}"]')).to_have_attribute('aria-current','page')
+    about=page.locator('[data-setting-pane="about"]')
+    expect(about.get_by_role('heading',name='开发者',exact=True)).to_be_visible()
+    expect(about.get_by_text('江凯绅 Leo.J',exact=True)).to_be_visible()
+    expect(about.get_by_role('link',name='15085152352')).to_have_attribute('href','tel:15085152352')
+    page.evaluate("navigator.clipboard.writeText = async text => { window.copiedContact = text; }")
+    copy=about.get_by_role('button',name='复制联系方式')
+    copy.click()
+    expect(copy).to_have_text('已复制')
+    assert page.evaluate('window.copiedContact')=='15085152352'
+    expect(about.get_by_text('MiniMax H3 模型 © 2026 MiniMax',exact=True)).to_be_visible()
+    expect(page.locator('.settings-nav-group')).to_be_visible()
+    expect(page.locator('[data-setting="works-storage"],[data-setting-pane="works-storage"]')).to_have_count(0)
+    page.locator('.settings-search').fill('本机保存目录')
+    expect(page.locator('.settings-search-results')).to_contain_text('没有找到设置项')
+    page.locator('.settings-search').fill('')
+    page.locator('.settings-nav-group summary').click()
+    page.locator('[data-setting="workflows"]').click()
+    expect(page.locator('[data-setting-pane="workflows"]')).to_contain_text('工作流预设')
+    page.locator('.settings-search').fill('默认采样步数')
+    page.locator('.settings-search-results button').first.click()
+    expect(page.locator('[data-setting="generation"]')).to_have_attribute('aria-current','page')
+    page.locator('[data-setting="app"]').click()
+    page.locator('.appearance-reduce-motion').click()
+    expect(page.locator('.appearance-reduce-motion')).to_have_attribute('aria-pressed','true')
     page.reload()
-    expect(page.locator('.page[data-page="overview"]')).to_be_visible()
-    assert not any(name=='save_assistant_providers' for name,_ in data['commands'])
+    expect(page.locator('.page[data-page="settings"]')).to_be_visible()
+    expect(page.locator('[data-setting="generation"]')).to_have_attribute('aria-current','page')
+    page.locator('[data-setting="app"]').click()
+    expect(page.locator('.appearance-reduce-motion')).to_have_attribute('aria-pressed','true')
+    assert not data['commands'],data['commands']
     assert not errors,errors
     assert not dialogs,dialogs
+
+
+def test_local_works_storage_path_actions_and_save(studio):
+    page,base,_,errors=studio
+    storage={'works_directory':r'D:\作品', 'shared_directory':r'\\studio\团队作品'}
+    saves=[]
+
+    def native_page(route):
+        response=route.fetch()
+        bridge="""<script>
+        const invokeFixture=window.__TAURI__.core.invoke;
+        window.pathActions=[];
+        window.__TAURI__.core.invoke=(name,args={})=>{
+          if (name==='lan_device_identity') return Promise.resolve('desktop-fixture');
+          if (name==='pick_works_storage_directory') {
+            pathActions.push({name,...args});
+            return Promise.resolve(args.shared ? '//studio/新项目' : 'D:/项目/新作品');
+          }
+          if (name==='open_collaboration_path' || name==='open_generated_directory') pathActions.push({name,...args});
+          return invokeFixture(name,args);
+        };
+        </script>"""
+        route.fulfill(response=response,body=response.text().replace('</head>',bridge+'</head>',1))
+
+    def storage_api(route):
+        if route.request.method == 'POST':
+            saves.append(route.request.post_data_json)
+            storage.update(saves[-1])
+        route.fulfill(json=storage)
+
+    page.route('**/desktop/index.html',native_page)
+    page.route('**/api/lan/info',lambda route:route.fulfill(json={'device_id':'desktop-fixture'}))
+    page.route('**/api/lan/local/storage',storage_api)
+    page.set_viewport_size({'width':1560,'height':900})
+    page.goto(base+'/desktop/index.html')
+    page.locator('.dock [data-target="settings"]').click()
+    page.locator('.settings-search').fill('本机保存目录')
+    page.locator('.settings-search-results button').first.click()
+    local=page.get_by_label('本机保存目录',exact=True)
+    shared=page.get_by_label('其他设备访问路径',exact=True)
+    expect(local).to_have_value(storage['works_directory'])
+    expect(shared).to_have_value(storage['shared_directory'])
+    assert abs(local.bounding_box()['y'] - shared.bounding_box()['y']) < 2
+    page.get_by_role('button',name='更换本机保存目录').click()
+    expect(local).to_have_value('D:/项目/新作品')
+    page.get_by_role('button',name='打开本机保存目录').click()
+    page.get_by_role('button',name='更换其他设备访问路径').click()
+    expect(shared).to_have_value('//studio/新项目')
+    page.get_by_role('button',name='打开其他设备访问路径').click()
+    local.fill('')
+    page.get_by_role('button',name='打开本机保存目录').click()
+    shared.fill('')
+    expect(page.get_by_role('button',name='打开其他设备访问路径')).to_be_disabled()
+    assert page.evaluate('window.pathActions') == [
+        {'name':'pick_works_storage_directory','currentPath':storage['works_directory'],'shared':False},
+        {'name':'open_collaboration_path','path':'D:/项目/新作品'},
+        {'name':'pick_works_storage_directory','currentPath':storage['shared_directory'],'shared':True},
+        {'name':'open_collaboration_path','path':'//studio/新项目'},
+        {'name':'open_generated_directory'},
+    ]
+
+    page.set_viewport_size({'width':390,'height':844})
+    assert local.bounding_box()['y'] < shared.bounding_box()['y']
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    new_paths={'works_directory':r'D:\项目\长片成片\2026\制作组\最终版本',
+               'shared_directory':r'\\studio\项目\长片成片\最终版本'}
+    local.fill(new_paths['works_directory'])
+    shared.fill(new_paths['shared_directory'])
+    shared.press('Enter')
+    expect(page.locator('.works-storage-status')).to_contain_text('已保存')
+    assert saves == [new_paths]
+    assert not errors,errors
+
+
+def test_upload_cache_layout_refresh_and_clear(studio):
+    page,_,_,errors,_=install(studio)
+    usage={'count':24,'bytes':12 * 1024 ** 2}
+    requests=[]
+
+    def cache_api(route):
+        requests.append(route.request.method)
+        if route.request.method=='DELETE':
+            usage.update(count=0,bytes=0)
+        route.fulfill(json=usage)
+
+    page.route('**/api/lan/local/cache',cache_api)
+    page.set_viewport_size({'width':390,'height':844})
+    page.locator('.dock [data-target="settings"]').click()
+    page.locator('[data-setting="upload-cache"]').click()
+    panel=page.locator('[data-setting-pane="upload-cache"]')
+    count=panel.locator('[data-cache-count]')
+    size=panel.locator('[data-cache-bytes]')
+    expect(count).to_have_text('24 个')
+    expect(size).to_have_text('12.0 MB')
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+
+    usage.update(count=3,bytes=512)
+    panel.get_by_role('button',name='刷新用量').click()
+    expect(count).to_have_text('3 个')
+    expect(size).to_have_text('512 B')
+    clear=panel.get_by_role('button',name='清理上传缓存')
+    clear.click()
+    expect(count).to_have_text('0 个')
+    expect(size).to_have_text('0 B')
+    expect(panel.get_by_role('status')).to_have_text('上传缓存已清理。')
+    expect(clear).to_be_disabled()
+    assert requests==['GET','GET','DELETE']
+    assert not errors,errors
 
 
 def test_running_older_service_supports_same_ui_without_restart(studio):

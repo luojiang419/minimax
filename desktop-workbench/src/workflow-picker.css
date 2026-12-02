@@ -8,6 +8,11 @@
 .workflow-picker-menu{position:fixed;z-index:12000;overflow-y:auto;overscroll-behavior:contain;padding:6px;border:1px solid var(--line,var(--mm-line,#ffffff30));border-radius:10px;background:var(--panel,var(--mm-panel,#242424));color:var(--text,var(--mm-text,#eee));box-shadow:0 14px 45px #0006;font:12px/1.5 system-ui,sans-serif;box-sizing:border-box}
 .workflow-picker-menu[hidden]{display:none!important}
 .workflow-picker-menu-heading{padding:7px 8px 10px;color:var(--muted,#aaa);font-size:11px}
+.workflow-picker-group{margin-top:4px;border-top:1px solid var(--line,var(--mm-line,#ffffff26))}
+.workflow-picker-group-label,.workflow-picker-group-toggle{padding:7px 10px;color:var(--muted,#aaa);font:600 11px/1.5 system-ui,sans-serif}
+.workflow-picker-group-toggle{display:flex;width:100%;justify-content:space-between;border:0;border-radius:5px;background:transparent;cursor:pointer;text-align:left}
+.workflow-picker-group-toggle[aria-expanded=true] span{transform:rotate(180deg)}
+.workflow-picker-group-toggle:hover{background:color-mix(in srgb,var(--green,var(--mm-green,#79c99e)) 12%,transparent)}
 .workflow-picker-row{display:flex;align-items:center;gap:8px;padding:3px;border-radius:6px}
 .workflow-picker-row:hover,.workflow-picker-row:focus-within{background:color-mix(in srgb,var(--green,var(--mm-green,#79c99e)) 12%,transparent)}
 .workflow-picker-row.is-selected{color:var(--green,var(--mm-green,#79c99e))}

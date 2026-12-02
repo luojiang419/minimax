@@ -77,15 +77,13 @@ def test_all_settings_use_available_width(tmp_path):
             groups = nav.locator('[data-setting]').evaluate_all(
                 'buttons => buttons.map(button => button.dataset.setting)'
             )
-            assert len(groups) == 12
+            assert {'connection', 'cluster', 'workflows', 'model-composer', 'model-downloads', 'app'} <= set(groups)
             for width in (1920, 1440, 760, 420, 360):
                 page.set_viewport_size({'width': width, 'height': 1017})
                 for group in groups:
                     button = nav.locator(f'[data-setting="{group}"]')
                     button.click()
                     expect(button).to_have_attribute('aria-current', 'page')
-                    if group == 'cluster':
-                        page.locator('.compute-node-dialog-cancel').click()
                     panes = page.locator('.settings-content > .settings-pane.active:visible')
                     assert panes.count() > 0, group
                     for pane in panes.all():

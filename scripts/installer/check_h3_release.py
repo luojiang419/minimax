@@ -192,7 +192,9 @@ def validate_image_reference_routing(root: Path) -> None:
     for path, function, call in (
         (recipes, 'build', 'apply_krea_references'),
         (recipes, 'build', 'apply_zib_zit_reference'),
-        (root / 'app/workflow_center.py', 'workflows', 'specification'),
+        (root / 'app/workflow_center.py', 'workflows', 'self.workflow_entries'),
+        (root / 'app/workflow_center.py', 'workflow_entries', 'with_reference_limits'),
+        (root / 'app/workflow_center.py', 'with_reference_limits', 'specification'),
     ):
         if not _has_call(path, function, call):
             raise ValueError(f'图片参考图回归：{path.name} 遗漏 {call}，禁止发布旧实现')

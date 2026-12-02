@@ -26,3 +26,10 @@ test('原片、超长、空要求与错误时长不能冒充可提交创作',()=
   const base={source_id:null,duration:2,parts:[part(0,2,'小鸟')]};
   for(const patch of [{source_id:'source'},{duration:16},{duration:3},{parts:[part(0,2,'')]},{parts:[part(0,0,'小鸟')]},{parts:[]}])assert.throws(()=>intervalCreationDraft(draft(),{...base,...patch}));
 });
+
+test('重叠区间共用输出时间，随后跳过未选空白',()=>{
+  const result=intervalCreationDraft(draft(),{source_id:null,duration:5,parts:[part(1,4,'前段'),part(3,5,'后段'),part(7,8,'下一幕')]});
+  assert.match(result.brief,/0\.000–3\.000 秒.*前段/);
+  assert.match(result.brief,/2\.000–4\.000 秒.*后段/);
+  assert.match(result.brief,/4\.000–5\.000 秒.*下一幕/);
+});

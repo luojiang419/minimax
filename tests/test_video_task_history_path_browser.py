@@ -226,3 +226,126 @@ def test_lan_manual_upscale_resumes_after_reload(server_role, delete_while_runni
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_lan_video_card_replaces_archived_execution_copy():
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    broker = {'id': 'lan-video', 'kind': 'video', 'lan': True, 'status': 'running',
+              'device_name': 'Canvas-Device', 'execution_task_id': 'worker-video', 'created_at': 300}
+    archived = [
+        {'id': identifier, 'archiveKey': f'http://node:7860|video|{identifier}',
+         'sourceBase': 'http://node:7860', 'remoteNode': True, 'kind': 'video',
+         'status': 'running', 'created_at': 299}
+        for identifier in ('worker-video', 'independent-video')
+    ]
+    origin = f'http://127.0.0.1:{server.server_port}'
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel='msedge', headless=True)
+            page = browser.new_page(viewport={'width': 1440, 'height': 960})
+            page.route('**/api/**', lambda route: route.fulfill(json={'items': [], 'total': 0}))
+            page.route('**/api/jobs', lambda route: route.fulfill(json={'items': [broker]}))
+            page.route('**/api/job-history?**', lambda route: route.fulfill(json={'items': [broker], 'total': 1}))
+            page.route(origin + '/', lambda route: route.fulfill(
+                response=(response := route.fetch()), body=response.text().replace('</head>', '''
+                <script>
+                window.__serviceRunning = true;
+                localStorage.setItem('minimax-remote-node-tasks-v1', JSON.stringify(ROWS));
+                </script></head>'''.replace('ROWS', json.dumps(archived)), 1)))
+            page.goto(origin)
+            page.locator('.dock [data-target="workbench"]').click()
+            primary = page.locator('.task-card[data-job-id="lan-video"]')
+            expect(primary).to_contain_text('Canvas-Device')
+            expect(page.locator('.task-card[data-job-id="worker-video"]')).to_have_count(0)
+            expect(page.locator('.task-card[data-job-id="independent-video"]')).to_be_visible()
+            expect(page.locator('.task-card')).to_have_count(2)
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+@pytest.mark.parametrize("cold", [False, True])
+def test_archived_video_uses_local_bytes_and_shows_saved_cluster_result(cold):
+    from hashlib import sha256
+    from urllib.parse import urlsplit
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    origin = f'http://127.0.0.1:{server.server_port}'
+    media = (ROOT/'tests/fixtures/mock-upstream-video.mp4').read_bytes()
+    digest = sha256(media).hexdigest()
+    archived = {'id':'archived-video','archiveKey':'http://source.invalid|video|archived-video',
+                'sourceBase':'http://source.invalid','kind':'video','remoteNode':True,
+                'remoteCleaned':True,'localPath':'C:/fixture/saved.mp4','filename':'saved.mp4',
+                'output':'/outputs/cloud-deleted.mp4','status':'done','created_at':300}
+    requests = []
+    probe = {'reject':False}
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel='msedge',headless=True)
+            page = browser.new_page()
+            errors = []
+            page.on('pageerror',lambda error:errors.append(str(error)))
+            def api(route):
+                request=route.request
+                path=urlsplit(request.url).path
+                if path=='/api/lan/info':
+                    if probe['reject']:
+                        probe['reject']=False
+                        return route.abort('connectionrefused')
+                    return route.fulfill(json={'server_enabled':True,'device_id':'server'})
+                if path=='/api/lan/local/state':
+                    return route.fulfill(json={'server_enabled':True,'device_id':'server','devices':[],
+                                               'assistant':{'enabled':False}})
+                if path.startswith('/api/lan/materials/'):
+                    assert path.endswith(digest)
+                    if request.method=='GET': return route.fulfill(status=404,json={})
+                    assert request.post_data_buffer==media
+                    requests.append('upload')
+                    return route.fulfill(json={'sha256':digest})
+                if path=='/api/upscale':
+                    assert request.post_data_json=={'material_sha256':digest,'request_id':request.post_data_json['request_id']}
+                    requests.append('submit')
+                    return route.fulfill(json={'task_id':'cluster-upscale','status':'queued'})
+                if path=='/api/upscale/cluster-upscale':
+                    return route.fulfill(json={'status':'done','name':'saved-2x.mp4',
+                      'output':'/api/lan/works/abcd/file','works':[{'local_copy_path':'C:/fixture/saved-2x.mp4'}]})
+                return route.fulfill(json={'items':[],'total':0})
+            page.route('**/api/**',api)
+            page.route('**/fixture/*.mp4',lambda route: route.fulfill(body=media,content_type='video/mp4'))
+            page.route(origin+'/',lambda route: route.fulfill(
+                response=(response:=route.fetch()), body=response.text().replace('</head>', '''
+                <script>
+                window.__serviceRunning=true;
+                window.__archiveServiceStarts=0;
+                const previousInvoke=window.__TAURI__.core.invoke;
+                window.__TAURI__.core.invoke=(name,args)=>{
+                  if(name==='start_aux_service') window.__archiveServiceStarts++;
+                  return previousInvoke(name,args);
+                };
+                window.__TAURI__.core.convertFileSrc=path=>'/fixture/'+path.split('/').pop();
+                localStorage.setItem('minimax-remote-node-tasks-v1', JSON.stringify([ROW]));
+                </script></head>'''.replace('ROW',json.dumps(archived)),1)))
+            page.goto(origin)
+            page.wait_for_function("!!localStorage.getItem('minimax-page')")
+            page.locator('.dock [data-target="workbench"]').click()
+            card=page.locator('.task-card[data-job-id="archived-video"]')
+            if cold:
+                page.evaluate('window.MinimaxLan = undefined')
+                probe['reject']=True
+            card.get_by_role('button',name='生成超分').click()
+            expect(card.get_by_role('button',name='2× 超分',exact=True)).to_be_visible(timeout=12000)
+            assert requests==['upload','submit']
+            assert page.evaluate('window.__archiveServiceStarts')==int(cold)
+            saved=page.evaluate("JSON.parse(localStorage.getItem('minimax-upscale-records'))[0]")
+            assert saved['path']=='C:/fixture/saved-2x.mp4' and saved['status']=='done'
+            task_card=page.locator('.task-card[data-job-id="cluster-upscale"]')
+            expect(task_card).to_contain_text('视频超分')
+            expect(task_card).to_contain_text('已完成')
+            expect(task_card).to_contain_text('saved.mp4')
+            assert not errors,errors
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()

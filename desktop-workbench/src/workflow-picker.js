@@ -26,7 +26,7 @@ export function attachWorkflowPicker(select,{kind='图片',resolve=()=>null,onUs
   const help=node('button','?','workflow-help-button');help.type='button';help.setAttribute('aria-label',`${label}使用说明`);help.title='查看当前工作流的用法与示例';wrapper.append(trigger);if(showHelp)wrapper.append(help);
   const menu=node('div',null,'workflow-picker-menu');menu.id=`workflow-menu-${++serial}`;menu.hidden=true;menu.setAttribute('role','dialog');menu.setAttribute('aria-label',`选择${label}`);trigger.setAttribute('aria-controls',menu.id);
   document.body.append(menu);
-  let expanded=false;
+  let expanded=false,optionalExpanded=false;
   const optionData=option=>resolve(option.value)||{name:option.textContent.replace(/ · (可用|缺少资源|缺件|待适配)$/,''),description:option.title};
   const guideFor=option=>workflowGuide(optionData(option),kind);
   function theme(surface){const style=getComputedStyle(select);for(const key of ['--text','--mm-text','--panel','--mm-panel','--field','--mm-field','--line','--mm-line','--raised','--green','--mm-green','--muted']){const value=style.getPropertyValue(key);if(value)surface.style.setProperty(key,value);}}
@@ -112,25 +112,43 @@ export function attachWorkflowPicker(select,{kind='图片',resolve=()=>null,onUs
     const foot=node('footer',null,'workflow-guide-foot'),done=node('button','知道了');done.type='button';foot.append(done);dialog.append(head,body,foot);document.body.append(dialog);
     exit.onclick=done.onclick=()=>{controller.abort();dialog.close();};dialog.addEventListener('cancel',()=>controller.abort());dialog.addEventListener('close',()=>{controller.abort();dialog.remove();(previous?.isConnected&&!menu.contains(previous)?previous:trigger).focus();afterClose?.();});dialog.showModal();
   }
-  function rows(){
-    menu.replaceChildren();const heading=node('div','选择工作流 · 点击 ? 看教程','workflow-picker-menu-heading');menu.append(heading);
-    for(const option of select.options){if(option.hidden)continue;
+  function appendRow(option,target){
+      if(option.hidden)return;
       const row=node('div',null,'workflow-picker-row');row.dataset.workflowValue=option.value;row.classList.toggle('is-selected',option.selected);
       const choose=node('button',option.textContent,'workflow-picker-choice');choose.type='button';choose.disabled=option.disabled;choose.setAttribute('aria-pressed',String(option.selected));
       // 不禁用整行，资源未就绪时也能查看教程和用途。
       choose.onclick=()=>{select.value=option.value;select.dispatchEvent(new Event('change',{bubbles:true}));refresh();close(true);};
       const info=node('button','?','workflow-help-button');info.type='button';info.setAttribute('aria-label',`${optionData(option).name}使用说明`);info.title='使用教程与生成示例';info.onclick=()=>tutorial(option);
-      row.append(choose,info);menu.append(row);
+      row.append(choose,info);target.append(row);
+  }
+  function rows(){
+    menu.replaceChildren();const heading=node('div','选择工作流 · 点击 ? 看教程','workflow-picker-menu-heading');menu.append(heading);
+    for(const item of select.children){
+      if(item.tagName==='OPTION'){appendRow(item,menu);continue;}
+      if(![...item.children].some(option=>!option.hidden))continue;
+      const group=node('div',null,'workflow-picker-group');
+      group.setAttribute('role','group');group.setAttribute('aria-label',item.label);
+      const options=node('div');
+      if(item.dataset.collapsible){
+        const toggle=node('button',item.label,'workflow-picker-group-toggle');toggle.type='button';
+        const arrow=node('span','⌄');arrow.setAttribute('aria-hidden','true');toggle.append(arrow);
+        options.id=`${menu.id}-optional`;toggle.setAttribute('aria-controls',options.id);
+        const sync=()=>{options.hidden=!optionalExpanded;toggle.setAttribute('aria-expanded',String(optionalExpanded));};
+        toggle.onclick=()=>{optionalExpanded=!optionalExpanded;sync();};
+        sync();group.append(toggle);
+      }else group.append(node('div',item.label,'workflow-picker-group-label'));
+      for(const option of item.children)appendRow(option,options);
+      group.append(options);menu.append(group);
     }
   }
   function refresh(){for(const option of select.options){const text=chineseLabel(option.textContent);if(text!==option.textContent)option.textContent=text;}caption.textContent=select.selectedOptions[0]?.textContent||'选择工作流';trigger.disabled=select.disabled;if(expanded){rows();position();}}
-  function open(){if(select.disabled)return;expanded=true;rows();theme(menu);menu.hidden=false;trigger.setAttribute('aria-expanded','true');position();menu.querySelector('.is-selected .workflow-picker-choice:not(:disabled),.workflow-picker-choice:not(:disabled)')?.focus();}
+  function open(){if(select.disabled)return;expanded=true;optionalExpanded=Boolean(select.selectedOptions[0]?.parentElement.dataset.collapsible);rows();theme(menu);menu.hidden=false;trigger.setAttribute('aria-expanded','true');position();const choices=[...menu.querySelectorAll('.workflow-picker-choice:not(:disabled)')].filter(button=>!button.closest('[hidden]'));(choices.find(button=>button.getAttribute('aria-pressed')==='true')||choices[0])?.focus();}
   trigger.onclick=()=>expanded?close():open();help.onclick=()=>{const option=select.selectedOptions[0];if(option)tutorial(option);};
   trigger.addEventListener('keydown',event=>{if(['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();open();}});
   menu.addEventListener('keydown',event=>{
     if(event.key==='Escape'){event.preventDefault();close(true);return;}
     if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)){
-      event.preventDefault();const buttons=[...menu.querySelectorAll('button:not(:disabled)')],index=buttons.indexOf(document.activeElement);
+      event.preventDefault();const buttons=[...menu.querySelectorAll('button:not(:disabled)')].filter(button=>!button.closest('[hidden]')),index=buttons.indexOf(document.activeElement);
       buttons[event.key==='Home'?0:event.key==='End'?buttons.length-1:(index+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus();
     }
     if(event.key==='Tab')queueMicrotask(()=>{if(!menu.contains(document.activeElement))close();});

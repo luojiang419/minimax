@@ -153,6 +153,46 @@ def test_missing_image_workflow_is_selectable_and_submits_with_progress(studio,d
     assert not errors,errors
 
 
+def test_bundled_image_workflows_and_start_prompt_without_backend(studio):
+    page,base,data,errors=studio
+    stopped={'value':True,'starts':0}
+
+    def status(route):
+        route.fulfill(json={'backend_start':{'manually_stopped':stopped['value']}})
+
+    def start(route):
+        assert route.request.method=='POST'
+        stopped.update(value=False, starts=stopped['starts']+1)
+        route.fulfill(json={'ok':True})
+
+    page.route('**/api/status',status)
+    page.route('**/api/comfy/start',start)
+    page.route('**/api/image-studio/workflows',lambda route:route.abort('connectionrefused') if stopped['value'] else
+               route.fulfill(json={'defaults':{'图片':''},'workflows':catalog('图片')}))
+    page.goto(base+'/image-studio/')
+    page.get_by_role('button',name='图片生成工作流',exact=True).click()
+    menu=page.get_by_role('dialog',name='选择图片生成工作流',exact=True)
+    expect(menu.locator('[data-workflow-value="minimax-image-default"]')).to_be_visible()
+    expect(menu.locator('[data-workflow-value="zit-i2i"]')).to_be_hidden()
+    menu.get_by_role('button',name='可选工作流',exact=True).click()
+    assert set(menu.locator('[data-workflow-value]').evaluate_all('rows=>rows.map(row=>row.dataset.workflowValue)')) == {'',*(row['id'] for row in catalog('图片'))}
+    menu.locator('[data-workflow-value="zit-i2i"] .workflow-picker-choice').click()
+    page.locator('#prompt-editor').fill('保留同一份图片草稿')
+    page.locator('#steps').fill('15')
+    page.locator('#generate').click()
+    dialog=page.get_by_role('dialog',name='生成服务未启动')
+    dialog.get_by_role('button',name='启动生成服务',exact=True).click()
+    expect(dialog).to_have_count(0)
+    assert stopped['starts']==1 and not data['submitted']
+    expect(page.locator('#imageWorkflow')).to_have_value('zit-i2i')
+    expect(page.locator('#steps')).to_have_value('15')
+    page.locator('#generate').click()
+    expect(page.locator('#gallery [data-job-id="job-1"]')).to_be_visible()
+    assert data['submitted'][-1]['workflow_id']=='zit-i2i'
+    assert data['submitted'][-1]['steps']==15
+    assert not errors,errors
+
+
 def test_video_without_hover_intro_and_unavailable_workflow_help_do_not_select(studio):
     page,_,_,errors,_=install(studio)
     rows=catalog('视频')

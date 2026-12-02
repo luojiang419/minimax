@@ -96,3 +96,22 @@ def test_background_auto_upscale_updates_completed_card_without_new_submission(s
     expect(page.locator('#videoCompareSource')).to_have_attribute('src',base+row['output'])
     expect(page.locator('#videoCompareResult')).to_have_attribute('src',base+row['upscale']['output'])
     assert not starts and not errors and not dialogs
+
+def test_cleaned_cloud_clip_keeps_its_task_number(studio):
+    page,base,data,errors,dialogs=install(studio)
+    task='retained-original-0001'
+    data['jobs']=[{'id':task,'status':'done','created_at':1000,'mode':'keyframes','output':'/outputs/receipt.mp4',
+                   'output_available':False,'received_local':True}]
+    upscale={'id':'retained-upscale-0002','kind':'upscale','status':'done','created_at':1001,
+             'received_local':True,'output_available':False,'output':'/outputs/receipt-2x.mp4'}
+    page.route('**/api/video-upscale-tasks',lambda route:route.fulfill(json={'items':[upscale]}))
+    page.locator('.dock [data-target="workbench"]').click()
+    card=page.locator(f'.task-card[data-job-id="{task}"]')
+    expect(card).to_contain_text('已取回本地')
+    expect(card).to_contain_text(task)
+    expect(card.get_by_role('button',name='原片')).to_have_count(0)
+    variant=page.locator('.task-card[data-job-id="retained-upscale-0002"]')
+    expect(variant).to_contain_text('已取回本地')
+    expect(variant).to_contain_text('retained-upscale-0002')
+    expect(variant.get_by_role('button',name='查看超分成片')).to_have_count(0)
+    assert not errors and not dialogs

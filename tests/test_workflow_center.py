@@ -51,6 +51,24 @@ def import_all(center):
     return instance
 
 
+def test_offline_choices_use_saved_workflows_without_scanning_models(center, monkeypatch):
+    instance, _, preset = center
+    custom = {**preset, 'id':'custom-krea', 'name':'本机 Krea', 'recipe':'krea', 'steps':19}
+    instance.change(lambda data: data.update(
+        workflows=[custom], defaults={'图片':custom['id'], '视频':''},
+    ))
+    resources = Mock(side_effect=AssertionError('离线目录不应扫描模型资源'))
+    monkeypatch.setattr(instance,'resources',resources)
+    choices = instance.command({'action':'offline_choices'})
+    assert choices['defaults']['图片'] == custom['id']
+    rows = {row['id']:row for row in choices['workflows']}
+    assert set(rows) == {preset['id'],custom['id']}
+    assert rows[custom['id']]['steps'] == 19
+    assert rows[custom['id']]['max_references'] == 3
+    assert rows[custom['id']]['ready'] is None
+    resources.assert_not_called()
+
+
 def test_node_policy_hides_moody_defaults_without_changing_local_configuration(center):
     instance=import_all(center)
     workflow=instance.save_workflow({**center[2], 'name':'Moody custom'})

@@ -560,6 +560,7 @@ def test_cluster_priority_and_cluster_only_for_host_and_clients(devices):
         assert {row['execution_device'] for row in done} == {'cloud-priority', 'cluster-secondary'}
         assert {row['device_name'] for row in done} == {server['name'], client_a['name'], client_d['name']}
         for row in done:
+            assert row['execution_task_id'] == row['works'][0]['source_job_id']
             assert file_digest(row['works'][0]['local_path']) == row['works'][0]['sha256']
         assert [event['id'] for event in local_generations()] == [fallback['id']]
 
@@ -605,3 +606,31 @@ def test_legacy_compute_api_submits_once_with_node_assigned_id(devices, lose_sub
         clone_state = session.get(host + '/api/clone/tasks/' + clone['id']).raise_for_status().json()
         assert clone_state['status'] == 'queued'
         assert not session.get(host + '/test/events').raise_for_status().json()
+
+def test_uploaded_upscale_waits_for_cloud_and_publishes_local_copy(devices):
+    server, worker, *_ = devices
+    source = server['root'].parent / 'sample.mp4'
+    data = source.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    (server['root']/'config/control-panel-settings.json').write_text(json.dumps({
+        'compute_nodes': [{'address': worker['url'], 'name': 'cloud-upscale', 'enabled': True}]
+    }), encoding='utf-8')
+    with httpx.Client(base_url=server['url'], trust_env=False, timeout=10) as client:
+        httpx.post(worker['url']+'/test/busy').raise_for_status()
+        client.put('/api/lan/materials/'+digest,params={'filename':'archived.mp4'},content=data).raise_for_status()
+        payload = {'material_sha256':digest,'request_id':'uploaded-upscale'}
+        assert client.post('/api/upscale',json=payload).raise_for_status().json()['task_id']=='uploaded-upscale'
+        time.sleep(2.3)
+        assert client.get('/api/upscale/uploaded-upscale').json()['status']=='queued'
+        assert not any(event['type']=='upscale' for event in client.get('/test/events').json())
+        httpx.delete(worker['url']+'/test/busy').raise_for_status()
+        def finished():
+            row = client.get('/api/upscale/uploaded-upscale').raise_for_status().json()
+            return row if row['status']=='done' else None
+        row = wait_for(finished,seconds=35)
+        assert row['execution_device']=='cloud-upscale'
+        assert client.post('/api/upscale',json=payload).json()['task_id']=='uploaded-upscale'
+        assert len([event for event in httpx.get(worker['url']+'/test/events').json() if event['type']=='upscale'])==1
+        assert Path(row['works'][0]['local_copy_path']).read_bytes()==data
+        assert client.get(row['output']).content==data
+        assert source.read_bytes()==data

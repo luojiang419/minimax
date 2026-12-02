@@ -1,10 +1,17 @@
-<!doctype html><html lang="zh-CN"><head><link rel="stylesheet" href="./cloud-errors.css"><link rel="stylesheet" href="./generation-api.css"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MiniMax Studio</title><link rel="stylesheet" href="./platform-mode.css"><style>html,body{width:100%;height:100%;margin:0;min-width:320px;min-height:520px;background:#1b1b1b;overflow:hidden}#minimax-plan{width:100%;height:100%}#minimax-plan .app{height:100dvh;min-height:520px;border-radius:0}
+<!doctype html><html lang="zh-CN"><head><link rel="stylesheet" href="./cloud-errors.css"><link rel="stylesheet" href="./generation-api.css"><link rel="stylesheet" href="./depth-tool.css"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MiniMax Studio</title><link rel="stylesheet" href="./platform-mode.css"><style>html,body{width:100%;height:100%;margin:0;min-width:320px;min-height:520px;background:#1b1b1b;overflow:hidden}#minimax-plan{width:100%;height:100%}#minimax-plan .app{height:100dvh;min-height:520px;border-radius:0}
   </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="./external-model-settings.css?v=20261021"><link rel="stylesheet" href="./workflow-center.css?v=0.4.182"><link rel="stylesheet" href="./works-batch.css?v=20261029"><link rel="stylesheet" href="./cluster-settings.css"><link rel="stylesheet" href="./compute-pool.css"></head><body>
 <div id="minimax-plan" aria-label="MiniMax H3 一体化工作台">
   <style>
     #minimax-plan .film-toolbox{position:relative;flex-shrink:0;white-space:nowrap}
     #minimax-plan .film-toolbox[hidden],#minimax-plan .film-toolbox-menu[hidden]{display:none}
-    #minimax-plan .film-toolbox-trigger{display:flex;align-items:center;gap:7px;padding:8px 11px;font-size:12px}
+    #minimax-plan .title-actions{--title-mode-button-height:27px}
+    #minimax-plan .title-actions :is(.ie-mode,.platform-run-options) button{min-height:var(--title-mode-button-height)}
+    #minimax-plan .title-actions .film-toolbox-trigger{
+      display:flex;align-items:center;gap:6px;box-sizing:border-box;
+      height:calc(var(--title-mode-button-height) + 8px);min-height:0;
+      padding:0 10px;border-radius:8px;font-size:11px;
+    }
+    @media(pointer:coarse){#minimax-plan .title-actions{--title-mode-button-height:44px}}
     #minimax-plan .film-toolbox-trigger svg{width:12px;height:12px}
     #minimax-plan .film-toolbox-trigger.active{color:var(--mm-green);border-color:var(--mm-green)}
     #minimax-plan .film-toolbox-menu{position:absolute;right:0;top:100%;z-index:1100;min-width:180px;padding-top:7px}
@@ -2107,21 +2114,102 @@
       background: var(--mm-raised);
     }
     #minimax-plan .about-block {
-      display: grid;
-      grid-template-columns: 62px minmax(0, 1fr) auto;
+      display: flex;
       align-items: center;
       gap: 14px;
-      padding: 16px 0 20px;
-      border-top: 1px solid var(--mm-line);
+      margin-bottom: 12px;
+      padding: 16px;
+      border: 1px solid var(--mm-line);
+      border-radius: var(--mm-radius);
+      background: color-mix(in srgb, var(--mm-raised) 36%, var(--mm-surface));
     }
     #minimax-plan .about-logo {
-      width: 56px;
-      height: 56px;
+      flex: 0 0 48px;
+      height: 48px;
       display: grid;
       place-items: center;
-      border: 1px solid var(--mm-accent);
-      border-radius: 50%;
-      font-weight: 500;
+      border: 1px solid color-mix(in srgb, var(--mm-green) 42%, var(--mm-line));
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--mm-green) 10%, var(--mm-field));
+      color: var(--mm-text);
+      font-size: 16px;
+      font-weight: 650;
+    }
+    #minimax-plan .about-summary h3 {
+      margin: 0;
+      font-size: 19px;
+      line-height: 1.25;
+    }
+    #minimax-plan .about-summary p {
+      margin: 4px 0 0;
+      color: var(--mm-muted);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    #minimax-plan .about-details,
+    #minimax-plan .about-diagnostics {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+    }
+    #minimax-plan .about-details { margin-bottom: 12px; }
+    #minimax-plan .about-card,
+    #minimax-plan .about-diagnostics .settings-section {
+      min-width: 0;
+      margin: 0;
+      padding: 14px 16px;
+      border: 1px solid var(--mm-line);
+      border-radius: var(--mm-radius);
+      background: color-mix(in srgb, var(--mm-surface) 68%, var(--mm-field));
+    }
+    #minimax-plan .about-card h3,
+    #minimax-plan .about-diagnostics .settings-section h3 {
+      margin: 0 0 9px;
+      color: var(--mm-muted);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    #minimax-plan .about-card p {
+      margin: 6px 0 0;
+      color: var(--mm-muted);
+      font-size: 12px;
+      line-height: 1.55;
+      overflow-wrap: anywhere;
+    }
+    #minimax-plan .about-card strong {
+      display: block;
+      color: var(--mm-text);
+      font-size: 14px;
+    }
+    #minimax-plan .about-contact {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 3px 9px;
+    }
+    #minimax-plan .about-contact a {
+      color: var(--mm-text);
+      font-variant-numeric: tabular-nums;
+      text-decoration: underline var(--mm-green);
+      text-underline-offset: 3px;
+    }
+    #minimax-plan .about-contact .about-contact-copy {
+      min-height: 26px;
+      padding: 2px 8px;
+      font-size: 11px;
+    }
+    #minimax-plan .about-diagnostics .setting {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 10px;
+      min-height: 50px;
+    }
+    #minimax-plan .about-diagnostics .setting > .badge { justify-self: start; }
+    #minimax-plan .about-diagnostics .setting:last-child { padding-bottom: 0; }
+    @container settings-content (min-width: 680px) {
+      #minimax-plan .about-details,
+      #minimax-plan .about-diagnostics {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      }
     }
     #minimax-plan .provider-toolbar {
       display: flex;
@@ -2962,6 +3050,7 @@
         <div class="film-toolbox" hidden>
           <button class="film-toolbox-trigger secondary" type="button" aria-expanded="false" aria-controls="film-toolbox-menu">影视工具箱<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
           <div class="film-toolbox-menu" id="film-toolbox-menu" hidden><div class="film-toolbox-items" aria-label="影视工具">
+            <button type="button" data-tool-target="depth-video"><span class="depth-tool-glyph" aria-hidden="true">▤</span>深度视频提取</button>
             <button type="button" data-tool-target="ai-set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 10h16v10H4zM4 10 3 6l16-4 1 4-16 4Zm3-5 3 3m3-5 3 3m-6 7 5 2.5-5 2.5Z"/></svg>AI片场</button>
           </div></div>
         </div>
@@ -3246,6 +3335,146 @@
     <section class="page" data-page="image">
       <iframe class="image-studio-frame" title="图片创作" style="width:100%;height:100%;border:0;display:block"></iframe>
     </section>
+    <section class="page depth-tool" data-page="depth-video" aria-labelledby="depth-title">
+      <header class="depth-header">
+        <div class="depth-header-title">
+          <span aria-hidden="true">◉</span>
+          <h1 id="depth-title">深度视频提取</h1>
+        </div>
+        <button class="depth-button goto-workbench" type="button">
+          返回视频创作 <span aria-hidden="true">×</span>
+        </button>
+      </header>
+      <div class="depth-layout">
+        <div class="depth-grid">
+          <div class="depth-main">
+            <section class="depth-card depth-preview">
+              <div class="depth-card-head">
+                <h2>视频预览</h2>
+                <div class="depth-segment" aria-label="预览方式">
+                  <button type="button" data-view="source">原片</button>
+                  <button type="button" data-view="compare" aria-pressed="true">对比</button>
+                  <button type="button" data-view="result">深度</button>
+                </div>
+              </div>
+              <div class="depth-media-grid" data-view="compare">
+                <div class="depth-media depth-src">
+                  <div class="depth-media-label"><span></span>原片</div>
+                  <video id="depth-original" preload="metadata" muted playsinline></video>
+                  <span class="depth-empty" id="depth-source-empty">导入原片后预览</span>
+                </div>
+                <div class="depth-media depth-out">
+                  <div class="depth-media-label"><span></span><b id="depth-preview-label">深度视频</b></div>
+                  <video id="depth-result" preload="metadata" muted playsinline></video>
+                  <span class="depth-empty" id="depth-result-empty">提取完成后显示深度视频</span>
+                  <div class="depth-wait" id="depth-wait" hidden>
+                    <div class="depth-wait-content">
+                      <svg class="depth-wait-art" viewBox="0 0 360 162" fill="none" aria-hidden="true">
+                        <defs>
+                          <linearGradient id="depth-wait-terrain" x1="180" y1="34" x2="180" y2="155" gradientUnits="userSpaceOnUse">
+                            <stop stop-color="#79d4af" stop-opacity=".34"/>
+                            <stop offset="1" stop-color="#28523f" stop-opacity=".06"/>
+                          </linearGradient>
+                          <linearGradient id="depth-wait-lines" x1="18" y1="80" x2="342" y2="80" gradientUnits="userSpaceOnUse">
+                            <stop stop-color="#69a991" stop-opacity="0"/>
+                            <stop offset=".22" stop-color="#89d9b9" stop-opacity=".7"/>
+                            <stop offset=".73" stop-color="#b0e8ca"/>
+                            <stop offset="1" stop-color="#69a991" stop-opacity="0"/>
+                          </linearGradient>
+                          <linearGradient id="depth-wait-beam" x1="0" x2="65" gradientUnits="userSpaceOnUse">
+                            <stop stop-color="#9ff9c9" stop-opacity="0"/>
+                            <stop offset="1" stop-color="#9ff9c9" stop-opacity=".33"/>
+                          </linearGradient>
+                          <linearGradient id="depth-wait-beam-edge" x2="0" y2="138" gradientUnits="userSpaceOnUse">
+                            <stop stop-color="#b4fbd4" stop-opacity="0"/>
+                            <stop offset=".43" stop-color="#b4fbd4"/>
+                            <stop offset="1" stop-color="#b4fbd4" stop-opacity="0"/>
+                          </linearGradient>
+                          <clipPath id="depth-wait-window"><rect x="28" y="13" width="304" height="136" rx="12"/></clipPath>
+                        </defs>
+                        <rect x="28.5" y="13.5" width="303" height="135" rx="12" fill="#10201a" fill-opacity=".68" stroke="#94dfbb" stroke-opacity=".22"/>
+                        <g clip-path="url(#depth-wait-window)">
+                          <path d="M28 115C58 111 95 48 128 46c24-2 49 38 76 41 32 3 44-34 69-33 23 1 37 27 59 39v56H28Z" fill="url(#depth-wait-terrain)" opacity=".53"/>
+                          <path d="M28 131c34-8 59-52 95-53 28-1 46 29 78 25 30-4 48-48 75-48 21 0 37 24 56 35v59H28Z" fill="url(#depth-wait-terrain)"/>
+                          <path d="M28 140c46-11 67-38 102-36 31 2 48 24 78 15 27-8 46-31 71-30 25 0 35 19 53 25v35H28Z" fill="url(#depth-wait-terrain)"/>
+                          <path d="M28 115C58 111 95 48 128 46c24-2 49 38 76 41 32 3 44-34 69-33 23 1 37 27 59 39M28 125c42-13 62-62 99-63 27-1 45 34 77 34 31 0 43-32 67-32 27 0 42 25 61 33M28 131c34-8 59-52 95-53 28-1 46 29 78 25 30-4 48-48 75-48 21 0 37 24 56 35M28 137c38-8 65-45 99-45 29 0 48 29 80 19 28-9 46-36 71-36 22 0 37 22 54 32M28 140c46-11 67-38 102-36 31 2 48 24 78 15 27-8 46-31 71-30 25 0 35 19 53 25M28 148c43-6 68-29 102-28 30 1 50 17 80 9 29-8 46-26 69-26 24 0 35 14 53 22" stroke="url(#depth-wait-lines)" stroke-opacity=".71"/>
+                          <path d="M28 121h304M28 94h304M28 67h304M28 40h304M71 13v136M125 13v136M180 13v136M235 13v136M289 13v136" stroke="#92d8b6" stroke-opacity=".09"/>
+                          <g class="depth-wait-scan">
+                            <rect y="13" width="65" height="136" fill="url(#depth-wait-beam)"/>
+                            <path d="M65 13v136" stroke="url(#depth-wait-beam-edge)"/>
+                          </g>
+                          <g class="depth-wait-signal" fill="#bdffdc">
+                            <circle cx="128" cy="46" r="8" fill-opacity=".08" stroke="#bdffdc" stroke-opacity=".43"/>
+                            <circle cx="128" cy="46" r="2.4"/>
+                          </g>
+                          <g class="depth-wait-signal depth-wait-signal-late" fill="#bdffdc">
+                            <circle cx="275" cy="55" r="7" fill-opacity=".08" stroke="#bdffdc" stroke-opacity=".38"/>
+                            <circle cx="275" cy="55" r="2"/>
+                          </g>
+                        </g>
+                        <path d="M44 29v-4h4m268 4v-4h-4M44 133v4h4m268-4v4h-4" stroke="#a6ecc9" stroke-opacity=".62" stroke-linecap="round"/>
+                      </svg>
+                      <div class="depth-wait-copy">
+                        <strong>正在提取深度视频</strong>
+                        <span id="depth-wait-stage"></span>
+                      </div>
+                      <progress id="depth-wait-progress" max="100" aria-label="深度视频提取进度" aria-describedby="depth-wait-stage"></progress>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="depth-transport">
+                <button type="button" id="depth-play" aria-label="播放" title="播放或暂停">▶</button>
+                <span class="depth-time" id="depth-current">00:00.00</span>
+                <input type="range" id="depth-seek" min="0" max="0" step=".01" value="0" aria-label="视频播放进度">
+                <span class="depth-time" id="depth-end">00:00.00</span>
+              </div>
+            </section>
+            <section class="depth-card depth-delivery" aria-label="深度视频结果">
+              <div class="depth-result-icon" aria-hidden="true"></div>
+              <div class="depth-result-copy"><h2 id="depth-result-title">深度视频</h2><p id="depth-result-details"></p></div>
+              <div class="depth-delivery-actions">
+                <button class="depth-button depth-secondary" type="button" id="depth-save" disabled>保存到作品管理</button>
+                <button class="depth-button depth-primary" type="button" id="depth-send" disabled>发送为视频参考 <span aria-hidden="true">↗</span></button>
+              </div>
+            </section>
+          </div>
+          <aside class="depth-card depth-inspector" aria-label="深度视频参数">
+            <div class="depth-source-row">
+              <div><h2>源视频</h2><b id="depth-file-name">未导入视频</b><span id="depth-source-details" class="depth-sub"></span></div>
+              <label class="depth-button depth-secondary">
+                <span id="depth-file-label">导入视频</span>
+                <input type="file" id="depth-file" accept="video/*,.mov,.mp4,.webm">
+              </label>
+            </div>
+            <section class="depth-settings-section" aria-labelledby="depth-extract-heading">
+              <h2 id="depth-extract-heading">提取设置</h2>
+              <div class="depth-range-box"><h3>提取区间</h3><div class="depth-range-fields">
+                <label>起点（秒）<input type="number" id="depth-in" min="0" step=".1" value="0"></label>
+                <label>终点（秒）<input type="number" id="depth-out" min="2" step=".1"></label>
+              </div><span id="depth-range-info" class="depth-sub">选择 2–15 秒</span></div>
+              <label class="depth-field">深度模式<select id="depth-mode"><option value="professional">专业 · 保留空间结构</option><option value="portrait">人像 · 优先保留人物动作</option></select></label>
+              <label class="depth-invert" id="depth-mask-row" hidden><input id="depth-mask" type="checkbox">黑底人物遮罩</label>
+              <label class="depth-field">深度模型<select id="depth-model"><option value="small">Small · 快速</option><option value="base">Base · 高质量</option></select></label>
+              <button class="depth-button depth-primary depth-wide" type="button" id="depth-extract" disabled>提取深度视频</button>
+            </section>
+            <section class="depth-settings-section" aria-labelledby="depth-adjust-heading">
+              <h2 id="depth-adjust-heading">深度调参</h2>
+              <p class="depth-sub" id="depth-adjust-help">提取完成后即可调整深度参数。</p>
+              <fieldset id="depth-adjust-fields" disabled aria-labelledby="depth-adjust-heading" aria-describedby="depth-adjust-help">
+                <div id="depth-sliders"></div>
+                <label class="depth-invert"><input id="depth-invert" type="checkbox">黑白反相</label>
+                <div class="depth-adjust-actions">
+                  <button class="depth-button depth-secondary" id="depth-reset" type="button">恢复默认</button>
+                  <button class="depth-button depth-primary" id="depth-apply" type="button">应用参数</button>
+                </div>
+              </fieldset>
+            </section>
+          </aside>
+        </div>
+        <p class="depth-status" id="depth-status" role="status">导入视频并选择提取区间。</p>
+      </div>
+    </section>
     <section class="page" data-page="ai-set">
       <iframe class="ai-set-frame" title="AI片场" style="width:100%;height:100%;border:0;display:block"></iframe>
     </section>
@@ -3422,6 +3651,10 @@
                 </div>
                 <button class="secondary settings-view-addresses" type="button">查看地址</button>
               </div>
+              <button class="setting" type="button" id="open-api-catalog" aria-haspopup="dialog" aria-controls="api-catalog">
+                <span><strong>API 接口列表</strong><small>查看智能体可调用的工作台接口，下载接入文档</small></span>
+                <span class="api-catalog-action" aria-hidden="true">查看接口 <span>›</span></span>
+              </button>
             </section>
           </div>
 
@@ -3985,45 +4218,61 @@
               </div>
             </div>
             <div class="about-block">
-              <div class="about-logo">H3</div>
-              <div>
-                <h2>MiniMax Studio</h2>
-                <p class="subtitle">桌面端 0.4.203 · Windows x64</p><p class="subtitle">视频超分支持 NVIDIA DLSS 5 Neural Rendering。</p>
+              <div class="about-logo" aria-hidden="true">H3</div>
+              <div class="about-summary">
+                <h3>MiniMax Studio</h3>
+                <p class="subtitle">桌面端 0.4.203 · Windows x64</p>
+                <p>视频超分支持 NVIDIA DLSS 5 Neural Rendering。</p>
               </div>
             </div>
-            <section class="settings-section">
-              <h2>组件版本</h2>
-              <div class="setting">
-                <div>
-                  <strong>桌面框架</strong><small>Tauri 2 · WebView2</small>
+            <div class="about-details">
+              <section class="about-card">
+                <h3>开发者</h3>
+                <strong>江凯绅 Leo.J</strong>
+                <p class="about-contact">
+                  <span>联系方式</span>
+                  <a href="tel:15085152352">15085152352</a>
+                  <button class="secondary about-contact-copy" type="button" aria-label="复制联系方式"><span aria-live="polite">复制</span></button>
+                </p>
+              </section>
+              <section class="about-card">
+                <h3>版权与许可</h3>
+                <strong>MiniMax H3 模型 © 2026 MiniMax</strong>
+                <p>模型适用 <span lang="en">MiniMax H3 Community License Agreement</span>。第三方组件遵循各自的许可证。</p>
+              </section>
+            </div>
+            <div class="about-diagnostics">
+              <section class="settings-section">
+                <h3>组件版本</h3>
+                <div class="setting">
+                  <div>
+                    <strong>桌面框架</strong><small>Tauri 2 · WebView2</small>
+                  </div>
+                  <span class="badge">正常</span>
                 </div>
-                <span class="badge">正常</span>
-              </div>
-              <div class="setting">
-                <div>
-                  <strong>生成服务</strong
-                  ><small class="about-api-address">Python API · 正在读取服务地址</small>
+                <div class="setting">
+                  <div>
+                    <strong>生成服务</strong><small class="about-api-address">Python API · 正在读取服务地址</small>
+                  </div>
+                  <span class="badge about-service-state">正在检查</span>
                 </div>
-                <span class="badge about-service-state">正在检查</span>
-              </div>
-              <div class="setting">
-                <div>
-                  <strong>ComfyUI 与 H3 节点</strong
-                  ><small>显示当前工作流依赖检查结果</small>
+                <div class="setting">
+                  <div>
+                    <strong>ComfyUI 与 H3 节点</strong><small>显示当前工作流依赖检查结果</small>
+                  </div>
+                  <span class="badge about-backend-state">正在检查</span>
                 </div>
-                <span class="badge about-backend-state">正在检查</span>
-              </div>
-            </section>
-            <section class="settings-section">
-              <h2>支持与诊断</h2>
-              <div class="setting">
-                <div>
-                  <strong>服务日志</strong
-                  ><small>打开本次运行日志，便于定位启动或生成失败</small>
+              </section>
+              <section class="settings-section">
+                <h3>支持与诊断</h3>
+                <div class="setting">
+                  <div>
+                    <strong>服务日志</strong><small>打开本次运行日志，便于定位启动或生成失败</small>
+                  </div>
+                  <button class="secondary about-open-log" type="button">打开日志</button>
                 </div>
-                <button class="secondary about-open-log" type="button">打开日志</button>
-              </div>
-            </section>
+              </section>
+            </div>
           </div>
         </main>
       </div>
@@ -4123,7 +4372,17 @@
     </nav>
   </div>
   <iframe class="platform-shell" data-src="./cloud-mode/index.html?embedded=1" title="MiniMax Studio 云端模式" hidden></iframe>
-  <script type="module" src="./demo-runtime.js?v=companion-20261128"></script>
+  <script type="module" src="./demo-runtime.js?v=upscale-task-list-20261201"></script>
   <script type="module" src="./updater-ui.js?v=20261017-shared-motion"></script>
 </div>
+  <dialog id="api-catalog" aria-labelledby="api-catalog-title">
+    <header>
+      <div><h2 id="api-catalog-title">API 接口列表</h2><p>工作台常用接口</p></div>
+      <a class="api-download" href="./agent-api.md" download="工作台 API 调用文档.md">下载 API 文档 <span aria-hidden="true">↓</span></a>
+      <form method="dialog"><button type="submit" aria-label="关闭接口列表" autofocus>×</button></form>
+    </header>
+    <div class="api-groups"></div>
+  </dialog>
+  <link rel="stylesheet" href="./api-catalog.css">
+  <script type="module" src="./api-catalog.js"></script>
 </body></html>

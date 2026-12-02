@@ -417,6 +417,44 @@ class CloneManager:
                 raise ValueError("任务不存在")
             return copy.deepcopy(self.tasks[id])
 
+    def save_depth_work(self, id):
+        from dataclasses import asdict
+        from urllib.parse import quote
+
+        from .library import WorkItem
+
+        task = self.get(id)
+        if task["kind"] != "depth" or task["status"] != "done":
+            raise ValueError("请先完成深度视频提取或调参")
+        folder = self.folder(id)
+        source = folder / "depth/depth-preview.mp4"
+        request = task["request"]
+        asset = self.asset(request["source_id"], "video")
+        stem = Path(str(asset["name"]).replace("\\", "/")).stem
+        stem = re.sub(r'[<>:"/|?*\x00-\x1f]', "_", stem).strip(" .")[:64] or "视频"
+        filename = f"{stem}・深度-{id}.mp4"
+        destination = WEB_OUTPUT_DIR / filename
+        with InterProcessLock(folder / "save-depth-work.lock", 15):
+            existing = next((work for work in self.jobs.list_works() if work["id"] == id), None)
+            if existing and destination.is_file():
+                return existing
+            info = probe(source)
+            now = time.time()
+            work = WorkItem(
+                id=id, output=f"/outputs/{quote(filename)}", filename=filename, prompt="",
+                resolution=f'{info["width"]}x{info["height"]}', duration=task["result"]["duration"],
+                steps=0, seed=None, mode="depth", first_frame=None, last_frame=None,
+                reference_images=[], reference_videos=[], reference_audios=[],
+                created_at=task["created_at"], completed_at=now, elapsed_seconds=0,
+            )
+            WEB_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(prefix="depth-work-", dir=WEB_OUTPUT_DIR) as staging:
+                temporary = Path(staging) / filename
+                shutil.copyfile(source, temporary)
+                temporary.replace(destination)
+            self.jobs.add_saved_work(work)
+            return asdict(work)
+
     def update(self, id, **data):
         with self.lock:
             item = self.tasks[id]
@@ -1853,13 +1891,18 @@ def install_routes(app, jobs, archive, *, manager=None, interval_generation=True
         return {"paused": manager.paused}
 
     @router.get("/tasks/{id}/media")
-    def depth_media(id: str):
+    def depth_media(id: str, download: bool = False):
         t = action(lambda: manager.get(id))
         if t["kind"] != "depth" or t["status"] != "done":
             raise HTTPException(404, "深度视频未生成")
         return FileResponse(
-            manager.folder(id) / "depth/depth-preview.mp4", media_type="video/mp4"
+            manager.folder(id) / "depth/depth-preview.mp4",
+            media_type="application/octet-stream" if download else "video/mp4",
         )
+
+    @router.post("/tasks/{id}/save-work")
+    def save_depth_work(id: str):
+        return action(lambda: manager.save_depth_work(id))
 
     @router.get("/tasks/{id}/region-preview")
     @router.get("/tasks/{id}/region-reference")

@@ -110,7 +110,7 @@ def test_release_gate_rejects_incomplete_reference_routing(tmp_path, regression)
     mutations = {
         'limits': ('workflow_recipes.py', "'max_references': 3", "'max_references': 0"),
         'branch': ('workflow_recipes.py', '        apply_krea_references(', '        removed_branch('),
-        'capabilities': ('workflow_center.py', "specification(w['recipe'])", "removed_capability(w['recipe'])"),
+        'capabilities': ('workflow_center.py', "specification(workflow['recipe'])", "removed_capability(workflow['recipe'])"),
         'mode': ('image_model_api.py', "mode = 'references' if reference_count else 'text'", "mode = 'text'"),
     }
     if regression == 'none':

@@ -1,0 +1,110 @@
+#minimax-plan .works-storage-heading {
+  margin: 0 0 20px;
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--mm-green);
+}
+
+#minimax-plan .works-storage-heading h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+#minimax-plan .works-storage-heading p,
+#minimax-plan .works-storage-location p,
+#minimax-plan .works-storage-status {
+  margin: 0;
+  color: var(--mm-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+#minimax-plan .works-storage-heading p {
+  margin-top: 5px;
+}
+
+#minimax-plan .works-storage-locations {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+#minimax-plan .works-storage-locations .works-storage-location {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  min-width: 0;
+  container-type: inline-size;
+  padding: 15px 16px 16px;
+  border: 1px solid var(--mm-line);
+  border-radius: var(--mm-radius);
+  background: color-mix(in srgb, var(--mm-surface) 66%, var(--mm-field));
+}
+
+#minimax-plan .works-storage-location:focus-within {
+  border-color: color-mix(in srgb, var(--mm-green) 45%, var(--mm-line));
+}
+
+#minimax-plan .works-storage-location label {
+  color: var(--mm-text);
+  font-size: 13px;
+}
+
+#minimax-plan .works-storage-input-row,
+#minimax-plan .works-storage-path-actions {
+  display: flex;
+  gap: 8px;
+}
+
+#minimax-plan .works-storage-input-row {
+  margin-top: 6px;
+}
+
+#minimax-plan .works-storage-location input {
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  padding: 9px 11px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+#minimax-plan .works-storage-path-actions button {
+  padding-inline: 10px;
+  white-space: nowrap;
+}
+
+@container (max-width: 350px) {
+  #minimax-plan .works-storage-input-row { flex-wrap: wrap; }
+  #minimax-plan .works-storage-location input { flex-basis: 100%; }
+}
+
+#minimax-plan .works-storage-location input:not(:focus) {
+  text-overflow: ellipsis;
+}
+
+#minimax-plan .works-storage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 15px;
+  border-top: 1px solid var(--mm-line);
+}
+
+#minimax-plan .works-storage-actions button {
+  min-height: 36px;
+  margin-inline-start: auto;
+  padding-inline: 15px;
+  white-space: nowrap;
+}
+
+#minimax-plan .works-storage-status[data-result="success"] { color: var(--mm-green); }
+#minimax-plan .works-storage-status[data-result="error"] { color: var(--mm-red); }
+
+@container settings-content (min-width: 1000px) {
+  #minimax-plan .works-storage-locations {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

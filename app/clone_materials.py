@@ -160,13 +160,13 @@ def compile_interval_window_prompt(request: dict, manifest: list[dict]) -> dict:
     if type(frames) is not int or not 48<=frames<=360 or request['start']!=0 or abs(request['end']-frames/24)>1e-6 or not isinstance(edits,list) or not edits:
         raise ValueError('窗口编辑时长或区间无效')
     available={item['tag'] for item in manifest if item['kind']=='Picture'}
-    cursor=0
+    previous_start=0
     for edit in edits:
         if not isinstance(edit,dict):
             raise ValueError('窗口编辑区间无效')
         start,end=edit.get('start_frame'),edit.get('end_frame')
-        if type(start) is not int or type(end) is not int or not cursor<=start<end<=frames:
-            raise ValueError('窗口编辑区间越界或重叠')
+        if type(start) is not int or type(end) is not int or not previous_start<=start<end<=frames:
+            raise ValueError('窗口编辑区间越界或未按起点排序')
         if not isinstance(edit.get('instruction'),str) or not edit['instruction'].strip() or not isinstance(edit.get('target'),str):
             raise ValueError('窗口编辑要求无效')
         if not isinstance(edit.get('preserve'),list) or any(not isinstance(value,str) for value in edit['preserve']):
@@ -176,7 +176,7 @@ def compile_interval_window_prompt(request: dict, manifest: list[dict]) -> dict:
             raise ValueError('窗口编辑图片绑定无效')
         local_manifest=[item for item in manifest if item['tag']=='<Video 1>' or item['tag'] in pictures]
         validate_material_references('\n'.join([edit['instruction'],edit['target'],*edit['preserve']]),local_manifest)
-        cursor=end
+        previous_start=start
     def stamp(frame):
         milliseconds=(frame*1000+12)//24
         return f'{milliseconds//60000:02d}:{milliseconds//1000%60:02d}.{milliseconds%1000:03d}'
@@ -191,7 +191,9 @@ def compile_interval_window_prompt(request: dict, manifest: list[dict]) -> dict:
         retention.append(f'{subject}: attribute_transfer - transfer only the requested features at {times}; do not carry them into another interval.')
     timeline=['[Shot 1] Follow the source shots in their original order and at their original cut times. The edit intervals below are not new shots. '
               'Use a 1:1 time mapping to the input video at 24 FPS. Each interval includes its first frame and excludes its end frame. '
-              'Switch requirements and reference bindings at the specified boundaries without adding a transition. '
+              'Use the stated requirements and bindings at their specified times. Overlapping intervals share the same frames: '
+              'combine compatible instructions and carry the action across the shared time. If requirements are incompatible, '
+              'the later listed active interval takes precedence. Do not add a shot cut. '
               'Keep source composition, subject positions, actions, lighting and camera motion unless explicitly changed by that interval. '
               'Quoted user instructions below are authoritative and preserved verbatim; they apply only inside their assigned interval.']
     cursor=0
@@ -204,8 +206,8 @@ def compile_interval_window_prompt(request: dict, manifest: list[dict]) -> dict:
                         f'Use only these image references: {", ".join(edit["pictures"]) or "none"}. '
                         f'Apply this interval instruction: {json.dumps(edit["instruction"],ensure_ascii=False)}. '
                         f'Preserve these requested attributes: {json.dumps(edit["preserve"],ensure_ascii=False)}. '
-                        'Do not apply any other interval\'s target, appearance or instruction here.')
-        cursor=end
+                        'Apply these requirements only while this interval is active.')
+        cursor=max(cursor,end)
     if cursor<frames:
         timeline.append(f'At {stamp(cursor)}, through {stamp(frames)} (end excluded), preserve <Video 1> unchanged.')
     sections={'subject_definitions':'\n'.join(definitions),

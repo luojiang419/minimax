@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {RemoteTaskArchive, ResultSaveQueue, nodeSource} from '../desktop-workbench/src/remote-tasks.js';
+import {hideLanExecutions, RemoteTaskArchive, ResultSaveQueue, nodeSource} from '../desktop-workbench/src/remote-tasks.js';
 import {CLOUD_ERROR_CATALOG,cloudErrorText,taskFailureText} from '../desktop-workbench/src/cloud-error-zh.js';
 import {abnormalTask} from '../desktop-workbench/src/task-cleanup.js';
 const tick=()=>new Promise(setImmediate);
@@ -133,4 +133,50 @@ test('下载完成的旧快照只补充文件，不覆盖最新任务状态，�
   finish();await tick();await tick();
   assert.equal(archive.rows()[0].status,'done');assert.equal(archive.rows()[0].message,'完成并已保存');
   assert.equal(archive.rows()[0].downloadPath,'D:/downloads/node.mp4');
+});
+
+test('cluster-only uses coordinator cards and still polls individually tracked jobs', async () => {
+  storage();
+  const base = 'http://node:7890';
+  const paths = [];
+  const archive = new RemoteTaskArchive(async (_command, args) => args.task, async (_base, path) => {
+    paths.push(path);
+    if (path === '/api/jobs/tracked') return {id:'tracked', status:'running'};
+    return {items:[]};
+  }, () => {}, {add(){}});
+  await archive.watch(base);
+  await archive.remember(base, 'video', {id:'tracked', status:'queued'});
+  await archive.remember(base, 'video', {id:'worker-copy', status:'running'});
+  await archive.sync({coordinatedVideo:true});
+  const job = {id:'lan-task', lan:true, device_name:'workbench', execution_task_id:'worker-copy', status:'running'};
+  assert.deepEqual(hideLanExecutions([...archive.rows(), job]).map(row => row.id).sort(), ['lan-task', 'tracked']);
+  assert.equal(archive.rows().find(row => row.id === 'tracked').status, 'running');
+  assert(paths.includes('/api/jobs/tracked'));
+  assert(!paths.includes('/api/jobs'));
+  assert(!paths.some(path => path.startsWith('/api/job-history')));
+});
+
+
+test('服务器同步已配置节点的历史并保留节点原件，排除协调任务',async()=>{
+  storage();
+  const base='https://node.example', other='https://other.example';
+  const items=[{id:'execution',status:'done',output:'/outputs/duplicate.mp4'},
+    {id:'independent',status:'done',created_at:1,output:'/outputs/existing.mp4'}];
+  const archived=[];
+  const archive=new RemoteTaskArchive(async(command,args)=>{
+    if(command==='archive_node_work'){
+      archived.push(args.task);
+      return {localPath:'C:/saved.mp4'};
+    }
+    return args.task;
+  },async(source,path)=>({items:source===base&&path.startsWith('/api/job-history')?items:[]}));
+  archive.getRetainRemote=()=>true;
+  await archive.watch(base);await archive.watch(other);
+  await archive.sync({coordinatedIds:new Set(['execution']),configuredHistory:new Map([[base,'N005']])});
+  await tick();
+  assert.deepEqual(archive.rows().map(row=>row.id),['independent']);
+  assert.equal(archived.length,1);
+  assert.equal(archived[0].retainRemote,true);
+  assert.equal(archive.rows()[0].source_name,'N005');
+  assert.equal(archive.rows()[0].localPath,'C:/saved.mp4');
 });

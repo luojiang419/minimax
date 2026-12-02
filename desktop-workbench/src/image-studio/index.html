@@ -32,7 +32,7 @@
         <div class="field-grid"><label>采样步数<input id="steps" type="number" min="1" max="80" value="20" required></label><label>图片数量<select id="count"><option>1</option><option>2</option><option>4</option><option>8</option></select></label><label>Seed<input id="seed" type="text" inputmode="numeric" placeholder="随机" title="输入整数以复现画面，留空为随机"></label></div>
         <label class="transparent-setting" for="transparent"><input id="transparent" type="checkbox"><span>透明背景 <small>去除背景，保存透明 PNG</small></span></label>
         </div>
-        <footer class="composer-bottom"><label class="prompt-label" for="prompt">画面描述 <span id="promptCount">0 / 12000</span></label><textarea id="prompt" maxlength="12000" required placeholder="描述主体、场景、光线与风格；输入 @ 选择参考图片…"></textarea><p id="referenceError" role="status" aria-live="polite" hidden style="color:#f3b5aa;white-space:normal;margin:6px 0"></p><button class="primary generate" id="generate" type="submit" title="Ctrl+Enter 提交，任务在后台运行"><span aria-hidden="true">✦</span> 生成图片</button></footer>
+        <footer class="composer-bottom"><label class="prompt-label" for="prompt">画面描述 <span id="promptCount">0 / 12000</span></label><textarea id="prompt" maxlength="12000" required placeholder="描述主体、场景、光线与风格；输入 @ 选择参考图片…"></textarea><p id="referenceError" role="status" aria-live="polite" hidden style="color:#f3b5aa;white-space:normal;margin:6px 0"></p><button class="primary generate" id="generate" type="submit" formnovalidate title="Ctrl+Enter 提交，任务在后台运行"><span aria-hidden="true">✦</span> 生成图片</button></footer>
       </form>
       <div class="output-column">
         <section class="panel preview-panel" aria-label="图片预览与操作">

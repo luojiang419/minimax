@@ -12,10 +12,11 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0,str(ROOT))
 FILES = (
+    'api-catalog.js', 'api-catalog.css',
     'local-assistant.js', 'local-assistant.css', 'local-assistant-downloads.js',
     'video-source-editor.js', 'video-source-editor.css', 'clone-center/clip-timeline.js',
     'compute-pool.js', 'compute-pool.css',
-    'lan-settings.js', 'lan-settings.css', 'lan-template.js', 'lan-client.js', 'lan-native.js',
+    'lan-settings.js', 'lan-settings.css', 'lan-template.js', 'lan-client.js', 'lan-native.js', 'upload-cache-settings.css',
     'cluster-settings.js', 'cluster-settings.css',
     'image-download.js',
     'video-comparison.js', 'video-comparison-dialog.js', 'video-comparison.css',
@@ -24,10 +25,10 @@ FILES = (
     'cloud-mode/index.html', 'cloud-mode/main.js', 'cloud-mode/style.css', 'cloud-mode/browser-views.js', 'cloud-mode/browser.css',
     'mobile.css', 'page-layout.css', 'viewport.js',
     'assets.js', 'reference-image.js', 'assistant-chat.js', 'assistant-providers.js', 'cloud-h3.js', 'cloud-scope.js', 'compute-node.js', 'cloud-errors.css', 'cloud-error-zh.js', 'remote-tasks.js',
-    'generation-api.js', 'generation-api.css', 'demo-runtime.js', 'preview-video-controls.js', 'image-video-import.js', 'generation-eta.js', 'generation-service.js', 'service-endpoint.js', 'task-time.js', 'motion.css', 'motion.js',
+    'generation-api.js', 'generation-api.css', 'depth-tool.js', 'depth-tool.css', 'demo-runtime.js', 'preview-video-controls.js', 'image-video-import.js', 'generation-eta.js', 'generation-service.js', 'service-endpoint.js', 'task-time.js', 'motion.css', 'motion.js',
     'performance.js', 'status-refresh.js', 'acceleration-status.js', 'platform-api.js', 'platform-mode.css', 'prompt-format.js', 'media-upload.js',
     'qwen-key-settings.js', 'references.js', 'references.css', 'resolution-selectors.js', 'submission-queue.js', 'task-cleanup.js',
-    'upscale-records.js', 'upscale-settings.js', 'external-model-settings.js', 'external-model-settings.css', 'workflow-center.js', 'workflow-center.css', 'workflow-picker.js', 'workflow-picker.css', 'workflow-guides.js', 'workflow-examples.js',
+    'upscale-records.js', 'upscale-settings.js', 'external-model-settings.js', 'external-model-settings.css', 'workflow-center.js', 'workflow-center.css', 'workflow-picker.js', 'workflow-picker.css', 'workflow-guides.js', 'workflow-examples.js', 'workflow-choices.js',
     'interval-editor.js', 'interval-editor.css', 'interval-creation.js', 'batch-tasks.js', 'batch-tasks.css', 'batch-draft-store.js', 'batch-assistant.js', 'batch-documents.js', 'batch-execution.js',
     'interval-plan.js', 'interval-submission.js', 'shot-detection.js', 'shot-model.js', 'shot-model-worker.js', 'shot-model-manifest.js', 'interval-timeline.js',
     'clone-center/cloud-source-prompt.js', 'clone-center/native-materials.js', 'clone-center/material-template.js', 'clone-center/comparison.js',
@@ -51,6 +52,18 @@ def desktop_document(root: Path = ROOT) -> str:
     return document
 
 
+def workflow_catalog(root: Path) -> bytes:
+    from app.workflow_center import with_reference_limits, workflow_choice
+    from app.workflow_labels import localize_catalog
+
+    catalog = localize_catalog(json.loads((root / 'scripts/workflow-model-catalog.json').read_text(encoding='utf-8')))
+    rows = [workflow_choice(with_reference_limits(row)) for row in catalog['presets']
+            if row['type'] in {'图片', '视频'} and not row.get('nsfw')]
+    data = {'defaults': {'图片': '', '视频': ''}, 'workflows': rows}
+    return ('// 由 scripts/sync_browser_workbench.py 从工作流预设生成。\n'
+            'export const bundledWorkflowCatalog = ' + json.dumps(data, ensure_ascii=False, indent=2) + ';\n').encode('utf-8')
+
+
 def desktop_outputs(root: Path = ROOT) -> dict[Path, bytes]:
     source = root / 'desktop-workbench/src'
     data = {source / folder / name: (source / name).read_bytes()
@@ -63,7 +76,9 @@ def desktop_outputs(root: Path = ROOT) -> dict[Path, bytes]:
     from scripts.shot_dependencies import load_manifest,client_manifest
     data[source/'shot-model-manifest.js']=client_manifest(load_manifest(root))
     data[source / 'image-studio/task-time.js'] = (source / 'task-time.js').read_bytes()
+    data[source / 'agent-api.md'] = (root / 'API文档-局域网调用.md').read_text(encoding='utf-8').encode('utf-8')
     data[source / 'index.html'] = desktop_document(root).encode('utf-8')
+    data[source / 'workflow-catalog.js'] = workflow_catalog(root)
     return data
 
 
@@ -73,11 +88,13 @@ def outputs(root: Path = ROOT) -> dict[Path, bytes]:
     from scripts.shot_dependencies import load_manifest,client_manifest
     generated=client_manifest(load_manifest(root))
     data = {web / 'studio' / name: generated if name=='shot-model-manifest.js' else (source / name).read_text(encoding='utf-8').encode('utf-8') for name in FILES}
+    data[web / 'studio/agent-api.md'] = (root / 'API文档-局域网调用.md').read_text(encoding='utf-8').encode('utf-8')
+    data[web / 'studio/workflow-catalog.js'] = data[web / 'workflow-catalog.js'] = workflow_catalog(root)
     for path in (source / 'vendor/batch-documents').iterdir():
         if path.is_file():
             for directory in (web,web/'studio'):
                 data[directory/'vendor/batch-documents'/path.name]=path.read_bytes()
-    for name in ('local-assistant.js','local-assistant.css','local-assistant-downloads.js','batch-draft-store.js','batch-assistant.js','batch-documents.js','batch-execution.js','assistant-providers.js','workflow-picker.js','workflow-picker.css','workflow-guides.js','workflow-examples.js'):
+    for name in ('local-assistant.js','local-assistant.css','local-assistant-downloads.js','batch-draft-store.js','batch-assistant.js','batch-documents.js','batch-execution.js','assistant-providers.js','workflow-picker.js','workflow-picker.css','workflow-guides.js','workflow-examples.js','workflow-choices.js'):
         data[web/name]=(source/name).read_bytes()
     for path in (source / 'companions').iterdir():
         data[web / 'studio/companions' / path.name] = path.read_bytes()

@@ -1,7 +1,11 @@
-export function clusterLabel(work) {
-  const code = work?.source_code || work?.source_node || '';
-  const name = work?.source_name || '';
-  return code && name && name !== code ? `${code} · ${name}` : code || name;
+export function clusterLabel(work, nodes = []) {
+  const fields = [work?.source_node, work?.sourceBase, work?.source_name, work?.source_code]
+    .filter(Boolean);
+  const isAddress = value => /^https?:\/\//i.test(value);
+  const addresses = new Set(fields.filter(isAddress).map(value => value.replace(/\/+$/, '')));
+  const configured = nodes.find(node => addresses.has(node.address));
+  return configured?.name || [work?.source_code, work?.source_name, work?.source_node]
+    .find(value => value && !isAddress(value)) || (addresses.size ? '算力节点' : '');
 }
 
 export function bindClusterSettings(root, base, {pool=null}={}) {

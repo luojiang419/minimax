@@ -45,6 +45,8 @@ class LanRuntime:
         self.worker_key = self.worker_keys().get('worker_key', '')
         self.store = CollaborationStore(self.root)
         self.storage = LanStorage(self, input_dir, output_dir)
+        from .lan_transfer import VideoRetention
+        self.retention = VideoRetention(self.root, self.store, self.storage.output_dir)
         self.execution_lock = threading.RLock()
         self.internal_key = secrets.token_urlsafe(32)
         self.assistant_active = 0
@@ -152,9 +154,16 @@ class LanRuntime:
                 return {'compute_enabled': status.get('ready') is True,
                         'busy': bool(queue.get('running_count') or queue.get('queued_count')),
                         'generation_api': True}
-            # 手动添加的原计算 API 保持原有接单能力；LAN 发现端口遵守共享开关。
+            # 反向代理上的普通计算 API 可以独立使用，LAN 执行协议仍要求节点开放或持有集群密钥。
             if node.get('configured') and not info.get('cluster_only') and (urlsplit(node['base_url']).port or 80) != info['port']:
-                info['compute_enabled'] = True
+                if node.get('cluster_key'):
+                    info['compute_enabled'] = True
+                elif not info.get('compute_enabled'):
+                    status = self.rpc(node, '/api/status', method='GET', timeout=3)
+                    queue = status.get('queue') or {}
+                    return {**info, 'compute_enabled': status.get('ready') is True,
+                            'busy': bool(info.get('busy') or queue.get('running_count') or queue.get('queued_count')),
+                            'generation_api': True}
             return info
         except (HTTPException, OSError, ValueError):
             return {'busy': True, 'compute_enabled': False, 'assistant_available': False}
@@ -328,6 +337,14 @@ class LanRuntime:
         return result
 
     def upscale_source(self, payload):
+        if digest := payload.get('material_sha256'):
+            material = self.storage.material(digest)
+            if not material:
+                raise HTTPException(404, '已上传的超分原片不存在')
+            source = Path(material['path'])
+            if source.suffix.lower() != '.mp4':
+                raise HTTPException(400, '仅支持超分 MP4 原片')
+            return None, source
         identifier = payload.get('work_id')
         filename = payload.get('filename')
         if identifier:
@@ -466,6 +483,8 @@ class LanRuntime:
 
     def start(self, app):
         if self.worker_key:
+            if self.retention.enabled:
+                self.broker.start()
             return
         if self.config.data['compute_enabled'] or self.config.data['server_enabled']:
             self.start_listener(app)
@@ -691,7 +710,7 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
         runtime.guard_worker(request)
         row = runtime.broker.worker_status(identifier)
         if row.get('confirmed'):
-            return {'deleted': True}
+            return {'retained': True} if row.get('retained') else {'deleted': True}
         paths = runtime.broker.media_paths(row)
         if len(paths) != len(payload['files']):
             raise HTTPException(409, '作品数量与接收确认不一致，未删除')
@@ -699,6 +718,13 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
             actual = runtime.media_digest(path)
             if actual['size'] != receipt['size'] or actual['sha256'] != receipt['sha256']:
                 raise HTTPException(409, '作品接收校验不一致，执行节点保留文件')
+        if row['kind'] in {'video', 'upscale'} and runtime.retention.schedule(
+                [identifier, row['raw_id']], list(zip(paths, payload['files'])), row['record'].get('completed_at')):
+            if row['kind'] == 'upscale':
+                (runtime.storage.output_dir / row['temporary_source']).unlink(missing_ok=True)
+            row.update(confirmed=True, retained=True, media_paths=paths)
+            runtime.store.save('workers', identifier, row)
+            return {'retained': True}
         if row['kind'].startswith('image'):
             for image in row['record']['images']:
                 runtime.local_request('/api/image-studio/images/' + image['id'], method='DELETE')
@@ -1126,7 +1152,10 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
                     data = await asyncio.to_thread(runtime.original_collection, path, request.query_params)
                 if is_works:
                     key = 'images' if path == '/api/image-studio/images' else 'items'
-                    items = collaboration
+                    node_names = {node['base_url']: node['device_name'] for node in runtime.configured_nodes()}
+                    items = [{**item, 'source_name': node_names[item['source_node'].rstrip('/')]}
+                             if item.get('source_node') and item['source_node'].rstrip('/') in node_names else item
+                             for item in collaboration]
                     media = request.query_params.get('media_type', 'image' if key == 'images' else 'video')
                     if media == 'upscaled':
                         items = [item for item in items if item.get('isUpscaleVariant')]

@@ -39,8 +39,8 @@ FEATURES = {
     },
     'video-task-history-and-selected-path': {
         'app/job_store.py': ('_HISTORY_FILTER', 'is_upscaled_output(output)', 'item.get("isUpscaleVariant")'),
-        'desktop-workbench/src/demo-runtime.js': ('async function openWorkPath(', 'openWorkPath(selectedTaskWork(job))', 'const tasks=rows.filter'),
-        'web/studio/demo-runtime.js': ('async function openWorkPath(', 'openWorkPath(selectedTaskWork(job))', 'const tasks=rows.filter'),
+        'desktop-workbench/src/demo-runtime.js': ('async function openWorkPath(', 'openWorkPath(selectedTaskWork(job))', 'const tasks=hideLanExecutions(rows).filter(row=>!row.isUpscaleVariant'),
+        'web/studio/demo-runtime.js': ('async function openWorkPath(', 'openWorkPath(selectedTaskWork(job))', 'const tasks=hideLanExecutions(rows).filter(row=>!row.isUpscaleVariant'),
     },
     'local-assistant-unified-test': {
         'desktop-workbench/src/demo-runtime.js': ('return local ? [local] : withCompanionProviders(apiProviders());', "qs('.test-api-chat').disabled = false"),
@@ -227,8 +227,10 @@ FEATURES = {
         'app/workflow_center.py': ("kind in {'图片', '视频'}", "w['style'] = 'krea-style'"),
         'app/image_model_api.py': ("'图片', mode=mode, prepare_missing=True",),
         'app/image_studio.py': ("external_settings.get('pending_workflow_resources')", 'prepare_workflow_resources(ROOT_DIR', 'resource_progress', "'auto_prepare': True", 'static_prefix = asset_prefix(WEB_DIR)', '{static_prefix}/image-studio/'),
-        'desktop-workbench/src/image-studio/workflow-selector.js': ('首次生成自动补齐', 'option.disabled=!row.supported'),
-        'web/image-studio/workflow-selector.js': ('首次生成自动补齐', 'option.disabled=!row.supported'),
+        'desktop-workbench/src/image-studio/workflow-selector.js': ('new Option(workflowChoiceLabel(row)', 'option.disabled=!row.supported'),
+        'web/image-studio/workflow-selector.js': ('new Option(workflowChoiceLabel(row)', 'option.disabled=!row.supported'),
+        'desktop-workbench/src/workflow-choices.js': ('首次生成自动补齐',),
+        'web/workflow-choices.js': ('首次生成自动补齐',),
     },
     'complete-workflow-resource-downloads': {
         'app/model_download_network.py': ('def valid_partial_response(',),
@@ -263,7 +265,7 @@ FEATURES = {
     },
     'selected-upscale-resource-auto-preparation': {
         'app/upscale_settings.py': ('RETIRED_ENGINES',),
-        'app/workflow_preparation.py': ('def prepare_upscale_resources(', "'moody_fps': ('rife49', 'workflow-runtime')", 'prepare_workflow_resources(root, pending, emit, canceled)'),
+        'app/workflow_preparation.py': ('def prepare_upscale_resources(', "'moody_fps': ('rife49',) if sys.platform == 'linux' else ('rife49', 'workflow-runtime')", 'prepare_workflow_resources(root, pending, emit, canceled)'),
         'app/upscale_task.py': ('prepare_upscale_resources(root, settings',),
         'app/clone_worker.py': ('prepare_upscale_resources(ROOT, settings',),
     },
@@ -401,8 +403,10 @@ FEATURES = {
         'app/server.py': ('startup_maintenance',),
         'app/h3_dependencies.py': ('include_vsa',),
         'app/h3_vsa.py': ('def prepare_dependencies(',),
-        'desktop-workbench/src/workflow-center.js': ('setPolicy:', '多参考视频 · 四步快速预览', '首次生成自动补齐', 'video-generation-mode-changed'),
-        'web/studio/workflow-center.js': ('setPolicy:', '多参考视频 · 四步快速预览', '首次生成自动补齐', 'video-generation-mode-changed'),
+        'desktop-workbench/src/workflow-center.js': ('setPolicy:', '多参考视频 · 四步快速预览', 'new Option(workflowChoiceLabel(w)', 'video-generation-mode-changed'),
+        'web/studio/workflow-center.js': ('setPolicy:', '多参考视频 · 四步快速预览', 'new Option(workflowChoiceLabel(w)', 'video-generation-mode-changed'),
+        'desktop-workbench/src/workflow-choices.js': ('首次生成自动补齐',),
+        'web/studio/workflow-choices.js': ('首次生成自动补齐',),
         'scripts/workflow-model-catalog.json': ('h3-ref-turbo4-flow', 'https://modelscope.cn/models/lightx2v/Minimax-h3-Turbo/resolve/'),
     },
 }

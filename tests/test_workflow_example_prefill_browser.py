@@ -27,7 +27,11 @@ def open_example(page,kind,id):
     page.get_by_role('button',name=f'{kind}生成工作流',exact=True).click()
     # 标准视频只保留默认入口，旧 h3-default 协议值对应的重复选项已隐藏。
     if kind=='视频' and id=='h3-default':id=''
-    page.locator(f'.workflow-picker-menu [data-workflow-value="{id}"] .workflow-help-button').click()
+    menu = page.locator('.workflow-picker-menu:visible')
+    row = menu.locator(f'[data-workflow-value="{id}"]')
+    if row.locator('xpath=ancestor::*[@hidden]').count():
+        menu.get_by_role('button',name='可选工作流',exact=True).click()
+    row.locator('.workflow-help-button').click()
     return page.locator('.workflow-guide-dialog')
 
 

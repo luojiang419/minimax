@@ -63,7 +63,7 @@ const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
-const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.203-cluster-only-20261201";
+const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.203-upscale-task-list-20261201";
 
 struct ManagedService {
     child: Option<Child>,
@@ -360,6 +360,20 @@ async fn open_work_video_path(source_filename: String) -> Result<(), String> {
         #[cfg(not(windows))] { open_target(&path.parent().unwrap().to_string_lossy())?; }
         Ok(())
     }).await.map_err(|err| format!("打开作品目录异常结束：{err}"))?
+}
+
+#[tauri::command]
+async fn pick_works_storage_directory(current_path: String, shared: bool) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let title = if shared { "选择网络共享文件夹" } else { "选择作品保存目录" };
+        let mut dialog = rfd::FileDialog::new().set_title(title);
+        if !current_path.is_empty() {
+            dialog = dialog.set_directory(current_path);
+        }
+        dialog.pick_folder().map(|path| path.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|error| format!("选择作品文件夹失败：{error}"))
 }
 
 #[tauri::command]
@@ -2917,6 +2931,7 @@ fn main() {
             cloud_h3::cloud_h3_download,
             cloud_h3::cloud_h3_history,
             remote_archive::archive_node_work,
+            remote_archive::archive_node_upscale,
             remote_archive::remote_archive_delete,
             state_store::upsert_workbench_task,
             platform_session::platform_service_config,
@@ -2969,6 +2984,7 @@ fn main() {
             assistant::get_assistant_settings,
             assistant::set_assistant_enabled,
             open_work_video_path,
+            pick_works_storage_directory,
             open_collaboration_path,
             lan_device_identity,
             lan_client::lan_client_endpoint,

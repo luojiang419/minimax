@@ -66,6 +66,21 @@ web/ai-set/** text eol=lf
 # 原版局部编辑前端与 Web 清单使用固定 LF。
 **/image-studio/atlas/** text eol=lf
 **/image-studio/index.html text eol=lf
+**/image-studio/workflow-selector.js text eol=lf
+**/generation-api.css text eol=lf
+**/generation-service.js text eol=lf
+**/workflow-picker.js text eol=lf
+**/workflow-picker.css text eol=lf
+**/workflow-catalog.js text eol=lf
+**/workflow-choices.js text eol=lf
 
 # 配套软件图标和二维码按原始字节分发。
 web/studio/companions/** binary
+
+# 复制生成的浏览器资源使用固定 LF，确保跨平台哈希一致。
+desktop-workbench/src/cloud-error-zh.js text eol=lf
+desktop-workbench/src/clone-center/app.js text eol=lf
+desktop-workbench/src/reference-image.js text eol=lf
+desktop-workbench/src/vendor/batch-documents/** text eol=lf
+desktop-workbench/src/workflow-guide-assets/*.json text eol=lf
+desktop-workbench/src/workflow-guide-assets/*.svg text eol=lf

@@ -58,7 +58,8 @@ class LanTaskBroker:
         with self.lock:
             if kind == 'upscale':
                 work, source = self.runtime.upscale_source(payload)
-                payload['filename'] = work['filename'] if work else source.name
+                material = self.runtime.storage.material(payload['material_sha256']) if payload.get('material_sha256') else None
+                payload['filename'] = work['filename'] if work else material['filename'] if material else source.name
                 if work:
                     payload['work_id'] = work['id']
             previous = self.runtime.store.get('tasks', identifier)
@@ -83,6 +84,8 @@ class LanTaskBroker:
         if row['kind'] == 'video' and row['status'] in SUCCESS:
             work = self.video_work(row)
             storage = self.runtime.storage
+            if work and not item.get('execution_task_id'):
+                item['execution_task_id'] = work.get('source_job_id')
             item['output_available'] = bool(work and (
                 Path(work['local_path']).is_file() or storage.local_video_source(work)
             ))
@@ -157,7 +160,7 @@ class LanTaskBroker:
             record = {'id': identifier, 'kind': kind, 'raw_id': raw.get('id') or raw['task_id'], 'owner_id': request['owner_id'],
                       'record': raw, 'confirmed': False, 'fingerprint': fingerprint}
             if kind == 'upscale':
-                record['temporary_source'] = payload['filename']
+                record.update(temporary_source=payload['filename'], filename=packed.get('filename'), created_at=time.time())
             runtime.store.save('workers', identifier, record)
             return record
 
@@ -308,18 +311,24 @@ class LanTaskBroker:
         runtime = self.runtime
         reserved = {task['node']['base_url'] for task in rows if task['node']}
         available = []
-        waiting = [task['kind'] for task in rows if not task['node']]
+        waiting = [task for task in rows if not task['node']]
+
+        def accepts(node, task):
+            if node['generation_api'] and task['kind'] not in GENERATION_API_KINDS:
+                return False
+            return bool(node['base_url']) or not (task['kind'] == 'upscale' and task['payload'].get('material_sha256'))
+
         for node in runtime.execution_nodes():
             if node['base_url'] in reserved:
                 continue
             info = runtime.node_info(node)
             generation_api = info.get('generation_api', False)
             if info.get('compute_enabled') and not info.get('busy'):
-                index = next((i for i, kind in enumerate(waiting)
-                              if not generation_api or kind in GENERATION_API_KINDS), None)
+                candidate = {**node, 'device_id': info.get('device_id'), 'generation_api': generation_api}
+                index = next((i for i, task in enumerate(waiting) if accepts(candidate, task)), None)
                 if index is None:
                     continue
-                available.append({**node, 'device_id': info.get('device_id'), 'generation_api': generation_api})
+                available.append(candidate)
                 waiting.pop(index)
                 if not waiting:
                     break
@@ -331,7 +340,7 @@ class LanTaskBroker:
                 if not current or current['node'] or current['status'] in FINAL or current['cancel_requested']:
                     continue
                 for index, node in enumerate(available):
-                    if node['generation_api'] and current['kind'] not in GENERATION_API_KINDS:
+                    if not accepts(node, current):
                         continue
                     current['node'] = available.pop(index)
                     runtime.store.save('tasks', row['id'], current)
@@ -350,6 +359,8 @@ class LanTaskBroker:
                                                      'payload', 'node', 'created_at', 'cancel_requested')}
                 if row['kind'] == 'video':
                     from .lan import ASSET_FIELDS
+                    if raw_id := worker.get('raw_id'):
+                        metadata['execution_task_id'] = raw_id
                     metadata.update({key: row['payload'][key] for key in ASSET_FIELDS if key in row['payload']})
                 if row['kind'] == 'clone':
                     metadata['request'] = row['request']
@@ -409,6 +420,9 @@ class LanTaskBroker:
             LOG.info('局域网任务 %s 等待同步或保存重试：%s', identifier, exc)
 
     def tick(self):
+        self.runtime.retention.sweep()
+        if self.runtime.worker_key:
+            return
         self.runtime.direct.tick()
         if self.runtime.config.data['server']:
             return

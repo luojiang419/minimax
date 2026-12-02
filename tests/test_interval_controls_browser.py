@@ -130,3 +130,66 @@ def test_interval_keyboard_zoom_scroll_and_restore(tmp_path):
             browser.close()
         (out/'verification.json').write_text(json.dumps(evidence,ensure_ascii=False,indent=2),encoding='utf-8')
     finally:server.shutdown()
+
+
+def test_timeline_drag_snaps_and_marks_only_overlap():
+    server=ThreadingHTTPServer(('127.0.0.1',0),PreviewHandler)
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    try:
+        with sync_playwright() as playwright:
+            browser=playwright.chromium.launch(channel='msedge',headless=True)
+            page=browser.new_page(viewport={'width':1440,'height':960})
+            page.goto(f'http://127.0.0.1:{server.server_port}/')
+            blocks=page.locator('.ie-track .ie-block')
+            expect(blocks).to_have_count(2)
+            expect(blocks.nth(1)).to_be_visible()
+            b=blocks.nth(1).locator('.ie-block-select')
+            b.click()
+            expect(page.locator('[data-ie-start]')).to_have_value('4.00')
+            pps=blocks.nth(1).bounding_box()['width']/2
+            box=b.bounding_box()
+            x,y=box['x']+box['width']/2,box['y']+box['height']/2
+            page.mouse.move(x,y)
+            page.mouse.down()
+            page.mouse.move(x-pps+4,y,steps=8)
+            expect(page.locator('[data-ie-start]')).to_have_value('3.00')
+            expect(page.locator('[data-ie-end]')).to_have_value('5.00')
+            overlap=page.locator('.ie-overlaps span')
+            expect(overlap).to_have_count(0)
+            page.mouse.move(x-1.5*pps,y,steps=8)
+            expect(overlap).to_have_count(1)
+            assert abs(overlap.bounding_box()['width']-.5*pps)<2
+            page.mouse.up()
+            expect(overlap).to_have_count(1)
+            expect(page.locator('[data-ie-plan]')).to_be_enabled()
+            page.locator('[data-ie-plan]').click()
+            dialog=page.locator('dialog[open]')
+            expect(dialog.locator('[data-ie-window-edit]')).to_have_count(2)
+            dialog.locator('[data-ie-close]').first.click()
+            assert abs(float(page.locator('[data-ie-end]').input_value())-
+                       float(page.locator('[data-ie-start]').input_value())-2)<.01
+            a=blocks.nth(0).locator('.ie-block-select')
+            a.click()
+            for index, edge, direction in ((0, 'end', -1), (1, 'start', 1)):
+                if index == 1:
+                    b.click()
+                handle=blocks.nth(index).locator(f'[data-ie-edge="{edge}"]')
+                assert handle.evaluate("""el => {
+                    const box=el.getBoundingClientRect();
+                    return document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)===el;
+                }""")
+                assert handle.evaluate("el => getComputedStyle(el).zIndex")=="4"
+                rect=handle.bounding_box()
+                hx,hy=rect['x']+rect['width']/2,rect['y']+rect['height']/2
+                field=page.locator(f'[data-ie-{edge}]')
+                before=float(field.input_value())
+                page.mouse.move(hx,hy)
+                page.mouse.down()
+                page.mouse.move(hx+direction*.125*pps,hy,steps=4)
+                page.mouse.up()
+                assert (float(field.input_value())-before)*direction>.05
+                expect(overlap).to_have_count(1)
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()

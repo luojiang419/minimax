@@ -1,9 +1,9 @@
 // 视频创作和克隆中心共用的分段草稿与交互。生成入口在演示阶段展示冻结的执行方案。
 import {enhanceReferenceInput,referenceEntries,referenceName,assetManifest,normalizeUserReferences,remapReferences} from './references.js';
-import {intervalExecutionPlan} from './interval-plan.js';
+import {intervalExecutionPlan,intervalOutputRanges} from './interval-plan.js';
 import {IntervalBatchClient} from './interval-submission.js';
 import {detectVideoShots,shotIntervals,sourceFrameStep,sourceFrameCache} from './shot-detection.js';
-import {timelineLayout,timelineScaleAt,zoomTimeline,timelinePointerTime,timelineTicks} from './interval-timeline.js';
+import {timelineLayout,timelineScaleAt,zoomTimeline,timelinePointerTime,timelineTicks,moveTimelineInterval,timelineOverlaps} from './interval-timeline.js';
 import {BatchTasksPanel} from './batch-tasks.js';
 const FPS = 24;
 const snap = value => Math.round(Number(value) * FPS) / FPS;
@@ -54,13 +54,10 @@ export function intervalErrors(segments, context, output = 'full') {
       }catch(error){errors.push(`${prefix}：${error.message}`);}
     }
   }
-  for (let a = 0; a < segments.length; a++) for (let b = a + 1; b < segments.length; b++)
-    if (segments[a].start < segments[b].end && segments[b].start < segments[a].end)
-      errors.push(`${segments[a].name} 段与 ${segments[b].name} 段重叠，请调整时间。`);
   if (!segments.length) errors.push('请添加至少一个区间。');
   else if(!segments.some(segment=>segment.edit_enabled!==false))errors.push('镜头区间已就绪，请选择需要修改的镜头并填写本段要求；其余镜头保留原片。');
   if (!context.duration) errors.push('请先导入源视频，或设置创作总时长。');
-  const used = segments.filter(s=>s.edit_enabled!==false).reduce((sum,s) => sum + Math.max(0,s.end-s.start),0);
+  const used = intervalOutputRanges(segments.filter(s=>s.edit_enabled!==false).sort((a,b)=>a.start-b.start)).duration;
   if (!context.sourceId && output === 'full' && used < context.duration - 1e-6 && !context.globalPrompt.trim())
     errors.push('空白时段需要全局创作需求，请在“全局需求”中补充描述。');
   return errors;
@@ -74,10 +71,10 @@ export function intervalPlan(segments, context, output = 'full') {
     const reference=context.referenceManifest?normalizeUserReferences(segment.instruction,context.referenceManifest):null;
     parts.push({...segment,kind:'edit',start_frame:Math.round(segment.start*FPS),end_frame:Math.round(segment.end*FPS),
       ...(reference?{compiled_instruction:reference.text,reference_bindings:reference.bindings}:{})});
-    cursor = segment.end;
+    cursor = Math.max(cursor,segment.end);
   }
   if (output === 'full' && cursor < context.duration) parts.push({start:cursor,end:context.duration,kind:context.sourceId?'preserve':'global',instruction:context.globalPrompt});
-  return {schema:'studio.intervals/v1',source_id:context.sourceId || null,duration:output==='full'?context.duration:ordered.reduce((n,s)=>n+s.end-s.start,0),fps:FPS,output,parts,
+  return {schema:'studio.intervals/v1',source_id:context.sourceId || null,duration:output==='full'?context.duration:intervalOutputRanges(ordered).duration,fps:FPS,output,parts,
     execution:intervalExecutionPlan(ordered,context.duration)};
 }
 
@@ -101,7 +98,7 @@ export class IntervalEditor {
       document.head.append(link);
     }
     this.host.innerHTML = `<div class="ie-head"><strong>分段编辑</strong><span class="ie-subtitle" data-ie-source></span><span class="ie-head-hint">各段独立设置 · 区间外保留原片</span></div>
-      <div class="ie-body" hidden><div class="ie-overview"><div class="ie-toolbar"><strong>时间轴</strong><span data-ie-position>0.00 秒</span><button type="button" data-ie-play>播放本段</button><button type="button" data-ie-add>＋ 添加区间</button></div><div class="ie-ticks"></div><div class="ie-track" aria-label="分段时间轴"></div><div class="ie-track-hint"><span class="ie-mouse-hint">拖动边缘调整，方向键逐帧微调</span><span class="ie-touch-hint">点击区间后输入起止时间</span><span data-ie-gap></span></div><div class="ie-list" aria-label="编辑区间列表"></div><div class="ie-bottom"><button type="button" data-ie-copy>复制设置</button><button type="button" data-ie-delete>删除本段</button><label>输出<select data-ie-output><option value="full">完整视频</option><option value="selected">仅所选片段</option></select></label><button type="button" class="ie-primary" data-ie-plan>预览执行方案</button></div><p class="ie-error" data-ie-errors role="alert" hidden></p><p class="ie-status" data-ie-status aria-live="polite"></p></div>
+      <div class="ie-body" hidden><div class="ie-overview"><div class="ie-toolbar"><strong>时间轴</strong><span data-ie-position>0.00 秒</span><button type="button" data-ie-play>播放本段</button><button type="button" data-ie-copy>复制设置</button><button type="button" data-ie-delete>删除本段</button><button type="button" data-ie-add>＋ 添加区间</button></div><div class="ie-ticks"></div><div class="ie-track" aria-label="分段时间轴"></div><div class="ie-track-hint"><span class="ie-mouse-hint">拖动边缘调整，方向键逐帧微调</span><span class="ie-touch-hint">点击区间后输入起止时间</span><span data-ie-gap></span></div><div class="ie-list" aria-label="编辑区间列表"></div><p class="ie-error" data-ie-errors role="alert" hidden></p><div class="ie-bottom"><label>输出<select data-ie-output><option value="full">完整视频</option><option value="selected">仅所选片段</option></select></label><button type="button" class="ie-primary" data-ie-plan>预览执行方案</button></div><p class="ie-status" data-ie-status aria-live="polite"></p></div>
       <div class="ie-detail"><div class="ie-detail-head"><strong data-ie-title>区间设置</strong><span>修改仅作用于当前区间</span></div><div class="ie-fields"><label>开始 / 秒<input type="number" min="0" step="0.0416666667" data-ie-start /></label><label>结束 / 秒<input type="number" min="0" step="0.0416666667" data-ie-end /></label><label>本段操作<select data-ie-operation><option value="人物">替换人物</option><option value="服装">替换服装</option><option value="背景">替换背景</option><option value="自定义">自定义创作</option></select></label><label>作用对象<input type="text" data-ie-target placeholder="例如：前景人物" /></label></div><div class="ie-material-row"><span>参考素材</span><div class="ie-materials"></div></div><label class="ie-prompt-label">本段要求<textarea data-ie-instruction placeholder="描述本段克隆、替换和保留的内容"></textarea></label><div class="ie-preserve"><span>希望保留</span>${['动作','镜头','构图'].map(value=>`<label><input type="checkbox" value="${value}" data-ie-preserve />${value}</label>`).join('')}<span class="ie-preserve-note">精确局部保留需另选区域</span></div></div></div>`;
     this.$('.ie-fields').append(this.$('.ie-material-row'));
     this.detectButton=document.createElement('button');this.detectButton.type='button';this.detectButton.dataset.ieDetectShots='';
@@ -532,7 +529,13 @@ export class IntervalEditor {
       const start = Number.isFinite(s.start)?Math.max(0,Math.min(s.start,this.context.duration)):0;
       const end = Number.isFinite(s.end)?Math.max(start,Math.min(s.end,this.context.duration)):start;
       return `<div class="ie-block ${s.id===this.selected?'is-selected':''}" data-ie-id="${escape(s.id)}" style="--ie-segment-color:${intervalColor(s.colorIndex)};left:${this.context.duration?start/this.context.duration*100:0}%;width:${this.context.duration?(end-start)/this.context.duration*100:0}%" ${end-start<.1?'hidden':''}><button type="button" class="ie-edge" data-ie-edge="start" role="slider" aria-label="${escape(s.name)} 段开始" aria-valuemin="0" aria-valuemax="${this.context.duration}" aria-valuenow="${start}">┃</button><button type="button" class="ie-block-select" data-ie-select="${escape(s.id)}" aria-label="选择 ${escape(s.name)} 段">${escape(s.name)}</button><button type="button" class="ie-edge" data-ie-edge="end" role="slider" aria-label="${escape(s.name)} 段结束" aria-valuemin="0" aria-valuemax="${this.context.duration}" aria-valuenow="${end}">┃</button></div>`;
-    }).join('');
+    }).join('')+'<div class="ie-overlaps" aria-hidden="true"></div>';
+    this.renderTimelineOverlaps();
+  }
+  renderTimelineOverlaps(){
+    const {duration}=this.context;
+    this.$('.ie-overlaps').innerHTML=timelineOverlaps(this.segments,duration).map(({start,end})=>
+      `<span style="left:${start/duration*100}%;width:${(end-start)/duration*100}%"></span>`).join('');
   }
   render(fields = true, track = true) {
     // 隐藏手动保留选项后统一默认保留，明确修改仍由用户要求优先规则处理。
@@ -706,23 +709,50 @@ export class IntervalEditor {
       else return;
       this.render(false);this.persist();
     });
+    const dragTime=event=>timelinePointerTime(event.clientX,this.timelineScroll.getBoundingClientRect().left,this.timelineScroll.scrollLeft,this.timelineGeometry.pixelsPerSecond);
     this.host.addEventListener('pointerdown',event=>{
-      const edge=event.target.closest('[data-ie-edge]');if(!edge)return;
-      const s=this.segments.find(item=>item.id===edge.closest('[data-ie-id]').dataset.ieId);
-      const pointerTime=timelinePointerTime(event.clientX,this.timelineScroll.getBoundingClientRect().left,this.timelineScroll.scrollLeft,this.timelineGeometry.pixelsPerSecond);
-      this.selected=s.id;this.drag={edge:edge.dataset.ieEdge,offset:s[edge.dataset.ieEdge]-pointerTime,element:edge};
-      edge.setPointerCapture(event.pointerId);event.preventDefault();this.form();
+      const control=event.target.closest('[data-ie-edge],.ie-block-select');
+      if(!control||event.button!==0||this.drag)return;
+      const block=control.closest('.ie-block'),s=this.segments.find(item=>item.id===block.dataset.ieId);
+      const edge=control.dataset.ieEdge;
+      this.drag={pointerId:event.pointerId,edge,block,segment:s,original:{id:s.id,start:s.start,end:s.end},
+        x:event.clientX,offset:s[edge||'start']-dragTime(event),moved:false};
+      control.setPointerCapture(event.pointerId);
+      if(edge){event.preventDefault();this.selected=s.id;this.form();}
     });
     this.host.addEventListener('pointermove',event=>{
-      if(!this.drag)return;
-      const s=this.current(),d=this.drag,pointerTime=timelinePointerTime(event.clientX,this.timelineScroll.getBoundingClientRect().left,this.timelineScroll.scrollLeft,this.timelineGeometry.pixelsPerSecond);
-      const frameDuration=1/(this.sourceClock?.fps||FPS),limit=this.sourceClock?this.context.duration:Math.floor(this.context.duration*FPS+1e-6)/FPS;
-      const value=Math.max(0,Math.min(limit,this.snapSourceTime(pointerTime+d.offset)));
-      s[d.edge]=d.edge==='start'?Math.min(s.end-frameDuration,value):Math.max(s.start+frameDuration,value);
-      const block=d.element.closest('.ie-block');block.style.left=`${s.start/this.context.duration*100}%`;block.style.width=`${(s.end-s.start)/this.context.duration*100}%`;
-      this.$('[data-ie-start]').value=this.formatInputTime(s.start);this.$('[data-ie-end]').value=this.formatInputTime(s.end);this.render(false,false);this.options.onRange?.(s);
+      const d=this.drag;
+      if(d?.pointerId!==event.pointerId||(!d.edge&&!d.moved&&Math.abs(event.clientX-d.x)<3))return;
+      const s=d.segment,limit=this.sourceClock?this.context.duration:Math.floor(this.context.duration*FPS+1e-6)/FPS;
+      const proposed=dragTime(event)+d.offset;
+      this.selected=s.id;
+      d.moved=true;
+      if(d.edge){
+        const frameDuration=1/(this.sourceClock?.fps||FPS);
+        const value=Math.max(0,Math.min(limit,this.snapSourceTime(proposed)));
+        s[d.edge]=d.edge==='start'?Math.min(s.end-frameDuration,value):Math.max(s.start+frameDuration,value);
+      }else{
+        Object.assign(s,moveTimelineInterval(d.original,proposed,this.segments,limit,this.timelineGeometry.pixelsPerSecond,
+          value=>this.snapSourceTime(value)));
+      }
+      d.block.style.left=`${s.start/this.context.duration*100}%`;
+      d.block.style.width=`${(s.end-s.start)/this.context.duration*100}%`;
+      this.$('.ie-block.is-selected')?.classList.remove('is-selected');
+      d.block.classList.add('is-selected');
+      this.renderTimelineOverlaps();
+      this.$('[data-ie-start]').value=this.formatInputTime(s.start);this.$('[data-ie-end]').value=this.formatInputTime(s.end);
+      this.render(false,false);this.options.onRange?.(s);
     });
-    const finish=()=>{if(!this.drag)return;this.drag=null;this.render();this.persist();};
+    const finish=event=>{
+      const d=this.drag;
+      if(d?.pointerId!==event.pointerId)return;
+      this.drag=null;
+      if(!d.moved&&!d.edge)return;
+      if(event.type==='pointercancel'&&d.moved){
+        d.segment.start=d.original.start;d.segment.end=d.original.end;this.options.onRange?.(d.segment);
+      }
+      this.render();this.persist();
+    };
     this.host.addEventListener('pointerup',finish);this.host.addEventListener('pointercancel',finish);
     this.host.addEventListener('keydown',event=>{
       const edge=event.target.closest('[data-ie-edge]');if(!edge||!['ArrowLeft','ArrowRight'].includes(event.key))return;

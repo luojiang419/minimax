@@ -2,6 +2,16 @@
 export const INTERVAL_FPS=24;
 export const H3_LIMIT_SECONDS=15;
 export const INTERVAL_EXECUTION_SCHEMA='studio.interval-execution/v2';
+// 压缩未选间隙，同时保留所有编辑指令在共享时间上的位置。
+export function intervalOutputRanges(parts){
+  let end=0,gaps=0;
+  const ranges=parts.map(part=>{
+    gaps+=Math.max(0,part.start-end);
+    end=Math.max(end,part.end);
+    return {start:part.start-gaps,end:part.end-gaps};
+  });
+  return {ranges,duration:end-gaps};
+}
 export function intervalExecutionPlan(segments,duration) {
   if(!Number.isFinite(duration)||duration<=0)throw new Error('请先读取源视频时长');
   const fps=INTERVAL_FPS,total=Math.floor(duration*fps+1e-6),limit=H3_LIMIT_SECONDS*fps;
@@ -24,7 +34,6 @@ export function intervalExecutionPlan(segments,duration) {
     }
   }
   edits.sort((a,b)=>a.start_frame-b.start_frame);
-  for(let index=1;index<edits.length;index++)if(edits[index].start_frame<edits[index-1].end_frame)throw new Error('编辑区间不能重叠');
   const jobs=windows.flatMap(window=>{
     const spans=edits.filter(edit=>edit.window_index===window.index);
     if(!spans.length)return [];

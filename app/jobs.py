@@ -502,6 +502,9 @@ class JobManager:
         state = self._comfy.request_restart()
         return {"ok": state["state"] != "failed", "message": state["message"], "backend_start": state}
 
+    def add_saved_work(self, work: WorkItem) -> None:
+        self._library.add(work)
+
     def list_works(self) -> list[dict]:
         return self._library.list()
 
@@ -852,11 +855,11 @@ class JobManager:
             record = asdict(job)
         self._store.save(record)
 
-    def clear_failed_jobs(self) -> list[str]:
+    def clear_failed_jobs(self, retained_ids=()) -> list[str]:
         missing_output_ids = [
             job_id
             for job_id, output in self._store.completed_outputs()
-            if not self._output_is_available(output)
+            if job_id not in retained_ids and not self._output_is_available(output)
         ]
         with self._lock:
             deleted = self._store.clear_failed(missing_output_ids)

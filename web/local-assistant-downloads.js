@@ -144,6 +144,13 @@ export function bindLocalAssistantDownloads(root, {call, navigate, onUse}) {
   const nav=document.createElement('button');nav.type='button';nav.dataset.setting='assistant-models';nav.textContent='助手模型下载';
   root.querySelector('[data-setting="assistant"]').after(nav);
   const q = key => pane.querySelector(`[data-lad-${key}]`);
+  if (!call) {
+    pane.classList.remove('local-assistant-downloads');
+    pane.replaceChildren(pane.querySelector('.settings-pane-head'));
+    q('refresh').remove();
+    nav.addEventListener('click', () => navigate('assistant-models'));
+    return;
+  }
   let data, timer, loading, notice='', disposed=false;
   const pending = new Set();
   const selectedVersions = new Map();

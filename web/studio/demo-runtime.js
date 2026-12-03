@@ -39,7 +39,7 @@ import {createNativeLanBridge} from './lan-native.js';
 import {connectedLan,lanAssistantProviders,lanAssistantCommand,uploadLanMaterial,lanMyWorks,assertLanTarget} from './lan-client.js';
 import {StatusRefresh, boundedStatus, fetchStatusJson} from './status-refresh.js';
 import {abnormalTask} from './task-cleanup.js';
-import {normalizeApiBase, submissionBase, rebaseServiceMedia} from './service-endpoint.js';
+import {normalizeApiBase, submissionBase, rebaseServiceMedia, bindServiceAddressSelect} from './service-endpoint.js';
 import {readImageVideoFiles} from './image-video-import.js?v=20261021-cors-cache-207';
 import {backendTransition} from './acceleration-status.js';
 import {IntervalEditor,isIntervalPlaybackKey} from './interval-editor.js';
@@ -49,6 +49,7 @@ import {bindVideoSourceEditor,prepareVideoSourceDraft} from './video-source-edit
 import {bindApiCard,createApiCardModel,bindGenerationPicker,bindGenerationSettings,acceptsGenerationReferences,generationDataUrl,generationPath,generationRequest} from './generation-api.js';
 const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
+const serviceAddress = bindServiceAddressSelect(qs('.service-api-address'), base => fetchStatusJson(base, '/api/qwen/access', undefined, 10000));
 const qsa = (selector) => [...root.querySelectorAll(selector)];
 const depthPage = qs('[data-page="depth-video"]');
 const depthTool = depthPage && bindDepthTool(depthPage, {
@@ -640,6 +641,15 @@ window.addEventListener('message', async event => {
   const {type,payload,requestId} = event.data || {};
   if (type === 'storyai:ai-set-ready') {
     try {
+      const placementHint = frame.contentDocument.getElementById('placement-hint');
+      const hideIdleHint = () => {
+        if (placementHint.textContent === '右键转向 · Alt 拖动环绕 · 中键或 Shift 平移 · 滚轮缩放 · 双击聚焦') {
+          placementHint.textContent = '';
+        }
+        placementHint.style.display = placementHint.textContent ? '' : 'none';
+      };
+      new MutationObserver(hideIdleHint).observe(placementHint, {childList: true});
+      hideIdleHint();
       const apiBase = await aiSetBase();
       const instanceId = 'workbench';
       const {project} = await submissionApi(apiBase,`/api/ai-set/workspaces/${instanceId}`);
@@ -1144,7 +1154,7 @@ function bindInterface() {
     showPage('clone');if(loaded)frame.contentWindow.postMessage({type:'clone-settings'},'*');
   });
   if (!aiSetAvailable()) {
-    qs('[data-works-type="whitebox"]').style.display = 'none';
+    qs('[data-works-type="whitebox"]').hidden = true;
   }
   qsa(".dock button[data-target]").forEach((button) => button.addEventListener("click", () => showPage(button.dataset.target)));
   qsa(".goto-workbench").forEach((button) => button.addEventListener("click", () => showPage("workbench")));
@@ -3593,9 +3603,8 @@ function bindWorksPagination() {
     filterChanged: () => loadWorks({offset:0,force:true}),
     cacheRatings: (filenames,rating) => window.MinimaxBrowser || !isNode() ? Promise.resolve() : invoke('persist_work_ratings',{filenames,rating}),
   });
-  for (const button of qsa('[data-works-type]')) button.addEventListener('click', () => {
-    runtime.worksType = button.dataset.worksType;
-    qsa('[data-works-type]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+  qs('.works-media-type').addEventListener('change', (event) => {
+    runtime.worksType = event.currentTarget.value;
     loadWorks({offset:0}).catch(() => {});
   });
   for(const button of qsa('[data-works-owner]'))button.addEventListener('click',()=>{
@@ -3693,7 +3702,7 @@ async function openRecentTask(job) {
   if (!filename) throw new Error('此任务没有可定位的作品文件');
   runtime.worksQuery = filename;
   runtime.worksType = 'video';
-  qsa('[data-works-type]').forEach(item => item.setAttribute('aria-pressed', String(item.dataset.worksType === 'video')));
+  qs('.works-media-type').value = 'video';
   runtime.worksTargetOffset = 0;
   qs('.works-search').value = filename;
   updateWorksSearchClearVisibility();
@@ -3980,8 +3989,8 @@ function syncLocalEndpoint(service, localOnly = false) {
 function renderServiceAddress() {
   const address = isNode() ? API : LOCAL_API;
   const label = isNode() ? '节点 API' : '本地 API';
-  qs('.settings-service-address').textContent = address;
-  qs('.settings-service-address').title = address;
+  serviceAddress.render(address, !isNode());
+  qs('.service-api-address').setAttribute('aria-label', `${label} 地址`);
   qs('.service-api-label').textContent = label;
   qs('.service-api-connection').setAttribute('aria-label', `${label} 地址`);
   qs('.service-copy-address').setAttribute('aria-label', `复制${label}地址`);
@@ -4044,7 +4053,7 @@ function renderOverview(service, apiStatus = null, resources = null) {
     for (const selector of ['.settings-stop-service','.settings-restart-service','.settings-open-canvas']) {
       qs(selector).disabled = isNode();
     }
-    for (const button of qsa('.service-actions button')) {
+    for (const button of qsa('.service-actions button:not(.service-open-log)')) {
       if (!button.textContent.includes('缓存') && !button.classList.contains('service-copy-address')) button.disabled = isNode();
     }
     if(connectedLan())for(const button of qsa('.start-service,.stop-service,.restart-service,.settings-stop-service,.settings-restart-service'))button.disabled=true;
@@ -4143,6 +4152,9 @@ async function refreshOverview({force = false} = {}) {
     let resources = runtime.resources;
     if (service.running) {
       const target = node ? base : normalizeApiBase(service.web_url) || API;
+      if (!node && !window.MinimaxCloudPortal && (!window.MinimaxBrowser || window.MinimaxBrowser.canManage)) {
+        void serviceAddress.discover(target, force);
+      }
       [apiStatus, resources] = await Promise.all([
         fetchStatusJson(target, '/api/status', request.signal),
         runtime.page === 'overview' || force ? fetchStatusJson(target, '/api/resources', request.signal, 5000).catch(() => null) : Promise.resolve(resources),
@@ -4209,7 +4221,7 @@ function bindDesktopCommands() {
   intercept(qs(".restart-service"), () => runServiceCommand("restart_service"));
   intercept(serviceButtons.find((button) => button.textContent.includes("画布")), () => invoke("open_canvas"));
   intercept(qs(".open-web-workbench"), () => invoke("open_workbench"));
-  intercept(serviceButtons.find((button) => button.textContent.includes("日志")), () => invoke("open_service_log"));
+  intercept(qs(".service-open-log"), () => invoke("open_service_log"));
   intercept(serviceButtons.find((button) => button.textContent.includes("缓存")), () => (isNode() ? api('/api/comfy/free',{method:'POST'}) : invoke("free_backend_cache")).then(refreshOverview));
 }
 
@@ -4583,8 +4595,8 @@ function bindRemainingSettings() {
   let copyAddressTimer;
   qs(".service-copy-address").addEventListener("click", async () => {
     const status=qs('.service-copy-status');
-    try { await navigator.clipboard.writeText(isNode() ? API : LOCAL_API); status.textContent='已复制'; }
-    catch { status.textContent='复制失败，请选择地址后按 Ctrl+C'; }
+    try { await navigator.clipboard.writeText(qs('.service-api-address').value); status.textContent='已复制'; }
+    catch { status.textContent='复制失败'; }
     clearTimeout(copyAddressTimer);copyAddressTimer=setTimeout(()=>{status.textContent='';},3000);
   });
   qs(".settings-stop-service").addEventListener("click", () => runServiceCommand("stop_service"));
@@ -4610,7 +4622,7 @@ function bindRemainingSettings() {
     await loadStorageSettings();
   });
   qs(".storage-free-backend").addEventListener("click", () => (isNode() ? api('/api/comfy/free',{method:'POST'}) : invoke("free_backend_cache")).then(refreshOverview));
-  qs(".about-open-log").addEventListener("click", () => invoke("open_service_log"));
+  intercept(qs(".about-open-log"), () => invoke("open_service_log"));
   qs(".about-contact-copy").addEventListener("click", async (event) => {
     const feedback = event.currentTarget.querySelector("span");
     try {

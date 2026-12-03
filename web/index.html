@@ -357,7 +357,7 @@
     #minimax-plan .service-cache-api { display:flex; align-items:center; gap:8px; min-width:0; max-width:100%; }
     #minimax-plan .service-api-connection { display:flex; align-items:center; gap:8px; min-width:0; max-width:100%; }
     #minimax-plan .service-api-label { color:var(--mm-muted); font-size:11px; white-space:nowrap; flex-shrink:0; }
-    #minimax-plan .service-api-address { min-width:0; max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; user-select:text; font-size:11px; padding:5px 7px; border:1px solid var(--mm-line); border-radius:4px; background:var(--mm-field); }
+    #minimax-plan .service-api-address { min-width:0; max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--mm-text); font-size:11px; padding:5px 7px; border:1px solid var(--mm-line); border-radius:4px; background:var(--mm-field); }
     #minimax-plan .service-copy-address, #minimax-plan .service-cache-api > button { flex-shrink:0; }
     #minimax-plan .service-copy-status { color:var(--mm-green,var(--mm-muted)); font-size:10px; white-space:nowrap; }
     #minimax-plan .service-copy-status:empty { display:none; }
@@ -1473,9 +1473,10 @@
     }
     #minimax-plan [data-page="works"] .page-head { flex-wrap:wrap; }
     #minimax-plan [data-page="works"] .filters { flex-wrap:wrap; }
-    #minimax-plan .works-type-filter { display:flex; gap:2px; padding:3px; border:1px solid var(--mm-line); border-radius:7px; }
-    #minimax-plan .works-type-filter button { padding:6px 12px; border:0; border-radius:4px; background:transparent; color:var(--mm-muted); cursor:pointer; font:inherit; }
-    #minimax-plan .works-type-filter button[aria-pressed="true"] { background:var(--mm-raised, #30302f); color:var(--mm-text); }
+    #minimax-plan .works-type-filter { display:flex; align-items:center; gap:6px; }
+    #minimax-plan .works-owner-filter { display:flex; gap:2px; padding:3px; border:1px solid var(--mm-line); border-radius:7px; }
+    #minimax-plan .works-owner-filter button { padding:6px 12px; border:0; border-radius:4px; background:transparent; color:var(--mm-muted); cursor:pointer; font:inherit; }
+    #minimax-plan .works-owner-filter button[aria-pressed="true"] { background:var(--mm-raised, #30302f); color:var(--mm-text); }
     #minimax-plan .works-pagination { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 0; margin-bottom:10px; width:calc(100% - 314px); }
     #minimax-plan .works-pagination .subtitle { margin:0; margin-right:auto; }
     #minimax-plan button:disabled { cursor:default; opacity:0.45; }
@@ -3061,7 +3062,7 @@
       background:currentColor;
       mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black'%3E%3Crect x='1.5' y='2.5' width='13' height='11' rx='1.5'/%3E%3Cpath d='m1.5 11 4-4 3 3 2-2 4 4M10 5.5h1'/%3E%3C/svg%3E") center / contain no-repeat;
     }
-    #minimax-plan .video-task-rail[data-task-view="thumbnails"] .task-list { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    #minimax-plan .video-task-rail[data-task-view="thumbnails"] .task-list { grid-template-columns:minmax(0,1fr); }
     #minimax-plan .video-task-rail[data-task-view="thumbnails"] .task-card { display:block; overflow:hidden; padding:0; }
     #minimax-plan .video-task-rail[data-task-view="thumbnails"] .task-heading {
       position:absolute;
@@ -3081,7 +3082,7 @@
       line-height:1.3;
       white-space:nowrap;
     }
-    #minimax-plan .video-task-rail[data-task-view="thumbnails"] .task-elapsed:not(.has-task-time) { display:none; }
+    #minimax-plan .video-task-rail[data-task-view="thumbnails"] .task-card:has(.task-thumbnail-label) .task-elapsed:not(.has-task-time) { display:none; }
     #minimax-plan .video-task-rail[data-task-view="thumbnails"] .task-thumbnail { width:100%; height:auto; aspect-ratio:16 / 9; border:0; border-radius:0; }
     #minimax-plan .video-task-rail[data-task-view="list"] .task-list { gap:4px; }
     #minimax-plan .video-task-rail[data-task-view="list"] .task-card { grid-template-columns:44px minmax(0,1fr); gap:8px; padding:4px 7px; }
@@ -3177,9 +3178,6 @@
     </header>
 
     <section class="page active" data-page="overview">
-      <div class="page-head">
-        <button class="primary goto-workbench" type="button">新建生成</button>
-      </div>
       <div class="overview-grid">
         <section class="panel service-panel">
           <div class="panel-head">
@@ -3204,8 +3202,8 @@
           <div class="service-actions">
             <button class="secondary" type="button">打开 ComfyUI 画布</button
             ><button class="secondary open-web-workbench" type="button">打开 Web 工作台</button
-            ><button class="secondary" type="button">打开日志</button
-            ><div class="service-cache-api"><button class="secondary" type="button">释放缓存</button><div class="service-api-connection" role="group" aria-label="本地 API 地址"><span class="service-api-label">本地 API</span><span class="settings-service-address service-api-address" tabindex="0">http://127.0.0.1:7860</span><button class="secondary service-copy-address" type="button" aria-label="复制本地 API 地址">复制</button><span class="service-copy-status" role="status" aria-live="polite"></span></div></div>
+            ><button class="secondary service-open-log" type="button">打开日志</button
+            ><div class="service-cache-api"><button class="secondary" type="button">释放缓存</button><div class="service-api-connection" role="group" aria-label="本地 API 地址"><span class="service-api-label">本地 API</span><select class="settings-service-address service-api-address" aria-label="本地 API 地址"><option>http://127.0.0.1:7860</option></select><button class="secondary service-copy-address" type="button" aria-label="复制本地 API 地址">复制</button><span class="service-copy-status" role="status" aria-live="polite"></span></div></div>
           </div>
         </section>
         <section class="panel queue">
@@ -3598,14 +3596,18 @@
       <div class="works-toolbar">
         <div class="page-head">
           <div class="filters">
-            <div class="works-type-filter" role="group" aria-label="作品类型筛选">
-              <button type="button" data-works-owner="all" aria-pressed="true">全部作品</button>
-              <button type="button" data-works-owner="mine" aria-pressed="false">我的作品</button>
-              <button type="button" data-works-type="all" aria-pressed="true">全部</button>
-              <button type="button" data-works-type="video" aria-pressed="false">视频</button>
-              <button type="button" data-works-type="image" aria-pressed="false">图片</button>
-              <button type="button" data-works-type="upscaled" aria-pressed="false">超分视频</button>
-              <button type="button" data-works-type="whitebox" aria-pressed="false">白模参考</button>
+            <div class="works-type-filter">
+              <div class="works-owner-filter" role="group" aria-label="作品范围筛选">
+                <button type="button" data-works-owner="all" aria-pressed="true">全部作品</button>
+                <button type="button" data-works-owner="mine" aria-pressed="false">我的作品</button>
+              </div>
+              <select class="filter-select works-media-type" aria-label="作品类型筛选">
+                <option value="all" data-works-type="all">全部</option>
+                <option value="video" data-works-type="video">视频</option>
+                <option value="image" data-works-type="image">图片</option>
+                <option value="upscaled" data-works-type="upscaled">超分视频</option>
+                <option value="whitebox" data-works-type="whitebox">白模参考</option>
+              </select>
             </div>
             <div class="works-search-field">
               <input class="filter-input works-search" aria-label="搜索全部作品" placeholder="搜索文件名、提示词或任务 ID" maxlength="200" />

@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "node ./scripts/sync-clone-center.mjs && tauri dev",
-    "build": "node ./scripts/sync-clone-center.mjs && tauri build"
+    "build": "node ./scripts/sync-clone-center.mjs && tauri build",
+    "preview": "node ./scripts/layout-preview.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.9.0"

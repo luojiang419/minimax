@@ -640,6 +640,15 @@ window.addEventListener('message', async event => {
   const {type,payload,requestId} = event.data || {};
   if (type === 'storyai:ai-set-ready') {
     try {
+      const placementHint = frame.contentDocument.getElementById('placement-hint');
+      const hideIdleHint = () => {
+        if (placementHint.textContent === '右键转向 · Alt 拖动环绕 · 中键或 Shift 平移 · 滚轮缩放 · 双击聚焦') {
+          placementHint.textContent = '';
+        }
+        placementHint.style.display = placementHint.textContent ? '' : 'none';
+      };
+      new MutationObserver(hideIdleHint).observe(placementHint, {childList: true});
+      hideIdleHint();
       const apiBase = await aiSetBase();
       const instanceId = 'workbench';
       const {project} = await submissionApi(apiBase,`/api/ai-set/workspaces/${instanceId}`);

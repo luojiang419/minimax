@@ -4053,7 +4053,7 @@ function renderOverview(service, apiStatus = null, resources = null) {
     for (const selector of ['.settings-stop-service','.settings-restart-service','.settings-open-canvas']) {
       qs(selector).disabled = isNode();
     }
-    for (const button of qsa('.service-actions button')) {
+    for (const button of qsa('.service-actions button:not(.service-open-log)')) {
       if (!button.textContent.includes('缓存') && !button.classList.contains('service-copy-address')) button.disabled = isNode();
     }
     if(connectedLan())for(const button of qsa('.start-service,.stop-service,.restart-service,.settings-stop-service,.settings-restart-service'))button.disabled=true;
@@ -4221,7 +4221,7 @@ function bindDesktopCommands() {
   intercept(qs(".restart-service"), () => runServiceCommand("restart_service"));
   intercept(serviceButtons.find((button) => button.textContent.includes("画布")), () => invoke("open_canvas"));
   intercept(qs(".open-web-workbench"), () => invoke("open_workbench"));
-  intercept(serviceButtons.find((button) => button.textContent.includes("日志")), () => invoke("open_service_log"));
+  intercept(qs(".service-open-log"), () => invoke("open_service_log"));
   intercept(serviceButtons.find((button) => button.textContent.includes("缓存")), () => (isNode() ? api('/api/comfy/free',{method:'POST'}) : invoke("free_backend_cache")).then(refreshOverview));
 }
 
@@ -4622,7 +4622,7 @@ function bindRemainingSettings() {
     await loadStorageSettings();
   });
   qs(".storage-free-backend").addEventListener("click", () => (isNode() ? api('/api/comfy/free',{method:'POST'}) : invoke("free_backend_cache")).then(refreshOverview));
-  qs(".about-open-log").addEventListener("click", () => invoke("open_service_log"));
+  intercept(qs(".about-open-log"), () => invoke("open_service_log"));
   qs(".about-contact-copy").addEventListener("click", async (event) => {
     const feedback = event.currentTarget.querySelector("span");
     try {

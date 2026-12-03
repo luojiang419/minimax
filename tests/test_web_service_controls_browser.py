@@ -11,6 +11,24 @@ pytest_plugins = ('tests.test_browser_material_queue',)
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_running_local_web_opens_log_folder(material_server):
+    page, base, server, errors = material_server
+    server.gate.set()
+    page.route('**/api/workbench/bootstrap', lambda route: route.fulfill(json={
+        'canManage': True, 'openLogDirectory': True, 'providers': [], 'settings': DEFAULTS}))
+    command = '**/api/workbench/command/open_service_log'
+    page.route(command, lambda route: route.fulfill(json=True))
+    page.goto(base)
+    expect(page.locator('.start-service')).to_have_text('运行中')
+    button = page.get_by_role('button', name='打开日志', exact=True)
+    expect(button).to_be_enabled()
+    with page.expect_request(command) as requested:
+        button.click()
+    assert requested.value.method == 'POST'
+    expect(page.locator('.service-log-dialog')).to_have_count(0)
+    assert not errors, errors
+
+
 @pytest.mark.parametrize('width', [1280, 820, 560, 390])
 def test_web_api_address_copy_is_next_to_cache_and_responsive(material_server, width):
     page, base, server, errors = material_server

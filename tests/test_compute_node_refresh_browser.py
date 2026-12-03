@@ -125,6 +125,11 @@ def test_node_refresh_ignores_local_stall_and_recovers(entry):
         )
         expect(page.locator(".settings-service-address")).to_have_text(NODE)
         expect(page.locator(".metric strong").first).to_have_text("12 / 96 GB")
+        log_button = page.locator(".service-open-log")
+        expect(log_button).to_be_enabled()
+        if entry == "switch":
+            log_button.click()
+            page.wait_for_function("window.__commands.includes('open_service_log')")
         assert "start_service" not in page.evaluate("window.__commands")
         if entry == "saved":
             assert "service_status" not in page.evaluate("window.__commands")

@@ -33,3 +33,23 @@ def test_web_log_keeps_existing_management_permissions(tmp_path, monkeypatch):
         assert 'exit_code' in client.get('/api/workbench/log').text
     with TestClient(app, client=('192.168.1.20',1234)) as client:
         assert client.get('/api/workbench/log').status_code in (401,403)
+
+
+def test_local_web_opens_the_log_directory(tmp_path, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app import browser_workbench
+
+    opened = []
+    monkeypatch.setattr(browser_workbench.os, 'startfile', lambda *args: opened.append(args), raising=False)
+    app = FastAPI()
+    browser_workbench.install_routes(app, root=tmp_path)
+    endpoint = '/api/workbench/command/open_service_log'
+    with TestClient(app, client=('127.0.0.1',1234)) as client:
+        assert client.post(endpoint, json={}).json() is True
+    with TestClient(app, client=('192.168.1.20',1234)) as client:
+        assert client.post(endpoint, json={}).status_code == 403
+    directory = tmp_path / 'logs'
+    assert opened == [(directory, 'explore')]
+    assert directory.is_dir() and list(directory.iterdir()) == []

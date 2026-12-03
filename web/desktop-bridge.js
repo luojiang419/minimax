@@ -119,7 +119,8 @@ async function invoke(name,args={}) {
   if (name === 'open_work_video_path') { window.open(fileUrl(args.sourceFilename),'_blank','noopener'); return; }
   if (name === 'open_workbench') { openPage('workbench'); return; }
   if (name === 'open_generated_directory' || name === 'open_data_directory') { openPage('works'); return; }
-  if (name === 'open_service_log') return openServiceLog((boot.managementPath || '/api/workbench')+'/log');
+  if (name === 'open_service_log') return boot.openLogDirectory
+    ? command(name) : openServiceLog((boot.managementPath || '/api/workbench')+'/log');
   if (name === 'open_canvas') { window.open('/docs','_blank','noopener'); return; }
   if (name === 'copyable_addresses') return [origin];
   if (name === 'free_backend_cache') return request('/api/comfy/free',{method:'POST',body:'{}'});

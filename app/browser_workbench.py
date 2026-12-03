@@ -73,6 +73,7 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
         upscale = load_upscale_settings(root)
         from .linux_update_api import supported
         return {'liteClientVersion':1,'settings':panel_settings(),'providers':providers,'canManage':can_manage,'version':version,
+                'openLogDirectory': can_manage and hasattr(os, 'startfile'),
                 'serviceControl':bool(getattr(app.state,'managed_service',None)),
                 'serverUpdates':{'supported':supported(root),'version':read_json(root/'linux-version.json',{'version':'0.0.0'})['version']},
                 **({'publicRelease':{'enabled':True}} if public_edition else {}),
@@ -94,6 +95,14 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
                 from .public_settings import is_owner
                 if not is_owner(request, root):
                     raise HTTPException(401, '请先使用实例管理码解锁设置')
+            if command == 'open_service_log' and hasattr(os, 'startfile'):
+                directory = root / 'logs'
+                try:
+                    directory.mkdir(parents=True, exist_ok=True)
+                    os.startfile(directory, 'explore')
+                except OSError as error:
+                    raise RuntimeError(f'打开日志文件夹失败：{error}') from error
+                return True
             result = browser_settings.execute(command, args, root,service_control=getattr(app.state,'managed_service',None))
             return panel_settings() if command in browser_settings.SETTING_COMMANDS else result
         except KeyError as error:

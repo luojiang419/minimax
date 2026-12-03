@@ -251,6 +251,11 @@ def motion_style() -> FileResponse:
     return FileResponse(WEB_DIR / "motion.css", media_type="text/css")
 
 
+@app.get("/text-selection.css", include_in_schema=False)
+def text_selection_style() -> FileResponse:
+    return FileResponse(WEB_DIR / "text-selection.css", media_type="text/css")
+
+
 @app.get("/api/config")
 def config() -> dict:
     from .arm_compat import runtime_profile

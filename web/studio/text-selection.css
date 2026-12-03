@@ -1,0 +1,11 @@
+/* 普通界面文字不参与拖选，编辑区保留浏览器原生选择。 */
+:root,
+body :where(:not(input, textarea, [contenteditable]:not([contenteditable="false" i]), [contenteditable]:not([contenteditable="false" i]) *)) {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+}
+
+:where(input, textarea, [contenteditable]:not([contenteditable="false" i])) {
+  -webkit-user-select: text;
+  user-select: text;
+}

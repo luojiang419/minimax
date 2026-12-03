@@ -24,7 +24,7 @@ FILES = (
     'cloud-mode/index.html', 'cloud-mode/main.js', 'cloud-mode/style.css', 'cloud-mode/browser-views.js', 'cloud-mode/browser.css',
     'mobile.css', 'page-layout.css', 'viewport.js',
     'assets.js', 'reference-image.js', 'assistant-chat.js', 'assistant-providers.js', 'cloud-h3.js', 'cloud-scope.js', 'compute-node.js', 'cloud-errors.css', 'cloud-error-zh.js', 'remote-tasks.js',
-    'generation-api.js', 'generation-api.css', 'demo-runtime.js', 'preview-video-controls.js', 'image-video-import.js', 'generation-eta.js', 'generation-service.js', 'service-endpoint.js', 'task-time.js', 'motion.css', 'motion.js',
+    'generation-api.js', 'generation-api.css', 'demo-runtime.js', 'preview-video-controls.js', 'image-video-import.js', 'generation-eta.js', 'generation-service.js', 'service-endpoint.js', 'task-time.js', 'motion.css', 'motion.js', 'text-selection.css',
     'performance.js', 'status-refresh.js', 'acceleration-status.js', 'platform-api.js', 'platform-mode.css', 'prompt-format.js', 'media-upload.js',
     'qwen-key-settings.js', 'references.js', 'references.css', 'resolution-selectors.js', 'submission-queue.js', 'task-cleanup.js',
     'upscale-records.js', 'upscale-settings.js', 'external-model-settings.js', 'external-model-settings.css', 'workflow-center.js', 'workflow-center.css', 'workflow-picker.js', 'workflow-picker.css', 'workflow-guides.js', 'workflow-examples.js',
@@ -91,7 +91,7 @@ def outputs(root: Path = ROOT) -> dict[Path, bytes]:
             if path.is_file() and not any(part in ('__pycache__', 'node_modules') for part in path.parts):
                 data[web / folder / path.relative_to(source / folder)] = path.read_bytes()
     for name in ('generation-api.js', 'generation-api.css', 'generation-eta.js', 'generation-service.js', 'service-endpoint.js', 'task-time.js', 'submission-queue.js',
-                 'resolution-selectors.js', 'reference-image.js', 'lan-client.js', 'motion.js', 'motion.css', 'cloud-error-zh.js', 'interval-editor.js', 'interval-editor.css', 'batch-tasks.js', 'batch-tasks.css', 'references.js', 'interval-plan.js', 'interval-submission.js', 'shot-detection.js', 'shot-model.js', 'shot-model-worker.js', 'shot-model-manifest.js', 'interval-timeline.js', 'media-upload.js'):
+                 'resolution-selectors.js', 'reference-image.js', 'lan-client.js', 'motion.js', 'motion.css', 'text-selection.css', 'cloud-error-zh.js', 'interval-editor.js', 'interval-editor.css', 'batch-tasks.js', 'batch-tasks.css', 'references.js', 'interval-plan.js', 'interval-submission.js', 'shot-detection.js', 'shot-model.js', 'shot-model-worker.js', 'shot-model-manifest.js', 'interval-timeline.js', 'media-upload.js'):
         data[web / name] = generated if name=='shot-model-manifest.js' else (source / name).read_bytes()
     for name in ('clone-center','image-studio'):
         data[web / name / 'viewport.js'] = (source / 'viewport.js').read_bytes()

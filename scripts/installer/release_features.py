@@ -57,6 +57,13 @@ FEATURES = {
         path: ('const generationVideoPicker = bindGenerationPicker(', '\ninstallVideoIntervals();')
         for path in ('desktop-workbench/src/demo-runtime.js', 'web/studio/demo-runtime.js')
     },
+    'video-task-views-and-elapsed-badges': {
+        **{path: ('id="videoTaskViews"', 'data-task-view-option="metadata"', 'data-task-view-option="thumbnails"',
+                  'data-task-view-option="list"', '.task-elapsed:not(.has-task-time)', 'aria-label="清理失败任务"')
+           for path in ('desktop-workbench/src/index.html', 'web/index.html')},
+        **{path: ('function applyTaskView(', 'minimax-video-task-view', 'function setTaskElapsed(')
+           for path in ('desktop-workbench/src/demo-runtime.js', 'web/studio/demo-runtime.js')},
+    },
     'workflow-lora-file-import-and-strength': {
         'app/browser_workbench.py': ("@router.post('/api/workbench/workflow-lora')", 'def import_workflow_lora('),
         'desktop-workbench/src/workflow-center.js': ('function saveLoras(', 'function attachLora(', 'async function addLora(', '/api/workbench/workflow-lora'),

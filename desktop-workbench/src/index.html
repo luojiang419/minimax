@@ -1025,32 +1025,6 @@
       gap: 6px;
       flex-wrap: wrap;
     }
-    #minimax-plan .task-actions {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      margin-left: auto;
-      flex-shrink: 0;
-    }
-    #minimax-plan .clear-failed-tasks {
-      width: auto;
-      height: 24px;
-      padding: 0 6px;
-      border: 1px solid transparent;
-      border-radius: 4px;
-      background: transparent;
-      color: var(--mm-muted);
-      font: inherit;
-      font-size: 10px;
-      white-space: nowrap;
-      cursor: pointer;
-    }
-    #minimax-plan .clear-failed-tasks:hover:not(:disabled),
-    #minimax-plan .clear-failed-tasks:focus-visible {
-      background: var(--mm-raised);
-      border-color: var(--mm-line);
-      color: var(--mm-text);
-    }
     #minimax-plan .clear-failed-tasks:disabled {
       opacity: 0.45;
       cursor: wait;
@@ -3002,12 +2976,132 @@
     #minimax-plan .workbench > .rail:last-of-type { display:flex; flex-direction:column; min-height:0; }
     #minimax-plan .task-rail-head { flex:none; min-height:50px; height:auto; padding:12px; gap:8px; }
     #minimax-plan .task-rail-head h2 { white-space:nowrap; }
+    #minimax-plan .task-rail-title,
+    #minimax-plan .task-rail-actions { display:flex; align-items:center; gap:4px; }
+    #minimax-plan .task-rail-actions { margin-left:auto; }
+    #minimax-plan .task-rail-head .task-tool {
+      flex:none;
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      gap:4px;
+      width:26px;
+      height:28px;
+      padding:0;
+      border:1px solid transparent;
+      border-radius:5px;
+      background:transparent;
+      color:var(--mm-muted);
+      cursor:pointer;
+    }
+    #minimax-plan .task-rail-head .task-tool:hover:not(:disabled),
+    #minimax-plan .task-rail-head .task-tool:focus-visible,
+    #minimax-plan .task-rail-head:has(#videoTaskViews:popover-open) .task-view-trigger {
+      border-color:var(--mm-line);
+      background:var(--mm-raised);
+      color:var(--mm-text);
+    }
+    #minimax-plan .task-tool svg,
+    #minimax-plan .task-view-options button svg { width:16px; height:16px; flex:none; }
+    #minimax-plan .task-rail-head .task-view-trigger {
+      width:40px;
+      border-color:var(--mm-line);
+      background:var(--mm-raised);
+    }
+    #minimax-plan .task-view-trigger .task-view-chevron { width:10px; height:10px; }
+    #minimax-plan .task-view-options {
+      position:fixed;
+      inset:auto;
+      margin:0;
+      min-width:152px;
+      padding:4px;
+      border:1px solid var(--mm-line);
+      border-radius:6px;
+      background:var(--mm-surface);
+      color:var(--mm-text);
+      box-shadow:0 8px 20px #0006;
+    }
+    #minimax-plan .task-view-options > svg { position:absolute; }
+    #minimax-plan .task-view-options button {
+      display:grid;
+      grid-template-columns:12px 16px 1fr;
+      align-items:center;
+      gap:7px;
+      width:100%;
+      min-height:30px;
+      padding:3px 7px;
+      border:0;
+      border-radius:4px;
+      background:transparent;
+      color:inherit;
+      text-align:left;
+      white-space:nowrap;
+      font:inherit;
+      font-size:12px;
+      cursor:pointer;
+    }
+    #minimax-plan .task-view-options button:hover,
+    #minimax-plan .task-view-options button:focus-visible { background:var(--mm-raised); }
+    #minimax-plan .task-view-options button::before {
+      content:"";
+      justify-self:center;
+      width:5px;
+      height:9px;
+      border:solid currentColor;
+      border-width:0 1.5px 1.5px 0;
+      transform:rotate(45deg);
+      visibility:hidden;
+    }
+    #minimax-plan .task-view-options button[aria-pressed="true"]::before { visibility:visible; color:var(--mm-green); }
+    #minimax-plan .video-task-rail:not([data-task-view="metadata"]) :is(.task-summary,.task-history-note,.task-count,.task-thumbnail-label) { display:none; }
+    #minimax-plan .video-task-rail:not([data-task-view="metadata"]) .task-thumbnail:has(.task-thumbnail-label)::before {
+      content:"";
+      width:16px;
+      height:16px;
+      background:currentColor;
+      mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black'%3E%3Crect x='1.5' y='2.5' width='13' height='11' rx='1.5'/%3E%3Cpath d='m1.5 11 4-4 3 3 2-2 4 4M10 5.5h1'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+    #minimax-plan .video-task-rail[data-task-view="thumbnails"] .task-list { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    #minimax-plan .video-task-rail[data-task-view="thumbnails"] .task-card { display:block; overflow:hidden; padding:0; }
+    #minimax-plan .video-task-rail[data-task-view="thumbnails"] .task-heading {
+      position:absolute;
+      right:5px;
+      bottom:5px;
+      max-width:calc(100% - 10px);
+      pointer-events:none;
+    }
+    #minimax-plan .video-task-rail[data-task-view="thumbnails"] .task-elapsed {
+      margin:0;
+      padding:2px 5px;
+      border-radius:4px;
+      background:#000b;
+      color:#fff;
+      font-size:10px;
+      font-variant-numeric:tabular-nums;
+      line-height:1.3;
+      white-space:nowrap;
+    }
+    #minimax-plan .video-task-rail[data-task-view="thumbnails"] .task-elapsed:not(.has-task-time) { display:none; }
+    #minimax-plan .video-task-rail[data-task-view="thumbnails"] .task-thumbnail { width:100%; height:auto; aspect-ratio:16 / 9; border:0; border-radius:0; }
+    #minimax-plan .video-task-rail[data-task-view="list"] .task-list { gap:4px; }
+    #minimax-plan .video-task-rail[data-task-view="list"] .task-card { grid-template-columns:44px minmax(0,1fr); gap:8px; padding:4px 7px; }
+    #minimax-plan .video-task-rail[data-task-view="list"] .task-thumbnail { width:44px; height:25px; }
+    #minimax-plan .video-task-rail:not([data-task-view="metadata"]) .task-card > :not(.task-thumbnail,.task-heading),
+    #minimax-plan .video-task-rail:not([data-task-view="metadata"]) .task-heading :is(strong,.task-meta,.task-status,.task-variants,.lan-task-owner) { display:none; }
+    #minimax-plan .video-task-rail[data-task-view="list"] .task-elapsed {
+      display:block;
+      margin:0;
+      color:var(--mm-text);
+      font-size:11px;
+      font-variant-numeric:tabular-nums;
+    }
+    #minimax-plan .video-task-rail[data-task-view="list"] .task-elapsed:empty::before { content:"—"; color:var(--mm-muted); }
     #minimax-plan .task-rail-toggle { flex:none; width:28px; height:28px; padding:0; border:1px solid var(--mm-line); border-radius:6px; background:var(--mm-raised); color:var(--mm-text); font:inherit; font-size:10px; cursor:pointer; transition:transform .32s cubic-bezier(.22,1,.36,1); }
     #minimax-plan .task-rail-toggle:hover { background:#373936; }
     #minimax-plan #videoTaskBody { flex:1; min-height:0; height:auto; transition:opacity .26s cubic-bezier(.22,1,.36,1),visibility .36s; }
     #minimax-plan .workbench.tasks-collapsed { --task-width:46px; }
     #minimax-plan .tasks-collapsed .task-rail-head { padding:8px; justify-content:center; }
-    #minimax-plan .tasks-collapsed .task-rail-head h2,#minimax-plan .tasks-collapsed .task-count { display:none; }
+    #minimax-plan .tasks-collapsed .task-rail-head :is(.task-rail-title,.task-rail-actions) { display:none; }
     #minimax-plan .tasks-collapsed #videoTaskBody { opacity:0; visibility:hidden; overflow:hidden; }
     #minimax-plan .tasks-collapsed .task-rail-toggle { transform:rotate(180deg); }
     @media(min-width:1800px) { #minimax-plan .workbench { grid-template-columns:360px minmax(720px,1fr) var(--task-width); --task-width:370px; } }
@@ -3312,26 +3406,36 @@
           </section>
           <input class="seed-input" type="hidden" />
         </main>
-        <aside class="rail">
+        <aside class="rail video-task-rail" data-task-view="metadata">
           <div class="rail-head task-rail-head">
-            <h2>生成任务</h2>
-            <span class="rail-tab-badge task-count"></span><button class="task-rail-toggle" type="button" aria-expanded="true" aria-controls="videoTaskBody" title="收起生成任务">›</button>
-          </div>
-          <div id="videoTaskBody" class="rail-body scrollable">
-            <div class="task-summary">
-              <span>正在读取最近 100 条任务</span>
-              <div class="task-actions">
-              <button class="clear-failed-tasks" type="button" title="清理失败、已取消及视频文件缺失的任务记录">清理失败任务</button>
-              <button
-                class="icon-btn refresh-tasks"
-                type="button"
-                aria-label="刷新任务"
-                title="刷新任务"
-              >
-                ↻
+            <div class="task-rail-title">
+              <h2>生成任务</h2>
+              <button class="task-tool clear-failed-tasks" type="button" aria-label="清理失败任务" title="清理失败、已取消及视频文件缺失的任务记录">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 6 4-4M7 6l3 3m-2.5-4 3.5 3.5-4.5 5.7c-2 .2-3.8-.6-4.8-2.3 2.3-1.7 4.1-3.9 5.8-6.9ZM5.1 13l1.2-1.5"/></svg>
               </button>
+              <span class="rail-tab-badge task-count"></span>
+            </div>
+            <div class="task-rail-actions">
+              <button class="task-tool refresh-tasks" type="button" aria-label="刷新任务" title="刷新任务">↻</button>
+              <button class="task-tool task-view-trigger" type="button" popovertarget="videoTaskViews" aria-label="任务视图" title="任务视图">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><use href="#task-view-metadata"/></svg>
+                <svg viewBox="0 0 10 10" class="task-view-chevron" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true"><path d="m2 4 3 3 3-3"/></svg>
+              </button>
+              <div id="videoTaskViews" class="task-view-options" popover role="group" aria-label="任务视图选项">
+                <svg width="0" height="0" hidden aria-hidden="true">
+                  <symbol id="task-view-metadata" viewBox="0 0 16 16"><path d="M1.5 3.5h13v9h-13zM7 4v8m2-6h4m-4 2h4m-4 2h3" fill="none" stroke="currentColor"/></symbol>
+                  <symbol id="task-view-thumbnails" viewBox="0 0 16 16"><path d="M1 3h4v4H1zm5 0h4v4H6zm5 0h4v4h-4zM1 9h4v4H1zm5 0h4v4H6zm5 0h4v4h-4z" fill="currentColor"/></symbol>
+                  <symbol id="task-view-list" viewBox="0 0 16 16"><path d="M2 4h2m2 0h8M2 8h2m2 0h8M2 12h2m2 0h8" fill="none" stroke="currentColor" stroke-width="1.35"/></symbol>
+                </svg>
+                <button type="button" data-task-view-option="metadata" aria-pressed="true"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#task-view-metadata"/></svg>元数据视图</button>
+                <button type="button" data-task-view-option="thumbnails" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#task-view-thumbnails"/></svg>缩略图视图</button>
+                <button type="button" data-task-view-option="list" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#task-view-list"/></svg>列表视图</button>
               </div>
             </div>
+            <button class="task-rail-toggle" type="button" aria-expanded="true" aria-controls="videoTaskBody" title="收起生成任务">›</button>
+          </div>
+          <div id="videoTaskBody" class="rail-body scrollable">
+            <div class="task-summary"><span>正在读取最近 100 条任务</span></div>
             <p class="task-cleanup-status subtitle" role="status" hidden></p>
             <div class="task-history-note">
               任务卡显示生成模式、输出尺寸、时长、Steps
@@ -4384,7 +4488,7 @@
     </nav>
   </div>
   <iframe class="platform-shell" data-src="./cloud-mode/index.html?embedded=1" title="MiniMax Studio 云端模式" hidden></iframe>
-  <script type="module" src="./demo-runtime.js?v=0.4.208-worker-upscale-20261203"></script>
+  <script type="module" src="./demo-runtime.js?v=0.4.208-task-views-20261203"></script>
   <script type="module" src="./updater-ui.js?v=20261017-shared-motion"></script>
 </div>
   <dialog id="api-catalog" aria-labelledby="api-catalog-title">

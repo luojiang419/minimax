@@ -1479,9 +1479,10 @@
     }
     #minimax-plan [data-page="works"] .page-head { flex-wrap:wrap; }
     #minimax-plan [data-page="works"] .filters { flex-wrap:wrap; }
-    #minimax-plan .works-type-filter { display:flex; gap:2px; padding:3px; border:1px solid var(--mm-line); border-radius:7px; }
-    #minimax-plan .works-type-filter button { padding:6px 12px; border:0; border-radius:4px; background:transparent; color:var(--mm-muted); cursor:pointer; font:inherit; }
-    #minimax-plan .works-type-filter button[aria-pressed="true"] { background:var(--mm-raised, #30302f); color:var(--mm-text); }
+    #minimax-plan .works-type-filter { display:flex; align-items:center; gap:6px; }
+    #minimax-plan .works-owner-filter { display:flex; gap:2px; padding:3px; border:1px solid var(--mm-line); border-radius:7px; }
+    #minimax-plan .works-owner-filter button { padding:6px 12px; border:0; border-radius:4px; background:transparent; color:var(--mm-muted); cursor:pointer; font:inherit; }
+    #minimax-plan .works-owner-filter button[aria-pressed="true"] { background:var(--mm-raised, #30302f); color:var(--mm-text); }
     #minimax-plan .works-pagination { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 0; margin-bottom:10px; width:calc(100% - 314px); }
     #minimax-plan .works-pagination .subtitle { margin:0; margin-right:auto; }
     #minimax-plan button:disabled { cursor:default; opacity:0.45; }
@@ -3253,14 +3254,18 @@
       <div class="works-toolbar">
         <div class="page-head">
           <div class="filters">
-            <div class="works-type-filter" role="group" aria-label="作品类型筛选">
-              <button type="button" data-works-owner="all" aria-pressed="true">全部作品</button>
-              <button type="button" data-works-owner="mine" aria-pressed="false">我的作品</button>
-              <button type="button" data-works-type="all" aria-pressed="true">全部</button>
-              <button type="button" data-works-type="video" aria-pressed="false">视频</button>
-              <button type="button" data-works-type="image" aria-pressed="false">图片</button>
-              <button type="button" data-works-type="upscaled" aria-pressed="false">超分视频</button>
-              <button type="button" data-works-type="whitebox" aria-pressed="false">白模参考</button>
+            <div class="works-type-filter">
+              <div class="works-owner-filter" role="group" aria-label="作品范围筛选">
+                <button type="button" data-works-owner="all" aria-pressed="true">全部作品</button>
+                <button type="button" data-works-owner="mine" aria-pressed="false">我的作品</button>
+              </div>
+              <select class="filter-select works-media-type" aria-label="作品类型筛选">
+                <option value="all" data-works-type="all">全部</option>
+                <option value="video" data-works-type="video">视频</option>
+                <option value="image" data-works-type="image">图片</option>
+                <option value="upscaled" data-works-type="upscaled">超分视频</option>
+                <option value="whitebox" data-works-type="whitebox">白模参考</option>
+              </select>
             </div>
             <div class="works-search-field">
               <input class="filter-input works-search" aria-label="搜索全部作品" placeholder="搜索文件名、提示词或任务 ID" maxlength="200" />

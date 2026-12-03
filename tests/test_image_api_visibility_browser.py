@@ -115,12 +115,12 @@ def test_external_api_job_appears_while_running_then_in_both_galleries(tmp_path,
             page.goto(base + '/desktop/index.html')
             page.locator('.dock [data-target="works"]').click()
             expect(page.locator('.work-card')).to_have_count(2)
-            page.locator('[data-works-type="image"]').click()
+            page.get_by_role("combobox", name="作品类型筛选").select_option("image")
             for image in images:
                 expect(page.locator(f'.work-card[data-work-id="{image["id"]}"]')).to_be_visible()
-            page.locator('[data-works-type="video"]').click()
+            page.get_by_role("combobox", name="作品类型筛选").select_option("video")
             expect(page.locator('.work-card')).to_have_count(0)
-            page.locator('[data-works-type="all"]').click()
+            page.get_by_role("combobox", name="作品类型筛选").select_option("all")
             expect(page.locator('.work-card')).to_have_count(2)
             page.screenshot(path=str(OUT / f'{endpoint}-works.png'))
             assert not errors, errors

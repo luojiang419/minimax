@@ -49,7 +49,7 @@ def install(studio):
 
 def test_single_batch_numpad_persistence_and_star_filters(studio):
     page,_,_,state,_,errors = install(studio)
-    page.locator('[data-works-type="video"]').click()
+    page.get_by_role("combobox", name="作品类型筛选").select_option("video")
     first = page.locator('.work-card').first
     video_name = first.locator('.work-info strong').inner_text()
     first.click()
@@ -58,7 +58,7 @@ def test_single_batch_numpad_persistence_and_star_filters(studio):
     expect(page.locator('.inspector-rating')).to_have_attribute('aria-label','3 星')
     page.wait_for_function('document.querySelector(".works-rating-notice").textContent.includes("3 星")')
     assert state['ratings'][video_name] == 3
-    page.locator('[data-works-type="image"]').click()
+    page.get_by_role("combobox", name="作品类型筛选").select_option("image")
     expect(page.locator('.work-card')).to_have_count(24)
     expect(page.locator('.work-card').first.locator('.work-info small')).to_contain_text('图片')
     page.locator('.work-card').first.click()
@@ -97,7 +97,7 @@ def test_single_batch_numpad_persistence_and_star_filters(studio):
 def test_fullscreen_rating_only_changes_current_image_and_video(studio):
     page,_,_,state,_,errors = install(studio)
     for kind in ['image','video']:
-        page.locator('[data-works-type="'+kind+'"]').click()
+        page.get_by_role("combobox", name="作品类型筛选").select_option(kind)
         expect(page.locator('.work-card')).to_have_count(24)
         expect(page.locator('.work-card').first.locator('.work-info small')).to_contain_text('图片' if kind == 'image' else '视频')
         first = page.locator('.work-card').first

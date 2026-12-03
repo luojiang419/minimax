@@ -12,7 +12,7 @@ def test_inspector_empty_image_and_normalized_metadata(studio):
     panel = page.locator('.works-inspector')
     expect(panel.locator('[data-inspector-action="download"]')).to_be_disabled()
     expect(panel.locator('.inspector-kind')).to_be_hidden()
-    page.locator('[data-works-type="image"]').click()
+    page.get_by_role("combobox", name="作品类型筛选").select_option("image")
     expect(page.locator('.work-card').first.locator('.work-info small')).to_contain_text('图片')
     page.locator('.work-card').first.click()
     expect(panel.locator('.inspector-kind')).to_have_text('图片')

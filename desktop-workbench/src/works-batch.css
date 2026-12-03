@@ -16,9 +16,10 @@
 #minimax-plan .works-toolbar .filters button[hidden] { display: none; }
 #minimax-plan .works-toolbar .filters button:not(:disabled):hover { background: var(--mm-raised); border-color: color-mix(in srgb, var(--mm-muted) 45%, var(--mm-line)); }
 #minimax-plan .works-toolbar .filters :is(button,input,select):focus-visible { outline: 2px solid var(--works-accent); outline-offset: 3px; }
-#minimax-plan .works-toolbar .works-type-filter { flex: none; display: flex; gap: 2px; padding: 3px; border: 1px solid var(--mm-line); border-radius: 10px; background: color-mix(in srgb, var(--mm-surface) 65%, var(--mm-bg)); }
-#minimax-plan .works-toolbar .works-type-filter button { height: 28px; min-height: 28px; padding: 0 11px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--mm-muted); }
-#minimax-plan .works-toolbar .works-type-filter button[aria-pressed="true"] { color: var(--mm-text); border-color: color-mix(in srgb, var(--works-accent) 26%, transparent); background: color-mix(in srgb, var(--works-accent) 13%, var(--mm-surface)); }
+#minimax-plan .works-toolbar .works-type-filter { flex: none; }
+#minimax-plan .works-toolbar .works-owner-filter { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--mm-line); border-radius: 10px; background: color-mix(in srgb, var(--mm-surface) 65%, var(--mm-bg)); }
+#minimax-plan .works-toolbar .works-owner-filter button { height: 28px; min-height: 28px; padding: 0 11px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--mm-muted); }
+#minimax-plan .works-toolbar .works-owner-filter button[aria-pressed="true"] { color: var(--mm-text); border-color: color-mix(in srgb, var(--works-accent) 26%, transparent); background: color-mix(in srgb, var(--works-accent) 13%, var(--mm-surface)); }
 #minimax-plan .works-toolbar .works-search-field { flex: 1 1 190px; width: auto; min-width: 140px; max-width: 360px; }
 #minimax-plan .works-toolbar .works-search { width: 100%; padding: 0 32px; background: var(--mm-field); border-color: var(--mm-line); transition: border-color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease); }
 #minimax-plan .works-toolbar .works-search::placeholder { color: var(--mm-faint); }
@@ -26,7 +27,7 @@
 #minimax-plan .works-toolbar .works-search-clear { position: absolute; width: 24px; height: 24px; min-height: 24px; padding: 0; border: 0; }
 #minimax-plan .works-toolbar .works-search-clear[hidden] { display: none; }
 #minimax-plan .works-toolbar .filter-select { padding: 0 9px; color: var(--mm-text); background: var(--mm-surface); border-color: var(--mm-line); }
-#minimax-plan .works-toolbar .works-order { width: 104px; }
+#minimax-plan .works-toolbar :is(.works-media-type,.works-order) { width: 104px; }
 #minimax-plan .works-toolbar .works-rating-filter { width: 104px; }
 #minimax-plan .works-view-controls { flex-wrap: wrap; }
 #minimax-plan .works-view-controls > label { display: inline-flex; align-items: center; gap: 7px; margin: 0; color: var(--mm-muted); white-space: nowrap; font-size: 12px; }
@@ -58,8 +59,8 @@
   #minimax-plan .works-toolbar .works-view-controls .works-page-size { flex: 1; width: auto; }
   #minimax-plan .works-toolbar .filters:has(.works-browse-controls) { grid-template-columns: minmax(0, 1fr); }
   #minimax-plan .works-toolbar .works-browse-controls { flex-wrap: wrap; gap: 10px; }
-  #minimax-plan .works-toolbar .works-type-filter { width: 100%; }
-  #minimax-plan .works-toolbar .works-type-filter button { flex: 1; height: 36px; min-height: 36px; padding: 0 6px; }
+  #minimax-plan .works-toolbar .works-type-filter { flex-wrap: wrap; max-width: 100%; }
+  #minimax-plan .works-toolbar .works-owner-filter button { flex: 1; height: 36px; min-height: 36px; padding: 0 6px; }
   #minimax-plan .works-toolbar .works-search-field { flex-basis: 100%; min-width: 0; }
   #minimax-plan .works-toolbar .filter-input, #minimax-plan .works-toolbar .filter-select { height: 44px; min-height: 44px; font-size: 16px; }
   #minimax-plan .works-toolbar .works-batch-controls button, #minimax-plan .works-toolbar .refresh-works { height: 44px; min-height: 44px; }

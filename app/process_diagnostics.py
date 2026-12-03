@@ -5,6 +5,7 @@ import atexit
 import faulthandler
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -12,8 +13,64 @@ from datetime import datetime
 from pathlib import Path
 
 _lock = threading.Lock()
-_fault_file = None
 _initialized = False
+LOG_RETENTION_SECONDS = 24 * 60 * 60
+LOG_CLEANUP_INTERVAL_SECONDS = 60 * 60
+ACTIVE_SERVICE_LOGS = frozenset({"control-panel-service.log", "comfyui.log",
+                                 "desktop-service-events.jsonl", "python-process-events.jsonl"})
+
+
+def _legacy_fault_log_is_active(name: str, modified: float) -> bool:
+    match = re.fullmatch(r"web-fault-(\d+)\.log", name)
+    if not match:
+        return False
+
+    import psutil
+
+    try:
+        return psutil.Process(int(match[1])).create_time() <= modified
+    except (psutil.NoSuchProcess, OverflowError):
+        return False
+    except psutil.AccessDenied:
+        return True
+
+
+def prune_old_logs(directory: Path, *, now: float | None = None) -> int:
+    cutoff = (time.time() if now is None else now) - LOG_RETENTION_SECONDS
+    try:
+        paths = list(directory.iterdir())
+    except OSError:
+        return 0
+
+    removed = 0
+    for path in paths:
+        name = path.name.lower()
+        if name in ACTIVE_SERVICE_LOGS or path.suffix.lower() not in {".log", ".jsonl"}:
+            continue
+        try:
+            if path.is_symlink() or not path.is_file():
+                continue
+            modified = path.stat().st_mtime
+            if modified > cutoff or _legacy_fault_log_is_active(name, modified):
+                continue
+            path.unlink()
+            removed += 1
+        except OSError:
+            # 其他进程可能正在写入或刚清理完这个文件，下次按实际状态再检查。
+            continue
+    return removed
+
+
+def _maintain_logs(directory: Path) -> None:
+    while True:
+        time.sleep(LOG_CLEANUP_INTERVAL_SECONDS)
+        prune_old_logs(directory)
+
+
+def failed_http_access(record) -> bool:
+    # Uvicorn 的访问记录把 HTTP 状态码放在格式化参数的最后一项。
+    status = record.args[-1] if isinstance(record.args, tuple) and record.args else None
+    return not isinstance(status, int) or status >= 400
 
 
 def record_event(root: Path, event: str, **details) -> None:
@@ -35,23 +92,20 @@ def exit_details(code: int) -> dict:
 
 
 def initialize_process_diagnostics(root: Path | None = None) -> None:
-    global _fault_file, _initialized
+    global _initialized
     if _initialized:
         return
     _initialized = True
     root = root or Path(__file__).resolve().parents[1]
     started = time.monotonic()
     try:
-        directory = root / "logs"
-        directory.mkdir(parents=True, exist_ok=True)
-        _fault_file = (directory / f"web-fault-{os.getpid()}.log").open("a", encoding="utf-8")
-        _fault_file.write(f"\nWeb process pid={os.getpid()} started={datetime.now().astimezone().isoformat()}\n")
-        _fault_file.flush()
-        faulthandler.enable(file=_fault_file, all_threads=True)
+        faulthandler.enable(all_threads=True)
     except (OSError, RuntimeError, ValueError):
         record_event(root, "fault_handler_unavailable", service="web")
-    record_event(root, "process_started", service="web", pid=os.getpid(), parent_pid=os.getppid(),
-                 fault_log=f"web-fault-{os.getpid()}.log")
+    directory = root / "logs"
+    prune_old_logs(directory)
+    threading.Thread(target=_maintain_logs, args=(directory,), name="web-log-retention", daemon=True).start()
+    record_event(root, "process_started", service="web", pid=os.getpid(), parent_pid=os.getppid())
     original = sys.excepthook
 
     def uncaught(kind, value, traceback):

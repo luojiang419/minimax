@@ -1513,7 +1513,10 @@ def main() -> None:
     import uvicorn
 
     from .config import COMFY_PORT
+    from .process_diagnostics import failed_http_access, initialize_process_diagnostics, record_event
     from .service_endpoints import bind_available, save_endpoints
+
+    initialize_process_diagnostics(ROOT_DIR)
 
     # 后台先补齐依赖，Web 立即可连接并显示进度；轻量客户端跳过。
     from .config import COMFY_DIR
@@ -1528,12 +1531,12 @@ def main() -> None:
         save_endpoints(ROOT_DIR, port, COMFY_PORT)
         print(f"MiniMax H3 Web: http://127.0.0.1:{port}; ComfyUI: {COMFY_PORT}", flush=True)
         server = uvicorn.Server(uvicorn.Config(app, host=WEB_HOST, port=port, reload=False))
+        logging.getLogger("uvicorn.access").addFilter(failed_http_access)
         from .qwen_legacy_listeners import bind_legacy_listeners
         extra = bind_legacy_listeners(image_studio.keys) if image_studio is not None else []
         try:
             server.run(sockets=[listener, *extra])
         finally:
-            from .process_diagnostics import record_event
             record_event(ROOT_DIR, "web_run_finished", service="web", should_exit=server.should_exit)
             for socket in extra:
                 socket.close()

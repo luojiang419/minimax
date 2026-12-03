@@ -2292,10 +2292,16 @@ remoteArchive.getTransferBase=base=>connectedLan()?.base_url===base ? LOCAL_API 
 remoteArchive.getSelfDeviceId=()=>lanNativeIdentity||window.MinimaxLan?.device_id||'';
 window.addEventListener('task-persistence-error', event => {qs('.workbench-subtitle').textContent=`任务记录保存失败：${event.detail}。请暂时保持工作台运行。`;});
 function cachedTaskItems(){
-  const rows=hideArchivedVideoFiles([...visiblePendingTasks().filter(row=>!row.clone&&(!isPlatform()||row.cloud)),...savedCloudTasks(true),...(!isPlatform()?[...remoteArchive.rows().filter(row=>row.kind!=='image'),...(runtime.visibleLocalTasks||[])]:[])]);
+  // 节点同步与历史接口独立回包，每次渲染都用当前归档识别同一任务。
+  const archives = remoteArchive.rows(true);
+  const localRows = (runtime.visibleLocalTasks || []).filter(row => !runtime.visibleHistoryBase ||
+    !archives.some(saved => saved.id === row.id && (saved.sourceBase === runtime.visibleHistoryBase || row.cluster && saved.cluster)));
+  const rows=hideArchivedVideoFiles([...visiblePendingTasks().filter(row=>!row.clone&&(!isPlatform()||row.cloud)),...savedCloudTasks(true),...(!isPlatform()?[...archives.filter(row=>!row.historyHidden&&row.kind!=='image'),...localRows]:[])], runtime.visibleHistoryBase);
   // 兼容旧服务和已保存的远端历史：超分文件只作为原任务的可选版本。
   const tasks=hideLanExecutions(rows).filter(row=>!row.isUpscaleVariant && !(String(row.id).startsWith('file:')&&isUpscaleVideo(taskVideoName(row))))
     .filter(row => row.kind !== 'upscale');
+  const submitted = new Set(tasks.filter(row=>!row.pendingSubmission && !row.cloud)
+    .flatMap(row=>[row.id,row.requestId]).filter(Boolean));
   const byWork = new Map(), byName = new Map();
   for (const row of runtime.videoUpscaleTasks || []) {
     if (row.source_work_id) {
@@ -2306,7 +2312,7 @@ function cachedTaskItems(){
     const source = row.filename || (isUpscaleVideo(outputName) ? upscaleSourceName(outputName) : '');
     if (source && !byName.has(source)) byName.set(source, row);
   }
-  return [...new Map(tasks.map(row=>[taskKey(row),row])).values()].sort((a,b)=>(b.created_at||0)-(a.created_at||0)).slice(0,100)
+  return [...new Map(tasks.filter(row=>!row.pendingSubmission || row.cloud || !submitted.has(row.id) && !submitted.has(row.id.replace(/^prepare-/,''))).map(row=>[taskKey(row),row])).values()].sort((a,b)=>(b.created_at||0)-(a.created_at||0)).slice(0,100)
     .map(row => {
       if (row.cloud || (row.sourceBase || API) !== API) return row;
       const manualUpscale = byWork.get(lanVideoWorkId(row)) || byName.get(taskVideoName(row));
@@ -2424,7 +2430,8 @@ async function loadTasks() {
     if (!localItems) localItems = [];
     if (historyGeneration !== taskHistoryGeneration || source !== API || engine !== runtime.settings?.generation_engine) return;
     const historyBase = connectedLan()?.base_url || (isNode() ? API : '');
-    runtime.visibleLocalTasks = localItems.filter(row=>!historyBase || !remoteArchive.rows(true).some(saved=>saved.id===row.id&&(saved.sourceBase===historyBase||row.cluster&&saved.cluster)))
+    runtime.visibleHistoryBase = historyBase;
+    runtime.visibleLocalTasks = localItems
       .map(row=>isNode()?{...row,sourceBase:API,archiveKey:`${API}|video|${row.id}`} : row);
     data = {items:cachedTaskItems()};
   } finally {
@@ -2473,7 +2480,7 @@ function taskCardDetails(job) {
     ['画幅', job.ratio || resolutionAspect(resolution)],
     ['时长', duration > 0 ? `${taskCardNumber.format(duration)} 秒` : ''],
     ['步数', job.steps || ''],
-    ['模式', job.cloud ? '优云智算 H3' : job.mode ? (job.mode === 'references' ? '多参考' : '首尾帧') : ''],
+    ['模式', job.cloud ? '优云智算 H3' : job.id.startsWith('file:') ? '' : ({references:'多参考',keyframes:'首尾帧'}[job.mode] || job.mode || '')],
     ['像素', area > 0 ? `${taskCardNumber.format(area)} MP` : ''],
     ['加速', acceleration],
     ['节点', job.remoteNode ? job.source_code || job.source_name || computePool.label(job.sourceBase) : ''],

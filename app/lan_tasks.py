@@ -92,9 +92,7 @@ class LanTaskBroker:
             storage = self.runtime.storage
             if work and not item.get('execution_task_id'):
                 item['execution_task_id'] = work.get('source_job_id')
-            item['output_available'] = bool(work and (
-                Path(work['local_path']).is_file() or storage.local_video_source(work)
-            ))
+            item['output_available'] = bool(work and storage.work_file(work))
             self.attach_video_upscale(item, self.video_upscales() if upscales is None else upscales)
             if not item.get('acceleration_mode') and row.get('node') and not row['node']['base_url']:
                 worker = self.runtime.store.get('workers', row['id'])

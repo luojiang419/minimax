@@ -44,3 +44,29 @@ def test_server_history_shows_metadata_once_after_file_import(tmp_path, source_n
     assert first['items'][0]['user_name'] == 'Administrator'
     rest = client.get('/api/job-history?offset=1').json()['items']
     assert {item['id'] for item in rest} == ({'file:' + name} if source_node else set()) | {'file:unrelated.mp4'}
+
+def test_remote_export_restores_lan_stream_with_receipt(tmp_path):
+    import json
+    from pathlib import Path
+
+    app = FastAPI()
+    root = tmp_path / 'server'
+    runtime = install_lan(app, None, root=root, input_dir=root/'input', output_dir=root/'outputs/web')
+    media = (Path(__file__).parent/'fixtures/mock-upstream-video.mp4').read_bytes()
+    exported = tmp_path/'exported.mp4'
+    exported.write_bytes(media)
+    work = runtime.storage.publish(exported, {
+        'id':'work', 'job_id':'parent', 'task_kind':'video', 'source_node':'http://worker',
+        'source_job_id':'execution', 'source_filename':'render.mp4', 'media_type':'video', 'created_at':1,
+    })
+    path = Path(work['local_path'])
+    path.unlink()
+    index = root/'config/remote-node-tasks.json'
+    index.write_text(json.dumps([{'id':'execution','sourceBase':'http://worker','downloadPath':str(exported)}]))
+    client = TestClient(app)
+    exported.write_bytes(b'x' + media[1:])
+    assert client.get(work['output']).status_code == 410
+    exported.write_bytes(media)
+    response = client.get(work['output'],headers={'Range':'bytes=0-31'})
+    assert response.status_code == 206 and response.content == media[:32]
+    assert path.read_bytes() == media

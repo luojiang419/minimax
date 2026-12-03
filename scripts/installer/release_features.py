@@ -10,6 +10,12 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'archive-recovery-and-client-history-identity': {
+        'desktop-workbench/src-tauri/src/state_store.rs': ('remote_archive::restore_archive',),
+        'app/lan_storage.py': ('def archive_sources(', "self._archives_by_job"),
+        **{name: ('runtime.visibleHistoryBase', 'submitted.has(row.id)')
+           for name in ('desktop-workbench/src/demo-runtime.js', 'web/studio/demo-runtime.js')},
+    },
     'archived-video-local-gpu-fallback': {
         'app/lan.py': ('/upscale/availability', 'remote_available', 'runtime.execution_nodes()'),
         'desktop-workbench/src-tauri/src/remote_archive.rs': ('fn local_archive_filename(', 'archived_media_exists'),

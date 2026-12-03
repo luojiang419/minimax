@@ -28,8 +28,24 @@ pub(super) fn remote_task(archive_key: &str) -> Value {
 }
 
 #[tauri::command]
-pub fn restore_workbench_state() -> Value {
-    json!({"cloudTasks":read("cloud-tasks"),"upscales":read("upscales"),"remoteTasks":read("remote-tasks"),"nodeSources":read("node-sources")})
+pub async fn restore_workbench_state() -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let root = super::project_root()?;
+        let mut tasks = read("remote-tasks");
+        if let Some(rows) = tasks.as_array_mut() {
+            for row in rows {
+                if row["archivedDeleted"] == true { continue; }
+                let receipt = row["remoteTransferReceipt"].clone();
+                let image = row["media_type"] == "image";
+                super::remote_archive::restore_archive(&root, row, &receipt, image);
+                let variant_receipt = row["upscaleTransferReceipt"].clone();
+                if let Some(variant) = row.get_mut("upscale") {
+                    super::remote_archive::restore_archive(&root, variant, &variant_receipt, false);
+                }
+            }
+        }
+        Ok(json!({"cloudTasks":read("cloud-tasks"),"upscales":read("upscales"),"remoteTasks":tasks,"nodeSources":read("node-sources")}))
+    }).await.map_err(|error|error.to_string())?
 }
 
 #[tauri::command]

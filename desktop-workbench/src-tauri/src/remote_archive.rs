@@ -39,6 +39,39 @@ fn archived_media_exists(path: &Path, image: bool) -> bool {
         && valid_header(&header, image)
 }
 
+// 在当前安装目录重建旧版本已登记的归档，作品库、播放器和超分共用同一文件。
+pub(super) fn restore_archive(root: &Path, record: &mut Value, receipt: &Value, image: bool) {
+    if record["archivedDeleted"] == true { return; }
+    let Some(old) = record["localPath"].as_str() else { return };
+    let Some(name) = Path::new(old).file_name().or_else(|| record["filename"].as_str().and_then(|s| Path::new(s).file_name())) else { return };
+    let target = root.join("outputs/web").join(name);
+    let sources = [record["downloadPath"].as_str(), Some(old)];
+    let usable = archived_media_exists(&target, image) || sources.into_iter().flatten().any(|source| {
+        let source = Path::new(source);
+        if target.exists() || !archived_media_exists(source, image) { return false; }
+        let directory = root.join("outputs/web");
+        if fs::create_dir_all(&directory).is_err() { return false; }
+        let temp = directory.join(format!("{}.recover", uuid::Uuid::new_v4()));
+        let copied = fs::copy(source, &temp).is_ok()
+            && (!receipt.is_object() || verify_transfer_copy(&temp, receipt).is_ok())
+            && fs::rename(&temp, &target).is_ok();
+        if !copied { let _ = fs::remove_file(&temp); }
+        copied
+    });
+    if usable {
+        record["localPath"] = json!(target);
+        record["filename"] = json!(target.file_name().and_then(|part| part.to_str()));
+        record["output_available"] = json!(true);
+        record["mediaMissing"] = json!(false);
+    } else {
+        record["localPath"] = json!("");
+        if record["remoteCleaned"] == true {
+            record["output_available"] = json!(false);
+            record["mediaMissing"] = json!(true);
+        }
+    }
+}
+
 pub(super) fn local_archive_filename(root: &Path, task: &Value, filename: &str) -> Result<String, String> {
     let directory = root.join("outputs/web");
     let expected = archive_filename(
@@ -245,6 +278,34 @@ pub async fn archive_node_work(mut task: Value, transfer_base: Option<String>, s
 mod tests {
     use super::*;
     #[test]
+    fn restore_export_after_upgrade_checks_receipt_and_respects_deletion() {
+        let folder = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        fs::create_dir_all(&folder).unwrap();
+        let export = folder.join("export.mp4");
+        let bytes = include_bytes!("../../../tests/fixtures/mock-upstream-video.mp4");
+        fs::write(&export, bytes).unwrap();
+        let receipt = json!({"size":bytes.len(),"sha256":format!("{:x}",Sha256::digest(bytes))});
+        let old = json!({"localPath":"retired/node-original.mp4","downloadPath":export,"remoteCleaned":true});
+        let target = folder.join("outputs/web/node-original.mp4");
+        let mut deleted = old.clone();
+        deleted["archivedDeleted"] = json!(true);
+        restore_archive(&folder, &mut deleted, &receipt, false);
+        assert!(!target.exists());
+        let mut row = old.clone();
+        restore_archive(&folder, &mut row, &json!({"size":bytes.len(),"sha256":"mismatch"}), false);
+        assert_eq!(row["localPath"], "");
+        assert_eq!(row["output_available"], false);
+        assert!(!target.exists());
+        let mut row = old;
+        restore_archive(&folder, &mut row, &receipt, false);
+        assert_eq!(Path::new(row["localPath"].as_str().unwrap()), target);
+        assert_eq!(fs::read(&target).unwrap(), bytes);
+        fs::remove_file(&export).unwrap();
+        restore_archive(&folder, &mut row, &receipt, false);
+        assert_eq!(row["output_available"], true);
+        fs::remove_dir_all(folder).unwrap();
+    }
+    #[test]
     fn archived_video_uses_current_installation_instead_of_retired_share() {
         let root=std::env::temp_dir().join(format!("minimax-local-video-{}", super::super::now_ms()));
         let directory=root.join("outputs/web");
@@ -368,8 +429,8 @@ mod tests {
 
 #[tauri::command]
 pub fn remote_archive_delete(archive_key: String) -> Result<(),String> {
-    let state=super::state_store::restore_workbench_state();
-    let mut task=state["remoteTasks"].as_array().and_then(|rows|rows.iter().find(|v|v["archiveKey"].as_str()==Some(&archive_key))).cloned().ok_or("本机归档不存在")?;
+    let mut task=super::state_store::remote_task(&archive_key);
+    if task.is_null() { return Err("本机归档不存在".into()); }
     if let Some(filename)=task["filename"].as_str().filter(|v|v.starts_with("node-") && Path::new(v).file_name().and_then(|n|n.to_str())==Some(*v)) {
         let path=super::project_root()?.join("outputs/web").join(filename);
         if path.is_file(){fs::remove_file(path).map_err(|e|format!("删除本机归档失败：{e}"))?;}

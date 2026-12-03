@@ -380,7 +380,7 @@ def _job_values(job: dict, source: str) -> tuple:
         _optional_text(job.get("error")),
         _optional_number(job.get("completed_at")),
         _optional_number(job.get("elapsed_seconds")),
-        str(job.get("mode") or "keyframes"),
+        str(job.get("mode") or ("" if source == "legacy" and job["id"].startswith("file:") else "keyframes")),
         str(job.get("prompt") or ""),
         str(job.get("user_brief") or ""),
         json.dumps(job.get("prompt_plan") or {}, ensure_ascii=False),

@@ -295,3 +295,25 @@ test('服务器在同步原片后完成超分，客户端增量同步本机成�
   assert.equal(reopened.rows()[0].upscale.localPath,'C:/local/variant-2x.mp4');
   assert.equal(reopened.rows()[0].upscale.status,'done');
 });
+
+test('多路历史按原片、节点和执行任务折叠，独立节点同名文件保留', () => {
+  const server='http://server', worker='http://worker';
+  const job={id:'submitted',lan:true,mode:'references',execution_task_id:'execution',works:[
+    {filename:'archive.mp4',source_filename:'render.mp4',source_node:worker}
+  ]};
+  const execution={id:'execution',status:'running'};
+  const file=(name,sourceBase)=>({id:'file:'+name,mode:'keyframes',sourceBase,status:'done',output_available:false});
+  const other=file('render.mp4','http://independent');
+  const rows=[file('render.mp4',worker),other,execution,file('archive.mp4',server),job];
+  for (const order of [rows,rows.toReversed()]) {
+    assert.deepEqual(new Set(hideLanExecutions(hideArchivedVideoFiles(order,server))),new Set([job,other]));
+  }
+});
+test('旧缓存不能复活原生端已确认失效的路径', () => {
+  storage();
+  const row={id:'video',archiveKey:'base|video|video',localPath:'old/movie.mp4'};
+  const archive=new RemoteTaskArchive(async()=>{},async()=>({}));
+  archive.restore({remoteTasks:[row]});
+  archive.restore({remoteTasks:[{...row,localPath:'',output_available:false,mediaMissing:true}]});
+  assert.equal(archive.rows()[0].localPath,'');
+});

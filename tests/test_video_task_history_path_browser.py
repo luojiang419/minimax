@@ -251,6 +251,10 @@ def test_lan_video_card_replaces_archived_execution_copy():
          'status': 'running', 'created_at': 299}
         for identifier in ('worker-video', 'independent-video')
     ]
+    broker.update(mode='references', works=[{'filename':'archive.mp4','source_filename':'worker.mp4',
+                                              'source_node':'http://node:7860'}])
+    archived.append({**archived[0], 'id':'file:worker.mp4','archiveKey':'http://node:7860|video|file:worker.mp4',
+                     'mode':'keyframes','status':'done','output_available':False,'output':'/outputs/worker.mp4'})
     origin = f'http://127.0.0.1:{server.server_port}'
     try:
         with sync_playwright() as playwright:

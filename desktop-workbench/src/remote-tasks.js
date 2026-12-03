@@ -29,10 +29,10 @@ export class ResultSaveQueue {
 export function hideLanExecutions(rows) {
   const executionIds = new Set(rows.filter(row => row.lan && row.kind !== 'clone')
     .flatMap(row => [row.id, row.execution_task_id]).filter(Boolean));
-  return rows.filter(row => row.lan || row.cloud || !row.remoteNode || row.kind !== 'video' || !executionIds.has(row.id));
+  return rows.filter(row => row.lan || row.cloud || row.pendingSubmission || (row.kind && row.kind !== 'video') || !executionIds.has(row.id));
 }
 
-export function hideArchivedVideoFiles(rows) {
+export function hideArchivedVideoFiles(rows, historyBase='') {
   const files = new Map(), workIds = new Map();
   function add(index, base, key) {
     if (!index.has(base)) index.set(base, new Set());
@@ -43,11 +43,18 @@ export function hideArchivedVideoFiles(rows) {
     if (row.remoteNode && row.kind === 'video' && row.localPath && row.filename && !row.archivedDeleted) {
       add(files, '', row.filename);
     }
+    // 文件索引与节点任务可分别先到。按输出所属节点匹配，避免将原片再次归档成任务。
+    if ((!row.kind || row.kind === 'video') && row.output?.startsWith('/outputs/')) {
+      try { add(files, row.sourceBase || historyBase, decodeURIComponent(row.output.slice(9))); } catch {}
+    }
     if (!row.lan || row.kind && row.kind !== 'video') continue;
-    const base = row.sourceBase || '';
+    const base = row.sourceBase || historyBase;
     for (const work of row.works || []) {
       if (work.filename) add(files, base, work.filename);
-      if (work.source_filename && !work.source_node) add(files, base, work.source_filename);
+      if (work.source_filename) {
+        add(files, work.source_node || base, work.source_filename);
+        try { add(files, work.source_node || base, decodeURIComponent(work.source_filename)); } catch {}
+      }
     }
     // 旧版客户端缓存只保留归档 URL。按完整作品 ID 识别服务器生成的文件名。
     const archived = /^\/api\/lan\/works\/([a-f0-9]{32})\/file$/.exec(row.output);
@@ -55,7 +62,7 @@ export function hideArchivedVideoFiles(rows) {
   }
   return rows.filter(row => {
     if (row.cloud || !row.id.startsWith('file:')) return true;
-    const name = row.id.slice(5), base = row.sourceBase || '';
+    const name = row.id.slice(5), base = row.sourceBase || historyBase;
     if (files.get(base)?.has(name)) return false;
     const archive = /^(?:H3-\d{8}-\d{6}|lan)-([a-f0-9]{32})\.mp4$/i.exec(name);
     return !archive || !workIds.get(base)?.has(archive[1].toLowerCase());
@@ -84,7 +91,7 @@ export class RemoteTaskArchive {
   restore(saved){
     for(const row of saved.remoteTasks||[])if(row?.archiveKey){
       const previous=this.tasks.get(row.archiveKey);
-      const restored={...previous,...row,historyHidden:Boolean(previous?.historyHidden||row.historyHidden),localPath:row.localPath||previous?.localPath};
+      const restored={...previous,...row,historyHidden:Boolean(previous?.historyHidden||row.historyHidden),localPath:row.localPath??previous?.localPath};
       if(restored.archivedDeleted)Object.assign(restored,{localPath:'',filename:'',output_available:false});
       this.tasks.set(row.archiveKey,restored);
     }
@@ -177,7 +184,7 @@ export class RemoteTaskArchive {
     const variant = row.upscale;
     const needsVariant = variant?.status==='done' && variant.output &&
       (!variant.localPath || variant.localOutput && variant.localOutput!==variant.output);
-    if(row.historyHidden||row.status!=='done'||!row.output||row.archivedDeleted||
+    if(row.remoteCleaned && !row.localPath || row.historyHidden||row.status!=='done'||!row.output||row.archivedDeleted||
         row.localPath&&row.downloadPath&&!row.remoteCleanupPending&&!needsVariant)return;
     this.queue.add(row.archiveKey,async()=>{
       try {
@@ -232,7 +239,11 @@ export class RemoteTaskArchive {
           try {
             const result=await this.fetchJson(base,path);
             if(path==='/api/jobs'&&Array.isArray(result.items))activeVideoIds=new Set(result.items.map(row=>row.id));
-            for(const raw of result[key]||[]){
+            const received = result[key] || [];
+            const batch = new Set(received);
+            const items = kind === 'video' ? hideLanExecutions(hideArchivedVideoFiles([...this.rows(), ...received], base))
+              .filter(row => batch.has(row)) : received;
+            for(const raw of items){
               if(coordinatedIds.has(raw.id) || kind==='clone'&&raw.kind!=='generate')continue;
               if(kind==='video')seenVideos.add(raw.id);
               const existing=this.tasks.has(`${base}|${kind}|${raw.id}`);
@@ -260,7 +271,7 @@ export class RemoteTaskArchive {
           }
         }
       }));
-      this.rows().forEach(row=>this.schedule(row));this.changed();
+      hideLanExecutions(hideArchivedVideoFiles(this.rows())).forEach(row=>this.schedule(row));this.changed();
     }finally{this.busy=false;for(const row of this.rows())if(row.remoteCleanupPending)this.schedule(row);}
   }
 }

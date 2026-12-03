@@ -64,6 +64,8 @@ class LanStorage:
     def __init__(self, runtime, input_dir, output_dir):
         self.runtime = runtime
         self.input_dir, self.output_dir = Path(input_dir), Path(output_dir)
+        self._archive_stamp = None
+        self._archives_by_job = {}
         self.cache_dir = runtime.root / 'outputs/upload-cache/lan'
         self.lock = threading.RLock()
 
@@ -129,6 +131,38 @@ class LanStorage:
         source = self.output_dir / name
         return source if source.is_file() and source.stat().st_size == work['size'] else None
 
+    def archive_sources(self, work):
+        for field in ('local_copy_path', 'shared_path'):
+            if work.get(field):
+                yield Path(work[field])
+        source = self.local_video_source(work)
+        if source:
+            yield source
+        if not work.get('source_job_id'):
+            return
+        index = self.runtime.root / 'config/remote-node-tasks.json'
+        try:
+            stat = index.stat()
+            stamp = (stat.st_mtime_ns, stat.st_size)
+            if stamp != self._archive_stamp:
+                records = json.loads(index.read_text(encoding='utf-8-sig'))
+                by_job = {}
+                for record in records:
+                    if record.get('archivedDeleted'):
+                        continue
+                    key = (record.get('sourceBase'), record.get('id'))
+                    by_job[key] = record
+                self._archives_by_job = by_job
+                self._archive_stamp = stamp
+        except (OSError, ValueError):
+            return
+        record = self._archives_by_job.get((work.get('source_node'), work['source_job_id']), {})
+        if work.get('isUpscaleVariant'):
+            record = record.get('upscale') or {}
+        for field in ('localPath', 'downloadPath'):
+            if record.get(field):
+                yield Path(record[field])
+
     @staticmethod
     def save_checked_copy(source, destination, digest):
         temporary = destination.with_suffix(destination.suffix + '.saving')
@@ -152,12 +186,21 @@ class LanStorage:
             path = Path(current['local_path'])
             if path.is_file():
                 return path
-            source = self.local_video_source(current)
-            if source is None or file_digest(source) != current['sha256']:
-                return None
-            path.parent.mkdir(parents=True, exist_ok=True)
-            self.save_checked_copy(source, path, current['sha256'])
-            return path
+            for source in self.archive_sources(current):
+                try:
+                    if not source.is_file() or source.stat().st_size != current['size']:
+                        continue
+                    if file_digest(source) != current['sha256']:
+                        continue
+                except OSError:
+                    continue
+                try:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    self.save_checked_copy(source, path, current['sha256'])
+                except OSError:
+                    return source
+                return path
+            return None
 
     def publish(self, source: Path, work: dict):
         with self.lock:

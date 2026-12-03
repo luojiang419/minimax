@@ -16,17 +16,22 @@ def test_web_api_address_copy_is_next_to_cache_and_responsive(material_server, w
     page, base, server, errors = material_server
     server.gate.set()
     page.set_viewport_size({'width': width, 'height': 960})
+    page.route('**/api/qwen/access', lambda route: route.fulfill(json={
+        'lan_port': 7860, 'lan_addresses': ['192.168.0.24', '172.29.160.1']}))
     page.goto(base)
-    address = page.locator('.service-api-address')
-    expect(address).to_have_text(base)
+    address = page.get_by_role('combobox', name='本地 API 地址', exact=True)
+    expect(address).to_have_value('http://192.168.0.24:7860', timeout=12000)
+    assert address.locator('option').all_text_contents() == [
+        'http://192.168.0.24:7860', 'http://172.29.160.1:7860', 'http://127.0.0.1:7860']
     assert page.locator('.settings-service-address').count() == 1
     assert page.locator('.service-prestart-comfy').count() == 0
     copy = page.locator('.service-copy-address')
     expect(copy).to_be_enabled()
     page.evaluate('navigator.clipboard.writeText=async value=>{window.copiedApi=value}')
+    address.select_option('http://172.29.160.1:7860')
     copy.click()
     expect(page.locator('.service-copy-status')).to_have_text('已复制')
-    assert page.evaluate('window.copiedApi') == base
+    assert page.evaluate('window.copiedApi') == 'http://172.29.160.1:7860'
     if width >= 820:
         cache = page.get_by_role('button', name='释放缓存', exact=True).bounding_box()
         copied = copy.bounding_box()
@@ -52,7 +57,7 @@ def test_web_loads_current_release_and_new_image_workflow(material_server):
     expect(page.locator('.brand-version')).to_contain_text(version)
     assert any(f'/assets/desktop-bridge.js?v={version}' in url for url in requests)
     assert any('/assets/studio/demo-runtime.js' in url for url in requests)
-    expect(page.locator('.service-api-address')).to_have_text(base)
+    expect(page.locator('.service-api-address')).to_have_value(base)
     page.locator('.dock [data-target="image"]').click()
     frame = page.frame_locator('.image-studio-frame')
     expect(frame.locator('#selectionCount')).to_have_text('已选 0 张')

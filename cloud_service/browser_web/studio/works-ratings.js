@@ -9,15 +9,36 @@ export function bindWorkRatings({root, api, selectedWorks, currentWork, playerWo
     try { return decodeURIComponent(String(work?.output || '').split('/').pop().split(/[?#]/)[0]); }
     catch { return ''; }
   };
-  const filter = document.createElement('select');
-  filter.className = 'filter-select works-rating-filter';
+  let filterRating = 0;
+  const filter = document.createElement('div');
+  filter.className = 'works-rating-filter';
+  filter.setAttribute('role', 'group');
   filter.setAttribute('aria-label', '筛选星级');
-  filter.title = '选中作品后按 1–5 标星，0 清除星级';
-  for (const [value, label] of [['','全部星级'],['-1','已标星'],['5','5 星'],['4','4 星'],['3','3 星'],['2','2 星'],['1','1 星'],['0','未标星']]) {
-    filter.add(new Option(label, value));
+  for (let rating = 1; rating <= 5; rating++) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = '☆';
+    button.setAttribute('aria-label', `筛选 ${rating} 星`);
+    button.setAttribute('aria-pressed', 'false');
+    button.title = `筛选 ${rating} 星`;
+    button.addEventListener('click', () => {
+      filterRating = filterRating === rating ? 0 : rating;
+      Array.from(filter.children).forEach((star, index) => {
+        const value = index + 1;
+        const selected = value === filterRating;
+        star.textContent = value <= filterRating ? '★' : '☆';
+        star.setAttribute('aria-pressed', String(selected));
+        star.title = selected ? `取消 ${value} 星筛选` : `筛选 ${value} 星`;
+      });
+      filterChanged();
+    });
+    filter.append(button);
   }
-  $('.works-view-controls').prepend(filter);
-  filter.addEventListener('change', () => filterChanged());
+  const pageInfo = $('.works-page-info');
+  const pageSummary = document.createElement('div');
+  pageSummary.className = 'works-page-summary';
+  pageInfo.before(pageSummary);
+  pageSummary.append(pageInfo, filter);
   const notice = document.createElement('p');
   notice.className = 'works-rating-notice'; notice.hidden = true;
   notice.setAttribute('role', 'status'); notice.setAttribute('aria-live', 'polite');
@@ -106,7 +127,7 @@ export function bindWorkRatings({root, api, selectedWorks, currentWork, playerWo
   document.addEventListener('keydown', event => {
     const key = /^[0-5]$/.test(event.key) ? event.key : /^Numpad[0-5]$/.test(event.code) ? event.code.slice(-1) : '';
     if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey || key === '') return;
-    if (event.target.closest('input:not([type="checkbox"]):not([type="range"]),textarea,select,[contenteditable="true"]')) return;
+    if (event.target.closest('input:not([type="checkbox"]):not([type="range"]),textarea,select,[contenteditable="true"],.works-rating-filter')) return;
     if (root.querySelector('dialog[open],.prompt-modal.open,.prompt-dialog.open')) return;
     const fullscreen = $('.player-modal')?.classList.contains('open');
     let works;
@@ -123,9 +144,9 @@ export function bindWorkRatings({root, api, selectedWorks, currentWork, playerWo
 
   return {
     refresh: paint,
-    params: () => filter.value === '' ? {} : {rating:Number(filter.value)},
-    scope: () => filter.value,
-    scopeLabel: () => filter.value === '' ? '' : filter.selectedOptions[0].textContent,
+    params: () => filterRating ? {rating:filterRating} : {},
+    scope: () => filterRating,
+    scopeLabel: () => filterRating ? `${filterRating} 星` : '',
     decorate(card, work) {
       seed(work); card.dataset.ratingFilename = filename(work);
       badge(card.querySelector('.work-image'), filename(work));

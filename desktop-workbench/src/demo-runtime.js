@@ -18,7 +18,7 @@ import { readNativeMaterial, isNativeMaterial } from './clone-center/native-mate
 import { prepareCloudReferenceVideo } from './clone-center/cloud-video.js';
 import { materialTemplate, materialReplacement } from './clone-center/material-template.js';
 import { bindResolutionSelectors, displayResolution, isSelectableResolution, resolutionAspect } from "./resolution-selectors.js";
-import {taskTimeLabel} from './task-time.js';
+import {taskSeconds, taskTimeLabel} from './task-time.js';
 import { SubmissionQueue } from './submission-queue.js';
 import {uploadJson,uploadText} from './media-upload.js';
 import {bindDepthTool} from './depth-tool.js';
@@ -2413,8 +2413,13 @@ async function loadTasks() {
 
 const taskTimeJobs = new Map();
 const taskCardNumber = new Intl.NumberFormat('zh-CN', {maximumFractionDigits: 1, useGrouping: false});
+function setTaskElapsed(element, job) {
+  const label = taskTimeLabel(job);
+  if (element.textContent !== label) element.textContent = label;
+  element.classList.toggle('has-task-time', taskSeconds(job) !== null);
+}
 function updateTaskTimes() {
-  for (const element of qsa('.task-elapsed')) element.textContent=taskTimeLabel(taskTimeJobs.get(element.dataset.taskTimeId)||{});
+  for (const element of qsa('.task-elapsed')) setTaskElapsed(element, taskTimeJobs.get(element.dataset.taskTimeId) || {});
 }
 function archivedTaskLabel(job) {
   const label = document.createElement('small');
@@ -2540,10 +2545,11 @@ function renderTaskItems(items) {
     thumbnail.className = "task-thumbnail";
     if (outputAvailable) {
       thumbnail.append(createThumbnail(job));
-    } else if (job.status === "done" && job.output) {
-      thumbnail.textContent = job.received_local ? "已取回本地" : "文件缺失";
     } else {
-      thumbnail.textContent = taskStatusLabel(job);
+      const label = document.createElement('span');
+      label.className = 'task-thumbnail-label';
+      label.textContent = job.status === 'done' && job.output ? (job.received_local ? "已取回本地" : "文件缺失") : taskStatusLabel(job);
+      thumbnail.append(label);
     }
     const heading = document.createElement("div");
     heading.className = "task-heading";
@@ -2561,7 +2567,7 @@ function renderTaskItems(items) {
     const elapsed = document.createElement('span');
     elapsed.className = 'task-elapsed';
     elapsed.dataset.taskTimeId = key;
-    elapsed.textContent = taskTimeLabel(job);
+    setTaskElapsed(elapsed, job);
     summary.append(status, elapsed);
     heading.append(title, summary);
 
@@ -5022,7 +5028,40 @@ bindAssistantSettings();
 void refreshCompanions();
 window.addEventListener("focus", refreshCompanions);
 const qwenKeySettings = bindQwenKeySettings(root, {baseUrl:()=>LOCAL_API, ensureEndpoint:()=>ensureLocalEndpoint(true,true), startService:()=>runServiceCommand('start_service','启动中')});
+const taskRail = qs('.video-task-rail');
+const taskViewTrigger = qs('.task-view-trigger');
+const taskViews = qs('#videoTaskViews');
+const taskViewOptions = [...taskViews.querySelectorAll('[data-task-view-option]')];
+const taskViewStorageKey = 'minimax-video-task-view';
+function applyTaskView(view) {
+  taskRail.dataset.taskView = view;
+  taskViewTrigger.querySelector('use').setAttribute('href', `#task-view-${view}`);
+  for (const option of taskViewOptions) option.setAttribute('aria-pressed', String(option.dataset.taskViewOption === view));
+}
+const savedTaskView = localStorage.getItem(taskViewStorageKey);
+if (taskViewOptions.some(option => option.dataset.taskViewOption === savedTaskView)) applyTaskView(savedTaskView);
+taskViews.addEventListener('beforetoggle', event => {
+  if (event.newState !== 'open') return;
+  const anchor = taskViewTrigger.getBoundingClientRect();
+  taskViews.style.right = `${document.documentElement.clientWidth - anchor.right}px`;
+  requestAnimationFrame(() => {
+    const below = anchor.bottom + 4;
+    const height = taskViews.offsetHeight;
+    const top = below + height <= window.innerHeight ? below : anchor.top - height - 4;
+    taskViews.style.top = `${Math.max(4, top)}px`;
+  });
+});
+for (const option of taskViewOptions) {
+  option.addEventListener('click', () => {
+    const view = option.dataset.taskViewOption;
+    applyTaskView(view);
+    localStorage.setItem(taskViewStorageKey, view);
+    taskViews.hidePopover();
+    taskViewTrigger.focus();
+  });
+}
 qs('.task-rail-toggle').addEventListener('click', () => {
+  taskViews.hidePopover();
   const collapsed = qs('.workbench').classList.toggle('tasks-collapsed');
   const toggle = qs('.task-rail-toggle');
   toggle.setAttribute('aria-expanded', String(!collapsed));

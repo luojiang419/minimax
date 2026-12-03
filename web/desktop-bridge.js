@@ -143,6 +143,10 @@ window.__TAURI__ = {
 };
 
 function browserControls() {
+  const hideWorksStorage = !boot.canManage || !document.body.hasAttribute('data-workbench-developer');
+  for (const element of root.querySelectorAll('[data-setting="works-storage"], [data-setting-pane="works-storage"]')) {
+    element.toggleAttribute('data-browser-unavailable', hideWorksStorage);
+  }
   const reconnect = query('.start-service');
   if (reconnect && !reconnect.disabled && !boot.serviceControl) reconnect.textContent = '重新连接';
   // 浏览器使用同一个后端与桌面界面，隐藏系统窗口/进程/安装器专有操作。

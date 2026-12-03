@@ -100,11 +100,11 @@ GET /api/jobs/{job_id}/download
 
 默认地址为 `http://127.0.0.1:7860`。启动时若 Web 或本机 ComfyUI 端口被其他程序占用，会临时选择空闲端口；以终端打印或工作台设置显示的实际地址为准。桌面 API、预览、克隆与画布自动跟随，不修改固定配置、不停止其他程序。
 
-## 工作台布局预览
+## 工作台源码开发预览
 
-在仓库根目录运行 `npm --prefix desktop-workbench run preview`，然后在 Codex 内置浏览器打开终端显示的地址，默认为 `http://127.0.0.1:18788/`。需要另选端口时在命令末尾加 `-- --port 18789`。
+先启动工作台 Web 服务，在仓库根目录运行 `npm --prefix desktop-workbench run preview`，然后在 Codex 内置浏览器打开 `http://127.0.0.1:18788/`。默认连接 `http://127.0.0.1:7860`，若工作台显示其他本机端口，可加 `-- --backend http://127.0.0.1:7861`。如需更改预览页端口，使用 `-- --port 18789`。
 
-直接修改 `desktop-workbench/src/` 下的 HTML、CSS 和 JavaScript。保存后预览自动刷新，并通过浏览器的本地存储恢复当前页面和已保存草稿。可点击菜单、填写表单、播放示例视频、查看示例图片。预览使用示例数据，真实生成、原生文件操作和应用更新在正式工作台进行。
+直接修改 `desktop-workbench/src/` 下的 HTML、CSS 和 JavaScript。保存后预览自动刷新，并恢复当前页面和已保存草稿。开发页使用当前工作台的真实接口，素材上传、视频和图片生成、克隆、队列及作品均进入该后端。只需要离线调整布局时，可运行 `npm --prefix desktop-workbench run preview -- --mock` 使用示例数据。需要验证桌面原生文件选择、应用更新等操作时，使用 `npm --prefix desktop-workbench run dev`。
 
 AI 片场的布局和交互源码位于 `desktop-workbench/ai-set/`。首次预览 AI 片场前可运行 `npm --prefix desktop-workbench/ai-set ci` 安装其前端依赖。预览按需在内存中生成片场的 JS 和 CSS。布局确认后，若改过片场源码，先运行 `npm --prefix desktop-workbench/ai-set run build`。然后照常执行项目构建，生成桌面程序或升级包。
 

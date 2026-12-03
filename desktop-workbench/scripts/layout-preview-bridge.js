@@ -1,8 +1,22 @@
 (() => {
   if (window.top !== window) return;
-  const revision = Number(document.currentScript.dataset.revision);
+  const script = document.currentScript;
+  const revision = Number(script.dataset.revision);
+  const mock = script.hasAttribute('data-mock');
+  const message = mock ? '布局预览 · 示例数据' : '源码开发预览';
+  document.title += ` · ${message}`;
+
+  async function checkForChanges() {
+    try {
+      const response = await fetch('/__layout-preview/revision');
+      if (response.ok && await response.json() !== revision) return location.reload();
+    } catch { /* 预览服务重启后继续检查。 */ }
+    setTimeout(checkForChanges, 700);
+  }
+  setTimeout(checkForChanges, 700);
+  if (!mock) return;
+
   const origin = location.origin;
-  const message = '布局预览 · 示例数据';
   const service = { running: true, web_url: origin, managed: false, message };
   const responses = {
     service_status: service,
@@ -35,13 +49,4 @@
     webviewWindow: { getCurrentWebviewWindow: () => ({ onDragDropEvent: async () => () => {} }) },
   };
 
-  document.title += ` · ${message}`;
-  async function checkForChanges() {
-    try {
-      const response = await fetch('/__layout-preview/revision');
-      if (response.ok && await response.json() !== revision) return location.reload();
-    } catch { /* 预览服务重启后继续检查。 */ }
-    setTimeout(checkForChanges, 700);
-  }
-  setTimeout(checkForChanges, 700);
 })();

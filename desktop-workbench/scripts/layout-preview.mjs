@@ -1,6 +1,6 @@
 import { watch } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
+import { createServer, request } from 'node:http';
 import { createRequire } from 'node:module';
 import { extname, isAbsolute, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -8,8 +8,18 @@ import { parseArgs } from 'node:util';
 const desktop = resolve(import.meta.dirname, '..');
 const source = resolve(desktop, 'src');
 const aiSet = resolve(desktop, 'ai-set');
+const web = resolve(desktop, '../web');
 const fixtures = resolve(desktop, '../prototypes/clone-center/assets');
-const { values: { port } } = parseArgs({ options: { port: { type: 'string', default: '18788' } } });
+const { values: { port, backend: endpoint, mock } } = parseArgs({ options: {
+  port: { type: 'string', default: '18788' },
+  backend: { type: 'string', default: 'http://127.0.0.1:7860' },
+  mock: { type: 'boolean' },
+} });
+const backend = mock ? null : new URL(endpoint);
+if (backend && (backend.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(backend.hostname)
+  || backend.href !== `${backend.origin}/`)) {
+  throw new Error('--backend 需要本机 HTTP 服务地址，例如 http://127.0.0.1:7860');
+}
 const mime = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -49,6 +59,7 @@ const watchers = [
     revision++;
   }),
 ];
+if (backend) watchers.push(watch(web, { recursive: true }, () => { revision++; }));
 
 async function buildAISet() {
   const { build } = createRequire(resolve(aiSet, 'package.json'))('esbuild');
@@ -69,11 +80,24 @@ function serve(req, res, status, content, type = 'application/json', headers = {
   res.end(req.method === 'HEAD' ? undefined : body);
 }
 
-async function handle(req, res) {
-  res.setHeader('Cache-Control', 'no-store');
-  const url = new URL(req.url, 'http://127.0.0.1');
-  const path = decodeURIComponent(url.pathname);
-  const json = (data, status = 200) => serve(req, res, status, JSON.stringify(data));
+const notFound = error => ['ENOENT', 'EISDIR', 'ENOTDIR'].includes(error.code);
+
+function proxy(req, res) {
+  // 保留浏览器的 Host 和 Origin，由工作台后端继续执行同源管理接口校验。
+  const upstream = request(backend, { path: req.url, method: req.method, headers: req.headers }, response => {
+    res.writeHead(response.statusCode, { ...response.headers, 'cache-control': 'no-store' });
+    response.on('error', error => res.destroy(error));
+    response.pipe(res);
+  });
+  upstream.on('error', error => {
+    if (res.headersSent) return res.destroy(error);
+    serve(req, res, 502, JSON.stringify({ detail: `无法连接工作台后端 ${backend.origin}，请先启动 Web 服务。` }));
+  });
+  res.on('close', () => upstream.destroy());
+  req.pipe(upstream);
+}
+
+async function serveFixtures(req, res, url, path, json) {
   if (req.method === 'PUT' && path === workspace) {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -81,10 +105,6 @@ async function handle(req, res) {
     return json({ project });
   }
   if (!['GET', 'HEAD'].includes(req.method)) return json({ detail: '布局预览使用示例数据，生成及服务操作请在正式工作台进行。' }, 405);
-  if (path === `${preview}/revision`) return json(revision);
-  if (path === `${preview}/bridge.js`) {
-    return serve(req, res, 200, await readFile(resolve(import.meta.dirname, 'layout-preview-bridge.js')), mime['.js']);
-  }
   if (path === workspace) return json({ project });
   if (path === '/api/works/page') {
     const media = url.searchParams.get('media_type');
@@ -111,8 +131,44 @@ async function handle(req, res) {
   if (path === `${preview}/reference-example.jpg`) {
     return serve(req, res, 200, await readFile(resolve(fixtures, 'reference-example.jpg')), mime['.jpg']);
   }
+}
 
-  let name = path.replace(/^\/(?:assets\/)?/, '');
+function browserEntry(html) {
+  return html.replace('<head>', '<head><base href="/assets/studio/">')
+    .replace('<body>', '<body data-browser-workbench="true" data-workbench-developer>')
+    .replace('</head>', '<link rel="stylesheet" href="/assets/desktop-browser.css"></head>')
+    .replace(/<script type="module" src="\.\/demo-runtime\.js(?:\?[^"<>]*)?"><\/script>/,
+      '<script type="module" src="/assets/desktop-bridge.js"></script>')
+    .replace(/<script type="module" src="\.\/updater-ui\.js(?:\?[^"<>]*)?"><\/script>/, '');
+}
+
+async function handle(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  const url = new URL(req.url, 'http://127.0.0.1');
+  const path = decodeURIComponent(url.pathname);
+  const json = (data, status = 200) => serve(req, res, status, JSON.stringify(data));
+  if (backend) {
+    const host = req.headers.host;
+    const port = req.socket.localPort;
+    if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(host)
+      || (req.headers.origin && req.headers.origin !== `http://${host}`)) {
+      return json({ detail: '请通过本机预览地址访问开发页面。' }, 403);
+    }
+  }
+  if (path === `${preview}/revision`) return json(revision);
+  if (path === `${preview}/bridge.js`) {
+    return serve(req, res, 200, await readFile(resolve(import.meta.dirname, 'layout-preview-bridge.js')), mime['.js']);
+  }
+  if (backend) {
+    if (!['GET', 'HEAD'].includes(req.method) || /^\/(?:api|v1|outputs)\//.test(path)) return proxy(req, res);
+  } else if (!['GET', 'HEAD'].includes(req.method) || path.startsWith('/api/') || path.startsWith(`${preview}/`)) {
+    await serveFixtures(req, res, url, path, json);
+    if (!res.headersSent) json({ detail: '未找到预览资源' }, 404);
+    return;
+  }
+
+  const asset = path.startsWith('/assets/');
+  let name = path.replace(/^\/(?:assets\/(?:studio\/)?)?/, '');
   if (path.endsWith('/')) name += 'index.html';
   const sharedFile = /^(?:clone-center|image-studio)\/([^/]+)$/.exec(name);
   if (shared.has(sharedFile?.[1])) name = sharedFile[1];
@@ -125,22 +181,38 @@ async function handle(req, res) {
     return serve(req, res, 200, bundle.get(extension), mime[extension]);
   }
   const servedRevision = revision;
-  let data = await readFile(file);
+  let data;
+  try {
+    data = await readFile(file);
+  } catch (error) {
+    if (!backend || !notFound(error)) throw error;
+    if (!asset) return proxy(req, res);
+    const webFile = resolve(web, path.slice('/assets/'.length));
+    const webName = relative(web, webFile);
+    if (webName.startsWith('..') || isAbsolute(webName)) return json({ detail: '未找到预览资源' }, 404);
+    try { data = await readFile(webFile); }
+    catch (webError) {
+      if (!notFound(webError)) throw webError;
+      return proxy(req, res);
+    }
+  }
   if (extension === '.html') {
-    data = data.toString('utf8').replace('</head>',
-      `<script src="${preview}/bridge.js" data-revision="${servedRevision}"></script></head>`);
+    let html = data.toString('utf8');
+    if (backend && (path === '/' || path === '/index.html')) html = browserEntry(html);
+    data = html.replace('</head>',
+      `<script src="${preview}/bridge.js" data-revision="${servedRevision}"${mock ? ' data-mock' : ''}></script></head>`);
   }
   serve(req, res, 200, data, mime[extension] || 'application/octet-stream');
 }
 
 const server = createServer((req, res) => {
   handle(req, res).catch(error => {
-    const missing = ['ENOENT', 'EISDIR', 'ENOTDIR'].includes(error.code);
+    const missing = notFound(error);
     if (!missing) console.error(error);
     serve(req, res, missing ? 404 : 500, missing ? '未找到预览资源' : '预览资源加载失败', mime['.txt']);
   });
 });
 server.on('close', () => watchers.forEach(watcher => watcher.close()));
 server.listen(Number(port), '127.0.0.1', () => {
-  console.log(`工作台布局预览 http://127.0.0.1:${server.address().port}/`);
+  console.log(`工作台开发预览 http://127.0.0.1:${server.address().port}/（${backend ? `工作台后端 ${backend.origin}` : '离线示例'}）`);
 });

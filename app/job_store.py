@@ -216,6 +216,19 @@ class JobStore:
             ).fetchall()
         return {row['output']: _row_to_job(row) for row in rows}
 
+    def output_elapsed_times(self, outputs: list[str]) -> dict[str, float]:
+        if not outputs:
+            return {}
+        with self._connection() as connection:
+            rows = connection.execute(
+                f"""SELECT output, COALESCE(elapsed_seconds, completed_at - started_at)
+                    FROM jobs WHERE output IN ({','.join('?' for _ in outputs)}) AND status = 'done'
+                      AND (elapsed_seconds >= 0 OR (elapsed_seconds IS NULL AND started_at > 0 AND completed_at >= started_at))
+                    ORDER BY updated_at ASC""",
+                outputs,
+            ).fetchall()
+        return {output: seconds for output, seconds in rows}
+
     def completed_since(self, since: float) -> int:
         with self._connection() as connection:
             return connection.execute("SELECT COUNT(*) FROM jobs WHERE status = 'done' AND completed_at >= ?", (since,)).fetchone()[0]

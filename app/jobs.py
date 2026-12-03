@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import json
 import logging
 import traceback
 import uuid
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, fields, replace
+from functools import lru_cache
 from pathlib import Path
 from threading import Lock, RLock
 from time import time
@@ -42,6 +44,16 @@ from .gpu_scheduler import finish_video, mark_video_models, release_image_models
 from .library import WorkItem, WorkLibrary, latest_upscaled_outputs
 from .upscale_settings import load_upscale_settings
 from .video_names import promote_generated_video
+
+
+@lru_cache(maxsize=4)
+def _archived_video_elapsed_times(path: Path, stamp: tuple[int, int]) -> dict[str, float]:
+    records = json.loads(path.read_text(encoding='utf-8-sig'))
+    return {
+        row['filename']: row['elapsed_seconds'] for row in records
+        if row.get('kind') == 'video' and row.get('status') == 'done' and not row.get('archivedDeleted')
+        and row.get('filename') and row.get('localPath') and row.get('elapsed_seconds') is not None
+    }
 
 
 @dataclass
@@ -574,6 +586,7 @@ class JobManager:
         order: str = "desc",
     ) -> dict:
         page = self._store.list(offset=offset, limit=limit, status=status, order=order)
+        imported = []
         sources = []
         for item in page["items"]:
             if item.get("output"):
@@ -584,11 +597,29 @@ class JobManager:
             output = unquote(item.get('output') or '')
             if item.get('output_available') and not item.get('upscale') and Path(output).suffix.lower() == '.mp4':
                 sources.append((item, Path(output).stem))
+            if item.get('output_available') and item['id'].startswith('file:') and item.get('elapsed_seconds') is None and not item.get('started_at'):
+                imported.append((item, output))
         variants = latest_upscaled_outputs(WEB_OUTPUT_DIR, {stem for _, stem in sources})
         for item, stem in sources:
             if stem in variants:
                 item['upscale'] = {'status': 'done', 'output': variants[stem]}
+        if imported:
+            self._restore_imported_elapsed_times(imported)
         return page
+
+    def _restore_imported_elapsed_times(self, imported: list[tuple[dict, str]]) -> None:
+        outputs = list(dict.fromkeys(value for item, decoded in imported for value in (item['output'], decoded)))
+        timings = self._store.output_elapsed_times(outputs)
+        archive = ROOT_DIR / 'config/remote-node-tasks.json'
+        try:
+            stat = archive.stat()
+            archived = _archived_video_elapsed_times(archive, (stat.st_mtime_ns, stat.st_size))
+        except (OSError, ValueError):
+            archived = {}
+        for item, output in imported:
+            seconds = timings.get(item['output'], timings.get(output, archived.get(Path(output).name)))
+            if seconds is not None:
+                item['elapsed_seconds'] = seconds
 
     @staticmethod
     def _output_is_available(output: str | None) -> bool:

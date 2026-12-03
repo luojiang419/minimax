@@ -27,6 +27,7 @@ def test_video_task_views_keep_preview_and_cleanup(handler):
     rows = [
         {'id': 'done', 'status': 'done', 'created_at': 20, 'output': '/outputs/sample.mp4',
          'duration': 5, 'steps': 20, 'resolution': '864x480', 'elapsed_seconds': 78},
+        {'id': 'file:imported.mp4', 'status': 'done', 'created_at': 15, 'output': '/outputs/imported.mp4'},
         {'id': 'running', 'status': 'running', 'created_at': 30, 'running_at': time() - 5},
         {'id': 'queued', 'status': 'queued', 'created_at': 40},
         {'id': 'failed', 'status': 'failed', 'created_at': 10, 'error': '样例生成失败'},
@@ -84,7 +85,7 @@ def test_video_task_views_keep_preview_and_cleanup(handler):
             done = rail.locator('[data-job-id="done"]')
             running = rail.locator('[data-job-id="running"]')
             queued = rail.locator('[data-job-id="queued"]')
-            expect(rail.locator('.task-card')).to_have_count(4)
+            expect(rail.locator('.task-card')).to_have_count(5)
             expect(rail).to_have_attribute('data-task-view', 'metadata')
             expect(done.locator('.task-meta')).to_be_visible()
             expect(done.locator('.task-menu-trigger')).to_be_visible()
@@ -109,6 +110,9 @@ def test_video_task_views_keep_preview_and_cleanup(handler):
             badge_bounds = badge.bounding_box()
             assert 0 < thumbnail_size['x'] + thumbnail_size['width'] - badge_bounds['x'] - badge_bounds['width'] <= 8
             assert 0 < thumbnail_size['y'] + thumbnail_size['height'] - badge_bounds['y'] - badge_bounds['height'] <= 8
+            imported = rail.locator('[data-job-id="file:imported.mp4"] .task-elapsed')
+            expect(imported).to_have_text('耗时 --')
+            expect(imported).to_be_visible()
             expect(queued.locator('.task-elapsed')).to_be_hidden()
             expect(rail.locator('[data-job-id="failed"] .task-elapsed')).to_be_hidden()
             expect(done.locator('strong')).to_be_hidden()

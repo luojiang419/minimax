@@ -39,10 +39,11 @@ export function hideArchivedVideoFiles(rows, historyBase='') {
     index.get(base).add(key);
   }
   for (const row of rows) {
-    if (row.cloud || row.id.startsWith('file:')) continue;
+    if (row.cloud) continue;
     if (row.remoteNode && row.kind === 'video' && row.localPath && row.filename && !row.archivedDeleted) {
       add(files, '', row.filename);
     }
+    if (row.id.startsWith('file:')) continue;
     // 文件索引与节点任务可分别先到。按输出所属节点匹配，避免将原片再次归档成任务。
     if ((!row.kind || row.kind === 'video') && row.output?.startsWith('/outputs/')) {
       try { add(files, row.sourceBase || historyBase, decodeURIComponent(row.output.slice(9))); } catch {}
@@ -63,7 +64,7 @@ export function hideArchivedVideoFiles(rows, historyBase='') {
   return rows.filter(row => {
     if (row.cloud || !row.id.startsWith('file:')) return true;
     const name = row.id.slice(5), base = row.sourceBase || historyBase;
-    if (files.get(base)?.has(name)) return false;
+    if (/^lan-upscale-input-[a-f0-9]{64}(?:\.mp4|-.+\.mp4)$/i.test(name) || files.get(base)?.has(name)) return false;
     const archive = /^(?:H3-\d{8}-\d{6}|lan)-([a-f0-9]{32})\.mp4$/i.exec(name);
     return !archive || !workIds.get(base)?.has(archive[1].toLowerCase());
   });

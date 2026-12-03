@@ -10,6 +10,12 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'upscale-execution-delivery': {
+        'app/lan.py': ('/local/upscale-executions', 'acknowledge_upscale', 'awaiting_requester'),
+        'app/server.py': ('/api/upscale/{task_id}/received', 'upscale-deliveries'),
+        **{name: ('upscale-execution|', '成片已就绪 · 待请求机取回', 'result.delivery_ack')
+           for name in ('desktop-workbench/src/demo-runtime.js', 'web/studio/demo-runtime.js')},
+    },
     'archive-recovery-and-client-history-identity': {
         'desktop-workbench/src-tauri/src/state_store.rs': ('remote_archive::restore_archive',),
         'app/lan_storage.py': ('def archive_sources(', "self._archives_by_job"),

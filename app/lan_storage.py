@@ -9,7 +9,7 @@ import shutil
 import sqlite3
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
@@ -36,7 +36,7 @@ class CollaborationStore:
 
     @contextmanager
     def db(self):
-        with sqlite3.connect(self.path, timeout=30) as db:
+        with closing(sqlite3.connect(self.path, timeout=30)) as db, db:
             yield db
 
     def save(self, kind, key, value):

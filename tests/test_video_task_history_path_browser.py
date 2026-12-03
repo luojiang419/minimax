@@ -375,8 +375,8 @@ def test_archived_video_uses_local_bytes_and_shows_saved_result(route_case):
             if cold:
                 page.evaluate('window.MinimaxLan = undefined')
                 probe['reject']=True
-            action = '重试超分' if route_case == 'resume' else '生成超分'
-            card.get_by_role('button',name=action,exact=True).click()
+            if route_case != 'resume':
+                card.get_by_role('button',name='生成超分',exact=True).click()
             expect(card.get_by_role('button',name='2× 超分',exact=True)).to_be_visible(timeout=12000)
             if remote:
                 page.wait_for_function("JSON.parse(localStorage.getItem('minimax-upscale-records'))[0].returnedOutput===null")

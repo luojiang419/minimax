@@ -1429,6 +1429,41 @@ async function archivedUpscaleEndpoint(signal) {
 
 const returnedUpscaleAcks = new Set();
 
+async function saveReturnedUpscale(record, result) {
+  const work = result.works[0];
+  record.phase = 'saving';
+  saveUpscaleRecord(record);
+  renderCachedTasks();
+  const path = await invoke('archive_node_upscale', {baseUrl:record.nodeBase,work});
+  const completed = {...record,status:'done',path,name:result.name,
+    returnedOutput:record.returnToClient ? work.output : result.delivery_ack || null};
+  saveUpscaleRecord(completed);
+  if (completed.returnedOutput) await acknowledgeReturnedUpscale(completed).catch(()=>{});
+}
+
+async function recoverUpscaleDownload(record) {
+  if (runningUpscales.has(record.sourceId) || record.retryAt > Date.now()) return;
+  const controller = new AbortController();
+  runningUpscales.set(record.sourceId, controller);
+  try {
+    const response = await fetch(record.nodeBase+'/api/upscale/'+encodeURIComponent(record.taskId), {
+      signal:combineAbortSignals([controller.signal,AbortSignal.timeout(15000)])});
+    if (!response.ok) throw new Error('超分结果暂时无法读取');
+    const result = await response.json();
+    if (result.status === 'done') {
+      if (record.returnToClient || result.delivery_ack) await saveReturnedUpscale(record,result);
+      else saveUpscaleRecord({...record,status:'done',output:result.output,name:result.name});
+    } else if (!['queued','running'].includes(result.status)) {
+      saveUpscaleRecord({...record,status:'failed',taskFailed:true,error:result.error || '超分执行已中断'});
+    }
+  } catch (error) {
+    if (!controller.signal.aborted) saveUpscaleRecord({...record,retryAt:Date.now()+15000,error:String(error)});
+  } finally {
+    runningUpscales.delete(record.sourceId);
+    renderCachedTasks();
+  }
+}
+
 async function acknowledgeReturnedUpscale(record) {
   if (returnedUpscaleAcks.has(record.taskId)) return;
   returnedUpscaleAcks.add(record.taskId);
@@ -1464,9 +1499,11 @@ async function upscaleWork(job) {
     const resumeArchive = fromArchive && saved?.nodeBase && saved.requestId && !saved.taskFailed &&
       (saved.status==='running' || saved.status==='failed' && (saved.taskId || saved.phase==='submitting'));
     const nodeBase = fromArchive ? (resumeArchive ? saved.nodeBase : await archivedUpscaleEndpoint(signal)) : upscaleBase(job);
-    const previous = resumeArchive || nodeBase && saved?.status==='running' && (!saved.nodeBase || saved.nodeBase===nodeBase) ? saved : null;
+    const retryDownload = saved?.phase==='saving' && !saved.taskFailed && saved.taskId && saved.nodeBase===nodeBase;
+    const previous = resumeArchive || retryDownload || nodeBase && saved?.status==='running' && (!saved.nodeBase || saved.nodeBase===nodeBase) ? saved : null;
     record = {...previous, sourceId:job.id, status:'running', nodeBase,fromArchive,
       returnToClient:fromArchive && Boolean(nodeBase) && (previous?.returnToClient ?? !previous),
+      expectLocalCopy:!window.MinimaxBrowser && Boolean(connectedLan() || isNode()),
       requestId:nodeBase ? previous?.requestId || crypto.randomUUID() : undefined,
       createdAt:previous?.createdAt || Date.now()};
     saveUpscaleRecord(record);
@@ -1499,7 +1536,8 @@ async function upscaleWork(job) {
           saveUpscaleRecord(record);
         }
         const started = await request(record.returnToClient ? '/api/lan/upscale/local-archive' : '/api/upscale', {method:'POST',headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({...source,request_id:record.requestId})});
+          body:JSON.stringify({...source,request_id:record.requestId,
+            ...(!fromArchive && !window.MinimaxBrowser && (connectedLan() || isNode()) ? {request_local_copy:true} : {})})});
         taskId = started.task_id;
         Object.assign(record,{sourceFilename,taskId,phase:started.status});
         saveUpscaleRecord(record);
@@ -1527,15 +1565,8 @@ async function upscaleWork(job) {
         record.taskFailed = true;
         throw new Error(result.error || '节点超分失败');
       }
-      if (fromArchive) {
-        const work = result.works[0];
-        saveUpscaleRecord({...record,phase:'saving'});
-        renderCachedTasks();
-        const path = await invoke('archive_node_upscale', {baseUrl:nodeBase,work});
-        const completed = {...record,taskId,status:'done',path,name:result.name,
-          returnedOutput:record.returnToClient ? work.output : null};
-        saveUpscaleRecord(completed);
-        if (completed.returnedOutput) acknowledgeReturnedUpscale(completed).catch(()=>{});
+      if (fromArchive || result.delivery_ack) {
+        await saveReturnedUpscale(record,result);
       } else {
         saveUpscaleRecord({...record,taskId,status:'done',name:result.name,output:result.output});
       }
@@ -2300,6 +2331,10 @@ function cachedTaskItems(){
   // 兼容旧服务和已保存的远端历史：超分文件只作为原任务的可选版本。
   const tasks=hideLanExecutions(rows).filter(row=>!row.isUpscaleVariant && !(String(row.id).startsWith('file:')&&isUpscaleVideo(taskVideoName(row))))
     .filter(row => row.kind !== 'upscale');
+  for (const row of runtime.upscaleExecutions || []) {
+    if (row.expires_at && row.expires_at <= Date.now()/1000) continue;
+    tasks.push({...row,archiveKey:'upscale-execution|'+row.id});
+  }
   const submitted = new Set(tasks.filter(row=>!row.pendingSubmission && !row.cloud)
     .flatMap(row=>[row.id,row.requestId]).filter(Boolean));
   const byWork = new Map(), byName = new Map();
@@ -2399,6 +2434,12 @@ async function loadTasks() {
       }
     }));
     sendCloneState();
+    if (!window.MinimaxLan?.native_client) {
+      try {
+        const response = await fetch(LOCAL_API+'/api/lan/local/upscale-executions', {cache:'no-store',signal:AbortSignal.timeout(3000)});
+        if (response.ok) runtime.upscaleExecutions = (await response.json()).items;
+      } catch { /* 连接恢复后刷新本机执行状态。 */ }
+    } else runtime.upscaleExecutions = [];
     let localItems = null;
     if (isNode() || runtime.serviceStatus?.running || window.MinimaxLan?.server_enabled) {
       try {
@@ -2438,12 +2479,17 @@ async function loadTasks() {
     runtime.tasksLoading = false;
   }
   renderTaskItems(data.items || []);
+  for (const record of upscaleRecords()) {
+    if (record.status==='done' && record.returnedOutput) acknowledgeReturnedUpscale(record).catch(()=>{});
+    else if ((record.expectLocalCopy || record.returnToClient) && record.nodeBase && record.taskId && !record.taskFailed &&
+             ['running','failed'].includes(record.status)) recoverUpscaleDownload(record).catch(()=>{});
+  }
   for (const job of data.items || []) {
     const record = upscaleRecord(job.id);
-    if (record?.status==='done' && record.returnedOutput) acknowledgeReturnedUpscale(record).catch(()=>{});
+
     if (!job.output || record?.status !== 'running' || runningUpscales.has(job.id)) continue;
     if (archivedUpscale(job) && record.fromArchive && record.nodeBase && record.requestId ||
-        upscaleBase(job) && (record.taskId || record.requestId) && (!record.nodeBase || record.nodeBase === upscaleBase(job))) {
+        upscaleBase(job) && (record.taskId || record.requestId || window.MinimaxBrowser && !record.nodeBase) && (!record.nodeBase || record.nodeBase === upscaleBase(job))) {
       queueMicrotask(() => upscaleWork(job).catch(notifyError));
     } else if (!record.nodeBase || record.nodeBase === (job.sourceBase || API)) {
       saveUpscaleRecord({...record,status:'failed',error:'上次超分未完成，可重试'});
@@ -2537,7 +2583,7 @@ function renderTaskItems(items) {
   }
   runtime.activeJobIds = new Set(items.filter((job) => job.cloud ? cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status)).map(taskKey));
   const wasUpscaling = runtime.autoUpscalesPending;
-  runtime.autoUpscalesPending = items.some(job => job.upscale?.status === 'running' || ['queued','running'].includes(job.manualUpscale?.status));
+  runtime.autoUpscalesPending = items.some(job => job.kind==='upscale-execution' && ['queued','running','returning'].includes(job.status) || job.upscale?.status === 'running' || ['queued','running'].includes(job.manualUpscale?.status));
   if (runtime.autoUpscalesPending && !wasUpscaling) queueMicrotask(() => tasksPoller.wake());
 
   const signature = JSON.stringify(items.map((job) => [taskKey(job), job.kind, job.filename, job.execution_device, job.error, job.received_local, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.remoteCleanupPending, job.remoteCleanupError, job.output_available, job.mode, job.resolution, job.ratio, job.source_code, job.source_name, job.archivedDeleted, job.mediaMissing, job.remoteCleaned, job.duration, job.steps, job.seed, job.lan, job.device_name, job.user_name, job.source_filename, job.thumbnail_version, (job.cloud || job.status === "unavailable") && job.message, job.resolution_adjustment, job.prompt, job.acceleration_mode, job.result?.upscaled_video, job.upscale, job.manualUpscale, upscaleRecord(job.id)]));
@@ -2556,6 +2602,21 @@ function renderTaskItems(items) {
     const old = previous.get(key);
     if (old?.dataset.signature === cardSignature) { cards.push(old); previous.delete(key); continue; }
     const card = document.createElement("article");
+    if (job.kind === 'upscale-execution') {
+      card.className = 'task-card';
+      card.dataset.jobId = job.id;
+      card.dataset.taskKey = key;
+      card.dataset.signature = cardSignature;
+      const heading = document.createElement('strong');
+      heading.className = 'task-heading';
+      heading.textContent = '超分任务 · ' + (job.filename || job.id);
+      const state = document.createElement('span');
+      state.className = 'task-status';
+      state.textContent = [taskStatusLabel(job),job.error].filter(Boolean).join(' · ');
+      card.append(heading,state);
+      cards.push(card);
+      continue;
+    }
     const outputAvailable = Boolean(job.output) && job.output_available !== false;
     const selectable = job.pendingSubmission || outputAvailable || (job.cloud && ['failed','error'].includes(job.status)) || (job.cloud ? cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status)) || (job.status === "done" && Boolean(job.output) && !job.received_local) || job.status === 'unavailable' || Boolean(job.mediaMissing);
     card.className = `task-card${job.status === "canceled" ? " is-cancelled" : ""}${selectable ? " can-preview" : ""}`;
@@ -2644,7 +2705,8 @@ function renderTaskItems(items) {
         const pending = document.createElement('span');
         const phases = {uploading:'上传原片…',queued:'超分排队中…',running:'超分中…',saving:'保存超分成片…'};
         const phase = record?.status === 'running' ? record.phase : manual?.status || job.upscale?.status;
-        pending.textContent = phases[phase] || (job.upscale?.status === 'running' ? '自动超分中…' : '超分中…');
+        pending.textContent = job.upscale?.status === 'running' && !activeManual && record?.status !== 'running'
+          ? '自动超分中…' : phases[phase] || '超分中…';
         variants.append(pending);
       } else if (!upscaled && manual?.received_local) {
         const transferred = document.createElement('span');
@@ -3253,6 +3315,9 @@ async function editSelectedWork() {
 }
 
 function taskStatusLabel(job) {
+  if (job.kind === 'upscale-execution') {
+    return ({queued:'超分排队中',running:'正在超分',staging:'计算完成 · 待服务器接收',returning:'成片已就绪 · 待请求机取回',failed:'超分失败',error:'超分失败',canceled:'已取消'})[job.status] || job.status;
+  }
   if (job.pendingSubmission && job.status === 'running') {
     if (job.upload) return job.upload.phase === 'uploading' ? '上传素材' : '等待素材确认';
     if (job.phase === 'submitting') return '正在提交';

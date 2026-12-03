@@ -111,6 +111,13 @@ pub fn files(directory: &Path, refresh: bool) -> Vec<Entry> {
             {
                 return None;
             }
+            let name = path.file_name()?.to_str()?;
+            if let Some(tail) = name.strip_prefix("lan-upscale-input-") {
+                if tail.get(..64).is_some_and(|hash| hash.bytes().all(|byte| byte.is_ascii_hexdigit()))
+                    && tail.get(64..).is_some_and(|rest| rest == ".mp4" || rest.starts_with('-') && rest.ends_with(".mp4")) {
+                    return None;
+                }
+            }
             let metadata = entry.metadata().ok()?;
             if !metadata.is_file() {
                 return None;

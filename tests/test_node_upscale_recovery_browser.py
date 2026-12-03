@@ -17,7 +17,8 @@ def test_page_recovers_node_upscale_without_repeating_completed_inference(studio
     record={'sourceId':'upscale-source','status':'running','createdAt':1000}
     if receipt!='legacy':
         record.update(taskId='old-receipt',nodeBase=base,sourceFilename='source.mp4')
-    page.evaluate("record => localStorage.setItem('minimax-upscale-records',JSON.stringify([record]))",record)
+    import json
+    page.add_init_script("localStorage.setItem('minimax-upscale-records', JSON.stringify(["+json.dumps(record)+"]))")
     starts,queries=[],[]
     def upscale(route):
         path=urlparse(route.request.url).path
@@ -143,4 +144,42 @@ def test_shared_upscale_status_updates_the_source_card(studio):
     expect(page.locator('.task-list .task-card')).to_have_count(2)
     variant.click()
     expect(page.locator('.preview-media')).to_have_attribute('src',base+row['output'])
+    assert not errors and not dialogs
+
+def test_worker_upscale_card_waits_for_local_receipt(studio):
+    page,base,data,errors,dialogs=install(studio)
+    state = {'items':[{'id':'worker-return','kind':'upscale-execution','filename':'原片.mp4',
+                       'created_at':1000,'status':'running'}]}
+    page.route('**/api/lan/local/upscale-executions',lambda route:route.fulfill(json=state))
+    data['jobs']=[{'id':'file:lan-upscale-input-'+'a'*64+'.mp4','status':'done','created_at':999}]
+    page.locator('.dock [data-target="workbench"]').click()
+    card=page.locator('.task-card[data-job-id="worker-return"]')
+    page.locator('.refresh-tasks').click()
+    expect(card).to_contain_text('正在超分')
+    expect(card).to_contain_text('原片.mp4')
+    expect(page.locator('.task-list .task-card')).to_have_count(1)
+    state['items'][0]['status']='returning'
+    expect(card).to_contain_text('待请求机取回',timeout=10000)
+    state['items']=[]
+    expect(card).to_have_count(0,timeout=10000)
+    assert not errors and not dialogs
+
+
+def test_saved_upscale_ack_retries_even_when_source_card_is_absent(studio):
+    import json
+    page,base,data,errors,dialogs=install(studio)
+    record={'sourceId':'off-history','status':'done','nodeBase':base,'taskId':'delivery',
+            'path':'C:/fixture/result.mp4','returnedOutput':'/api/upscale/delivery/received'}
+    attempts=[]
+    def ack(route):
+        attempts.append(route.request.method)
+        route.fulfill(status=503 if len(attempts)==1 else 200,json={})
+    page.route('**/api/upscale/delivery/received',ack)
+    page.add_init_script("localStorage.setItem('minimax-upscale-records', JSON.stringify(["+json.dumps(record)+"]))")
+    page.reload()
+    page.wait_for_function("document.querySelector('.refresh-tasks') !== null")
+    page.locator('.dock [data-target="workbench"]').click()
+    page.wait_for_function("JSON.parse(localStorage.getItem('minimax-upscale-records'))[0]?.returnedOutput === null",timeout=35000)
+    assert attempts == ['DELETE','DELETE']
+    expect(page.locator('.task-card[data-job-id="off-history"]')).to_have_count(0)
     assert not errors and not dialogs

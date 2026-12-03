@@ -23,7 +23,7 @@ from threading import Lock, Thread
 from time import monotonic, time
 from typing import Any
 from urllib.parse import unquote
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import psutil
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -107,6 +107,7 @@ def _submit_upscale(filename: str, settings: dict, *, force: bool = False) -> tu
 
         future = _upscale_executor.submit(upscale_saved_video, filename, root=ROOT_DIR,
                                         settings=engine_settings, force=force, on_start=on_start)
+        future.add_done_callback(lambda _: details.update(completed_at=time()))
         _upscale_tasks[task_id] = (fingerprint, future, details)
         return task_id, future
 
@@ -129,12 +130,51 @@ def start_node_upscale(request: dict) -> dict:
     if not (WEB_OUTPUT_DIR / filename).is_file():
         raise HTTPException(status_code=404, detail="节点上不存在该原片")
     from .upscale_settings import load_upscale_settings
+    if request.get("request_local_copy") and request.get("request_id"):
+        try:
+            identifier = str(UUID(str(request["request_id"])))
+        except ValueError as exc:
+            raise HTTPException(400, '超分请求编号无效') from exc
+        with lan.execution_lock:
+            previous = lan.store.get("upscale-deliveries", identifier)
+            if previous:
+                if previous['filename'] != filename:
+                    raise HTTPException(409, '超分请求编号已用于其他文件')
+                return node_upscale_status(identifier)
+            raw_id, future = _submit_upscale(filename, load_upscale_settings(ROOT_DIR), force=request.get("force") is True)
+            delivery = {"id": identifier, "task_id": identifier, "raw_id": raw_id, "filename": filename,
+                        "kind": "upscale-execution", "status": "queued", "created_at": time()}
+            lan.store.save("upscale-deliveries", identifier, delivery)
+
+        def finished(result):
+            from .lan_storage import file_digest
+            try:
+                path = result.result()
+                output = f"/outputs/{path.name}"
+                work = {"id": identifier, "output": output, "sha256": file_digest(path), "size": path.stat().st_size}
+                delivery.update(status="done", completed_at=time(), name=path.name, output=output, works=[work],
+                                delivery_ack=f"/api/upscale/{identifier}/received")
+            except Exception as exc:
+                delivery.update(status="failed", error=str(exc))
+            lan.store.save("upscale-deliveries", identifier, delivery)
+
+        future.add_done_callback(finished)
+        return node_upscale_status(identifier)
     task_id, _ = _submit_upscale(filename, load_upscale_settings(ROOT_DIR), force=request.get("force") is True)
     return node_upscale_status(task_id)
 
 
 @app.get("/api/upscale/{task_id}")
 def node_upscale_status(task_id: str) -> dict:
+    delivery = lan.store.get("upscale-deliveries", task_id)
+    if delivery:
+        if delivery['status'] != 'queued':
+            return delivery
+        with _upscale_lock:
+            active = _upscale_tasks.get(delivery['raw_id'])
+        if not active:
+            return {**delivery, "status": "failed", "error": "超分执行已中断"}
+        return {**delivery, "status": "running" if active[2].get("started_at") else "queued"}
     with _upscale_lock:
         task = _upscale_tasks.get(task_id)
     if task is None:
@@ -148,6 +188,16 @@ def node_upscale_status(task_id: str) -> dict:
     except Exception as exc:
         return {**result, "status": "failed", "error": str(exc)}
     return {**result, "status": "done", "name": path.name, "output": f"/outputs/{path.name}"}
+
+
+@app.delete("/api/upscale/{task_id}/received")
+def complete_node_delivery(task_id: str) -> dict:
+    delivery = lan.store.get("upscale-deliveries", task_id)
+    if not delivery or delivery['status'] != 'done':
+        raise HTTPException(404, '没有待确认的超分成片')
+    delivery["received_local"] = True
+    lan.store.save("upscale-deliveries", task_id, delivery)
+    return {"received": True}
 
 
 @app.get("/api/video-upscale-tasks")

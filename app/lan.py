@@ -14,6 +14,7 @@ import re
 import secrets
 import socket
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -531,6 +532,51 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
     def info():
         return runtime.info()
 
+    @router.get('/local/upscale-executions')
+    def local_upscale_executions(request: Request):
+        local(request)
+        items = []
+        for worker in runtime.store.rows('workers'):
+            if worker['kind'] != 'upscale' or worker.get('canceled_before_submit'):
+                continue
+            if worker.get('confirmed') and not worker.get('awaiting_requester'):
+                continue
+            task = runtime.store.get('tasks', worker['id'])
+            if task and task['status'] == 'done' and (task.get('received_local') or not task['payload'].get('request_local_copy') and not task['payload'].get('return_to_client')):
+                continue
+            record = worker['record']
+            if record['status'] in {'queued', 'running'}:
+                try:
+                    record = runtime.local_request('/api/upscale/' + worker['raw_id'], method='GET', timeout=3)
+                except HTTPException as exc:
+                    if exc.status_code != 404:
+                        raise
+                    record = {'status':'failed', 'error':'执行服务已中断'}
+            expires = None
+            status = record['status']
+            if status == 'done':
+                expires = (worker.get('handoff_at') or record.get('completed_at') or worker.get('created_at', 0)) + 600
+                if expires <= time.time():
+                    continue
+                status = 'returning' if worker.get('confirmed') or task and task['status'] == 'done' else 'staging'
+            items.append({'id': worker['id'], 'kind': 'upscale-execution',
+                          'status': status, 'expires_at': expires,
+                          'filename': worker.get('filename'), 'created_at': worker.get('created_at', 0),
+                          'started_at': record.get('started_at'), 'error': record.get('error')})
+        for delivery in runtime.store.rows('upscale-deliveries'):
+            if delivery.get('received_local'):
+                continue
+            if delivery['status'] == 'queued':
+                delivery = runtime.local_request('/api/upscale/' + delivery['id'], method='GET')
+            expires = None
+            if delivery['status'] == 'done':
+                expires = (delivery.get('completed_at') or delivery['created_at']) + 600
+                if expires <= time.time():
+                    continue
+            items.append({key: delivery.get(key) for key in ('id', 'kind', 'filename', 'created_at', 'error')}
+                         | {'status': 'returning' if delivery['status'] == 'done' else delivery['status'], 'expires_at': expires})
+        return {'items': items}
+
     @router.get('/local/state')
     def state(request: Request):
         local(request)
@@ -636,6 +682,24 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
         owner = runtime.session(request) or runtime.owner()
         return runtime.broker.create('upscale', {**payload, 'return_to_client': True}, owner)
 
+    def acknowledge_upscale(task):
+        if task.get('received_local'):
+            return
+        task['delivery_notice_pending'] = bool(task['node']['base_url'])
+        task['received_local'] = True
+        runtime.store.save('tasks', task['id'], task)
+
+    @router.delete('/upscale/received/{identifier}')
+    def shared_upscale_received(identifier: str, request: Request):
+        task = runtime.store.get('tasks', identifier)
+        owner = runtime.session(request) or runtime.owner()
+        if not task or task['kind'] != 'upscale' or task['owner_id'] != owner['device_id'] or not task['payload'].get('request_local_copy'):
+            raise HTTPException(404, '超分任务不存在')
+        if task['status'] != 'done':
+            raise HTTPException(409, '超分尚未完成')
+        acknowledge_upscale(task)
+        return {'received': True}
+
     @router.get('/upscale/results/{filename}')
     @router.delete('/upscale/results/{filename}')
     def private_upscale_result(filename: str, request: Request):
@@ -648,9 +712,8 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
         if task['status'] != 'done':
             raise HTTPException(404, '超分成片不存在')
         if request.method == 'DELETE':
+            acknowledge_upscale(task)
             path.unlink(missing_ok=True)
-            task['received_local'] = True
-            runtime.store.save('tasks', identifier, task)
             return {'deleted': True}
         if not path.is_file():
             raise HTTPException(404, '超分成片不存在')
@@ -763,6 +826,9 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
         runtime.guard_worker(request)
         row = runtime.broker.worker_status(identifier)
         if row.get('confirmed'):
+            if payload.get('requester_received') and row.get('awaiting_requester'):
+                row['awaiting_requester'] = False
+                runtime.store.save('workers', identifier, row)
             return {'retained': True} if row.get('retained') else {'deleted': True}
         paths = runtime.broker.media_paths(row)
         if len(paths) != len(payload['files']):
@@ -771,6 +837,8 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
             actual = runtime.media_digest(path)
             if actual['size'] != receipt['size'] or actual['sha256'] != receipt['sha256']:
                 raise HTTPException(409, '作品接收校验不一致，执行节点保留文件')
+        row['handoff_at'] = time.time()
+        row['awaiting_requester'] = row['kind'] == 'upscale' and bool(payload.get('awaiting_requester'))
         if row['kind'] in {'video', 'upscale'} and not row.get('return_to_client') and runtime.retention.schedule(
                 [identifier, row['raw_id']], list(zip(paths, payload['files'])), row['record'].get('completed_at')):
             if row['kind'] == 'upscale':
@@ -1017,7 +1085,7 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
             if runtime.worker_key:
                 if path == '/api/lan/info' or path.startswith('/api/lan/worker/'):
                     runtime.guard_worker(request)
-                elif path.startswith('/api/lan/'):
+                elif path.startswith('/api/lan/') and path != '/api/lan/local/upscale-executions':
                     raise HTTPException(404, '当前设备仅提供集群算力执行')
                 return await call_next(request)
             # 本地管理接口、身份发现与节点执行保持属于当前设备，连接后生成接口统一代理到服务器。

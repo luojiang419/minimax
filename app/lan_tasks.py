@@ -105,6 +105,8 @@ class LanTaskBroker:
             item['source_work_id'] = row['payload'].get('work_id')
             if row['payload'].get('return_to_client'):
                 item['return_to_client'] = True
+            elif row['payload'].get('request_local_copy'):
+                item['delivery_ack'] = '/api/lan/upscale/received/' + row['id']
         if row['status'] == 'queued':
             queue = [task for task in self.runtime.store.rows('tasks') if task['status'] == 'queued']
             queue.sort(key=lambda task: task['created_at'])
@@ -299,7 +301,8 @@ class LanTaskBroker:
         # 执行端逐件核对 SHA 后才删除；归档失败时不会发送确认。
         if row['node'].get('base_url') and not row['node'].get('generation_api'):
             runtime.rpc(row['node'], '/api/lan/worker/confirm/' + row['id'],
-                        {'files': [{'sha256': work['sha256'], 'size': work['size']} for work in works]})
+                        {'files': [{'sha256': work['sha256'], 'size': work['size']} for work in works],
+                         'awaiting_requester': bool(private or row['payload'].get('request_local_copy'))})
         elif row['kind'] == 'upscale':
             (runtime.storage.output_dir / worker['temporary_source']).unlink(missing_ok=True)
         return works
@@ -483,14 +486,32 @@ class LanTaskBroker:
         except (OSError, ValueError) as exc:
             LOG.info('局域网任务 %s 等待同步或保存重试：%s', identifier, exc)
 
+    def notify_delivery(self, task):
+        try:
+            self.runtime.rpc(task['node'], '/api/lan/worker/confirm/' + task['id'], {
+                'requester_received': True,
+                'files': [{'size': work['size'], 'sha256': work['sha256']} for work in task['works']],
+            }, timeout=5)
+        except (HTTPException, OSError, ValueError):
+            task['notice_retry_at'] = time.time() + 15
+        else:
+            task['delivery_notice_pending'] = False
+        self.runtime.store.save('tasks', task['id'], task)
+
     def tick(self):
         self.runtime.retention.sweep()
         if self.runtime.worker_key:
             return
         self.runtime.direct.tick()
+        tasks = self.runtime.store.rows('tasks')
+        for task in tasks:
+            if task.get('delivery_notice_pending') and task.get('notice_retry_at', 0) <= time.time():
+                key = 'receipt:' + task['id']
+                if key not in self.pending or self.pending[key].done():
+                    self.pending[key] = self.pool.submit(self.notify_delivery, task)
         if self.runtime.config.data['server']:
             return
-        rows = [row for row in self.runtime.store.rows('tasks') if row['status'] not in FINAL]
+        rows = [row for row in tasks if row['status'] not in FINAL]
         own = self.runtime.config.data['device_id']
         rows.sort(key=lambda row: (row['owner_id'] != own, row['created_at']))
         if any(not row['node'] for row in rows) and (self.allocation is None or self.allocation.done()):

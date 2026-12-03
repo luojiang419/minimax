@@ -12,7 +12,7 @@ from .config import WEB_OUTPUT_DIR, WORK_LIBRARY_FILE
 from .directory_watch import DirectoryWatch
 from .media_access import media_source_lock
 from .process_lock import InterProcessLock
-from .video_names import upscaled_source_stem
+from .video_names import is_upscale_transfer_file, upscaled_source_stem
 
 VIDEO_SUFFIXES = {".mp4", ".webm", ".mov", ".mkv"}
 
@@ -251,7 +251,7 @@ def paginate_video_files(
     for path, modified_at in indexed:
         if not matches_rating(path.name):
             continue
-        if path.stem.endswith(".partial") or (upscaled_only and not is_upscaled_video(path.name)):
+        if is_upscale_transfer_file(path.name) or path.stem.endswith(".partial") or (upscaled_only and not is_upscaled_video(path.name)):
             continue
         if (allowed_outputs is not None
                 and f"/outputs/{quote(path.name)}" not in allowed_outputs

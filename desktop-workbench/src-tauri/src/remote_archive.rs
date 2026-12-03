@@ -90,27 +90,29 @@ pub(super) fn local_archive_filename(root: &Path, task: &Value, filename: &str) 
 
 #[cfg(test)]
 fn archive(root: &Path, base: &str, output: &str, key: &str, image: bool) -> Result<String,String> {
-    archive_from(root, base, base, output, key, image, false)
+    archive_from(root, base, base, output, key, image, false, None)
 }
 
-fn archive_from(root: &Path, base: &str, transfer_base: &str, output: &str, key: &str, image: bool, variant: bool) -> Result<String,String> {
+fn archive_from(root: &Path, base: &str, transfer_base: &str, output: &str, key: &str, image: bool, variant: bool, receipt: Option<&Value>) -> Result<String,String> {
     let (url, name) = super::node_work_url(transfer_base,output)?;
     let directory = root.join("outputs/web");
     fs::create_dir_all(&directory).map_err(|e|format!("创建本机作品目录失败：{e}"))?;
     let filename = archive_filename(base, output, key, image);
     let mut destination = directory.join(filename);
-    if archived_media_exists(&destination, image) { return Ok(destination.to_string_lossy().into()); }
+    let valid_copy = |path: &Path| archived_media_exists(path, image)
+        && receipt.is_none_or(|expected| verify_transfer_copy(path, expected).is_ok());
+    if valid_copy(&destination) { return Ok(destination.to_string_lossy().into()); }
     if variant {
         let stem = Path::new(&name).file_stem().and_then(|stem| stem.to_str()).unwrap_or_default();
         let suffix = super::video_names::dlss_source_stem(stem).map(|source| &stem[source.len()..]).unwrap_or("-2x");
         destination = destination.with_file_name(format!("{}{suffix}.mp4", destination.file_stem().unwrap().to_string_lossy()));
-        if archived_media_exists(&destination, false) { return Ok(destination.to_string_lossy().into()); }
+        if valid_copy(&destination) { return Ok(destination.to_string_lossy().into()); }
     }
     let response=media_response(url)?;
     let expected=response.header("Content-Length").and_then(|s|s.parse::<u64>().ok());
     let limit=if image {256*1024*1024} else {2*1024*1024*1024u64};
     if expected.is_some_and(|size|size>limit) {return Err("节点作品超过本机保存容量上限".into());}
-    let temporary=destination.with_extension(format!("{}.download",super::now_ms()));
+    let temporary=destination.with_extension(format!("{}.download",uuid::Uuid::new_v4()));
     let result=(|| -> Result<(),String> {
         let mut source=response.into_reader();
         let mut file=fs::File::create(&temporary).map_err(|e|format!("创建本机作品失败：{e}"))?;
@@ -124,6 +126,7 @@ fn archive_from(root: &Path, base: &str, transfer_base: &str, output: &str, key:
         }
         if expected.is_some_and(|length|length!=size) || !valid_header(&header,image) {return Err("节点返回的作品不完整或格式无效，未作为成片保存".into());}
         file.sync_all().map_err(|e|format!("保存本机作品失败：{e}"))?; drop(file);
+        if let Some(expected) = receipt { verify_transfer_copy(&temporary, expected)?; }
         fs::rename(&temporary,&destination).map_err(|e|format!("完成本机作品保存失败：{e}"))?;
         Ok(())
     })();
@@ -197,9 +200,7 @@ pub async fn archive_node_upscale(base_url: String, work: Value) -> Result<Strin
     tauri::async_runtime::spawn_blocking(move || {
         let output = work["output"].as_str().ok_or("缺少超分作品地址")?;
         let id = work["id"].as_str().ok_or("缺少超分作品编号")?;
-        let path = archive_from(&super::project_root()?, &base_url, &base_url, output, id, false, true)?;
-        verify_transfer_copy(Path::new(&path), &work)?;
-        Ok(path)
+        archive_from(&super::project_root()?, &base_url, &base_url, output, id, false, true, Some(&work))
     }).await.map_err(|error| format!("本机超分作品保存失败：{error}"))?
 }
 
@@ -222,10 +223,10 @@ pub async fn archive_node_work(mut task: Value, transfer_base: Option<String>, s
         let path = if !image && !task["localPath"].is_null() {
             match local_archive_filename(&root, &task, "") {
                 Ok(name) => root.join("outputs/web").join(name).to_string_lossy().into_owned(),
-                Err(_) => archive_from(&root, &base, transfer_base, &output, &key, image, false)?,
+                Err(_) => archive_from(&root, &base, transfer_base, &output, &key, image, false, None)?,
             }
         } else {
-            archive_from(&root, &base, transfer_base, &output, &key, image, false)?
+            archive_from(&root, &base, transfer_base, &output, &key, image, false, None)?
         };
         task["filename"]=json!(Path::new(&path).file_name().unwrap().to_string_lossy());
         task["localPath"]=json!(path); task["output_available"]=json!(true);
@@ -246,7 +247,7 @@ pub async fn archive_node_work(mut task: Value, transfer_base: Option<String>, s
         }
         if task["upscale"]["status"]=="done" {
             if let Some(output)=task["upscale"]["output"].as_str().map(str::to_owned) {
-                let variant=archive_from(&root, &base, transfer_base, &output, &format!("{key}|upscale"), false, true)?;
+                let variant=archive_from(&root, &base, transfer_base, &output, &format!("{key}|upscale"), false, true, None)?;
                 let exported = if retained {
                     export_download(Path::new(&variant),&directory).unwrap_or_else(|_| variant.clone())
                 } else {
@@ -404,6 +405,30 @@ mod tests {
         assert!(valid_header(b"\0\0\0\x18ftypisom",false));
         assert!(valid_header(b"\x89PNG\r\n\x1a\nxxxx",true));
         assert!(super::super::node_work_url("http://example.com","/outputs/../secret").is_err());
+    }
+    #[test]
+    fn delivered_upscale_retries_corrupt_cache_before_returning_success() {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", server.local_addr().unwrap());
+        let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let movie = include_bytes!("../../../tests/fixtures/mock-upstream-video.mp4");
+        let work = json!({"size":movie.len(), "sha256":format!("{:x}",Sha256::digest(movie))});
+        let fetch = || archive_from(&root, &base, &base, "/outputs/movie.mp4", "task", false, true, Some(&work));
+        let handle = std::thread::spawn(move || {
+            for body in [movie.as_slice(), b"0000ftypisom-invalid", movie.as_slice()] {
+                let (mut stream, _) = server.accept().unwrap();
+                let mut request = [0; 2048]; stream.read(&mut request).unwrap();
+                write!(stream,"HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len()).unwrap();
+                stream.write_all(body).unwrap();
+            }
+        });
+        let saved = fetch().unwrap();
+        fs::write(&saved, b"0000ftypisom-stale").unwrap();
+        assert!(fetch().is_err());
+        assert_eq!(fs::read(&saved).unwrap(), b"0000ftypisom-stale");
+        assert_eq!(fetch().unwrap(), saved);
+        assert_eq!(fs::read(&saved).unwrap(), movie);
+        handle.join().unwrap(); fs::remove_dir_all(root).unwrap();
     }
     #[test]
     fn archives_atomically_reuses_file_and_separates_sources() {

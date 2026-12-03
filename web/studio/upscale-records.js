@@ -34,7 +34,8 @@ export function upscaleRecord(sourceId) {
 export function saveUpscaleRecord(record) {
   const records = upscaleRecords().filter(item => item.sourceId !== record.sourceId);
   records.unshift(record);
-  persistRecords(records.slice(0, 200));
+  persistRecords(records.filter((item,index)=>index < 200 || item.returnedOutput ||
+    (item.expectLocalCopy || item.returnToClient) && item.taskId && !item.taskFailed && item.status !== 'done'));
 }
 
 export function removeUpscaleRecord(sourceId) {

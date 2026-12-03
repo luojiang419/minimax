@@ -673,6 +673,12 @@ def test_archived_upscale_uses_idle_worker_and_returns_a_private_result(devices)
         identifier = str(uuid4())
         client.post(requester+'/api/lan/upscale/local-archive',
                     json={'material_sha256':digest,'request_id':identifier}).raise_for_status()
+        executing = worker['url']+'/api/lan/local/upscale-executions'
+        def execution_state():
+            rows = client.get(executing).raise_for_status().json()['items']
+            return next((row['status'] for row in rows if row['id'] == identifier), None)
+        wait_for(lambda: execution_state() in {'queued','running'})
+        assert client.get(requester+'/api/lan/local/upscale-executions').json()['items'] == []
         status_url = requester+'/api/upscale/'+identifier
         job = wait_for(lambda: (lambda row: row if row.get('status') == 'done' else None)(
             client.get(status_url).raise_for_status().json()), seconds=35)
@@ -684,6 +690,24 @@ def test_archived_upscale_uses_idle_worker_and_returns_a_private_result(devices)
         assert hashlib.sha256(media).hexdigest() == job['works'][0]['sha256']
         assert all(item['output']!=output for item in client.get(host+'/api/works/page').json()['items'])
         assert not list((worker['root']/'outputs/web').glob('lan-upscale-input-*.mp4'))
+        assert execution_state() == 'returning'
+        worker_store = CollaborationStore(worker['root'])
+        receipt = worker_store.get('workers', identifier)
+        worker_store.save('workers',identifier,{**receipt,'handoff_at':time.time()-601})
+        assert execution_state() is None
+        assert client.get(requester+output).content == media
+        worker_store.save('workers',identifier,receipt)
+        assert client.delete(other+output).status_code == 404
+        assert execution_state() == 'returning'
+        # 实际写入请求机并校验；模拟节点已经撤卡、通知回包丢失。
+        local_movie = client_a['root'] / 'returned.mp4'
+        local_movie.write_bytes(client.get(requester+output).raise_for_status().content)
+        assert file_digest(local_movie) == job['works'][0]['sha256']
+        client.post(worker['url']+'/test/lose-ack',json={'enabled':True}).raise_for_status()
+        client.delete(requester+output).raise_for_status()
+        wait_for(lambda: execution_state() is None)
+        store = CollaborationStore(server['root'])
+        wait_for(lambda: not store.get('tasks',identifier).get('delivery_notice_pending'),seconds=35)
         client.delete(requester+output).raise_for_status()
         assert client.get(requester+output).status_code == 404
         assert client.get(status_url).json()['received_local'] is True

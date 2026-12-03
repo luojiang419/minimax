@@ -16,6 +16,10 @@ _NAME = re.compile(
 )
 
 
+def is_upscale_transfer_file(name: str) -> bool:
+    return re.fullmatch(r'lan-upscale-input-[0-9a-f]{64}(?:-[^/]*)?\.mp4', name, re.IGNORECASE) is not None
+
+
 def upscaled_source_stem(stem: str) -> str | None:
     match = _UPSCALED.search(stem)
     return stem[:match.start()] if match else None

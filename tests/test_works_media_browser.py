@@ -78,7 +78,7 @@ def test_types_200_pagination_image_operations_and_edit(studio):
     expect(page.locator('.work-card')).to_have_count(200)
     page.locator('[data-works-page="next"]').click()
     expect(page.locator('.work-card')).to_have_count(30)
-    page.locator('[data-works-type="image"]').click()
+    page.get_by_role("combobox", name="作品类型筛选").select_option("image")
     expect(page.locator('.work-card')).to_have_count(115)
     expect(page.locator('.works-page-info')).to_contain_text('第 1 / 1 页')
     assert requests[-1]['media_type'] == ['image'] and requests[-1]['offset'] == ['0']
@@ -116,14 +116,14 @@ def test_types_200_pagination_image_operations_and_edit(studio):
     card.get_by_role('button', name='删除', exact=True).click()
     expect(page.locator('.work-card')).to_have_count(114)
     assert not any(work['id'] == image_id for work in works)
-    page.locator('[data-works-type="video"]').click()
+    page.get_by_role("combobox", name="作品类型筛选").select_option("video")
     expect(page.locator('.work-card')).to_have_count(115)
     assert page.locator('.work-card button', has_text='超分').count() == 115
     page.locator('.works-search').fill('clip-1.mp4')
     expect(page.locator('.work-card')).to_have_count(1)
     page.locator('.works-search-clear').click()
     expect(page.locator('.work-card')).to_have_count(115)
-    page.locator('[data-works-type="all"]').click()
+    page.get_by_role("combobox", name="作品类型筛选").select_option("all")
     expect(page.locator('.work-card')).to_have_count(200)
     page.screenshot(path=str(OUT / 'all-200.png'))
     page.reload()
@@ -135,7 +135,7 @@ def test_offline_filter_and_image_preview(studio):
     page, _, works, _, errors = install(studio)
     image = next(work for work in works if work['media_type'] == 'image')
     page.evaluate('value=>{window.__mediaOffline=true;window.__offlineWorks={items:[value],total:1};}', image)
-    page.locator('[data-works-type="image"]').click()
+    page.get_by_role("combobox", name="作品类型筛选").select_option("image")
     expect(page.locator('.work-card')).to_have_count(1)
     expect(page.locator('.works-status')).to_contain_text('离线浏览')
     command = page.evaluate("window.__mediaCommands.findLast(item=>item.command==='list_local_works')")
@@ -144,7 +144,7 @@ def test_offline_filter_and_image_preview(studio):
     expect(page.locator('.fullscreen-stage img')).to_be_visible()
     page.locator('[aria-label="关闭播放器"]').click()
     page.set_viewport_size({'width': 820, 'height': 900})
-    expect(page.locator('[data-works-type="image"]')).to_be_visible()
+    expect(page.get_by_role("combobox", name="作品类型筛选")).to_have_value("image")
     page.screenshot(path=str(OUT / 'offline-narrow.png'))
     assert not errors, errors
 
@@ -160,7 +160,7 @@ def test_successful_image_and_video_save_do_not_open_dialog(studio):
     page.on('dialog', handle_dialog)
     page.evaluate('window.__mediaSaveSuccess=true')
     for kind in ('image', 'video'):
-        page.locator(f'[data-works-type="{kind}"]').click()
+        page.get_by_role("combobox", name="作品类型筛选").select_option(kind)
         expect(page.locator('.work-card')).to_have_count(24)
         before = page.evaluate("window.__mediaCommands.filter(item=>item.command==='download_work').length")
         button = page.locator('.work-card').first.get_by_role('button', name='下载', exact=True)

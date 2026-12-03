@@ -355,7 +355,7 @@ def test_image_library_pagination_download_and_reedit(studio):
     expect(page.locator('.work-card')).to_have_count(200)
     page.locator('[data-works-page="next"]').click()
     expect(page.locator('.work-card')).to_have_count(30)
-    page.locator('[data-works-type="image"]').click()
+    page.get_by_role("combobox", name="作品类型筛选").select_option("image")
     expect(page.locator('.work-card')).to_have_count(115)
     assert data['requests'][-1]['offset']==['0']
     card=page.locator('.work-card').first

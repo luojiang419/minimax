@@ -1153,7 +1153,7 @@ function bindInterface() {
     showPage('clone');if(loaded)frame.contentWindow.postMessage({type:'clone-settings'},'*');
   });
   if (!aiSetAvailable()) {
-    qs('[data-works-type="whitebox"]').style.display = 'none';
+    qs('[data-works-type="whitebox"]').hidden = true;
   }
   qsa(".dock button[data-target]").forEach((button) => button.addEventListener("click", () => showPage(button.dataset.target)));
   qsa(".goto-workbench").forEach((button) => button.addEventListener("click", () => showPage("workbench")));
@@ -3602,9 +3602,8 @@ function bindWorksPagination() {
     filterChanged: () => loadWorks({offset:0,force:true}),
     cacheRatings: (filenames,rating) => window.MinimaxBrowser || !isNode() ? Promise.resolve() : invoke('persist_work_ratings',{filenames,rating}),
   });
-  for (const button of qsa('[data-works-type]')) button.addEventListener('click', () => {
-    runtime.worksType = button.dataset.worksType;
-    qsa('[data-works-type]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+  qs('.works-media-type').addEventListener('change', (event) => {
+    runtime.worksType = event.currentTarget.value;
     loadWorks({offset:0}).catch(() => {});
   });
   for(const button of qsa('[data-works-owner]'))button.addEventListener('click',()=>{
@@ -3702,7 +3701,7 @@ async function openRecentTask(job) {
   if (!filename) throw new Error('此任务没有可定位的作品文件');
   runtime.worksQuery = filename;
   runtime.worksType = 'video';
-  qsa('[data-works-type]').forEach(item => item.setAttribute('aria-pressed', String(item.dataset.worksType === 'video')));
+  qs('.works-media-type').value = 'video';
   runtime.worksTargetOffset = 0;
   qs('.works-search').value = filename;
   updateWorksSearchClearVisibility();

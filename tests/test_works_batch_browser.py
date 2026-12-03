@@ -19,7 +19,7 @@ def test_selection_across_pages_shift_hover_and_batch_modes(studio):
             calls.append(route.request.post_data_json)
         route.fulfill(json=batch)
     page.route('**/api/upscale-batches**', api)
-    page.locator('[data-works-type="video"]').click()
+    page.get_by_role("combobox", name="作品类型筛选").select_option("video")
     expect(page.locator('.work-card')).to_have_count(24)
     page.locator('.works-multiselect').click()
     page.locator('.work-card .work-select').nth(0).check()
@@ -55,7 +55,7 @@ def test_selection_across_pages_shift_hover_and_batch_modes(studio):
 
 def test_shift_range_automatically_adds_removes_reverses_and_restores(studio):
     page, _, _, _, errors = install(studio)
-    page.locator('[data-works-type="video"]').click()
+    page.get_by_role("combobox", name="作品类型筛选").select_option("video")
     expect(page.locator('.work-card')).to_have_count(24)
     page.locator('.works-multiselect').click()
     cards = page.locator('.work-card')
@@ -142,7 +142,7 @@ def test_escape_clears_mixed_cross_page_selection_and_respects_dialog(studio):
 
 def test_shift_click_drag_and_edge_scroll_without_mode_switch(studio):
     page, _, _, _, errors = install(studio)
-    page.locator('[data-works-type="video"]').click()
+    page.get_by_role("combobox", name="作品类型筛选").select_option("video")
     expect(page.locator('.work-card')).to_have_count(24)
     cards = page.locator('.work-card')
     # 普通浏览先点击作品，再按 Shift，也应自然进入区间多选。
@@ -214,7 +214,7 @@ def test_first_image_can_be_selected_downloaded_and_mixed_with_videos(studio):
 
 def test_inspector_stays_fixed_and_scrolls_internally_on_short_screens(studio):
     page, _, _, _, errors = install(studio)
-    page.locator('[data-works-type="video"]').click()
+    page.get_by_role("combobox", name="作品类型筛选").select_option("video")
     expect(page.locator('.work-card')).to_have_count(24)
     page.locator('.work-card').first.click()
     panel = page.locator('.works-layout > .inspector')
@@ -262,7 +262,7 @@ def test_upscaled_category_downloads_and_progress_survives_reload(studio):
             return route.fulfill(json={'batch_id':'resume249','status':'done','total':1,'done':1,'failed':0,'skipped':0,'running':0,'items':[]})
         return route.fallback()
     page.route('**/api/**', api)
-    page.locator('[data-works-type="upscaled"]').click()
+    page.get_by_role("combobox", name="作品类型筛选").select_option("upscaled")
     expect(page.locator('.work-upscale-badge')).to_have_count(3)
     expect(page.locator('.works-upscale-all')).to_be_disabled()
     page.locator('.works-multiselect').click()

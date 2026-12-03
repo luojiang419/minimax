@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from concurrent.futures import Future
@@ -112,6 +113,29 @@ class JobPersistenceTests(unittest.TestCase):
         self.assertEqual(restored.status, "done")
         self.assertEqual(restored.output, "/outputs/result.mp4")
         self.assertEqual(restored.first_frame, "h3_refs/first.png")
+
+    def test_imported_video_history_recovers_only_saved_generation_times(self) -> None:
+        root = Path(self.temp_dir.name)
+        manager = self.manager()
+        (root / 'config').mkdir()
+        archive = root / 'config/remote-node-tasks.json'
+        archive.write_text(json.dumps([{
+            'kind': 'video', 'status': 'done', 'filename': 'node-copy.mp4',
+            'localPath': str(root / 'node-copy.mp4'), 'elapsed_seconds': 18.5,
+        }]), encoding='utf-8')
+        manager._store.save({'id': 'original', 'status': 'done', 'output': '/outputs/local copy.mp4',
+                             'started_at': 120, 'completed_at': 160})
+        filenames = {'local copy.mp4': 'local%20copy.mp4', 'node-copy.mp4': 'node-copy.mp4', 'unknown.mp4': 'unknown.mp4'}
+        for filename in filenames:
+            (root / filename).touch()
+        manager._store.import_completed([
+            {'id': f'file:{filename}', 'output': f'/outputs/{encoded}'} for filename, encoded in filenames.items()
+        ])
+
+        with patch('app.jobs.WEB_OUTPUT_DIR', root):
+            history = manager.list_job_history()['items']
+        elapsed = {item['id']: item['elapsed_seconds'] for item in history if item['id'].startswith('file:')}
+        self.assertEqual(elapsed, {'file:local copy.mp4': 40, 'file:node-copy.mp4': 18.5, 'file:unknown.mp4': None})
 
     def test_history_reports_whether_completed_output_still_exists(self) -> None:
         manager = self.manager()

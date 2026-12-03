@@ -206,14 +206,24 @@ def test_occupied_legacy_port_is_reported_without_switching_or_stopping_it(auth_
         occupied.close()
 
 
-def test_copy_address_uses_default_route_before_virtual_adapters(monkeypatch):
+@pytest.mark.parametrize('physical, route, primary', [
+    ('192.168.0.24', '198.18.0.1', '192.168.0.24'),
+    (None, '192.168.0.24', '192.168.0.24'),
+])
+def test_copy_address_uses_primary_route_before_virtual_adapters(monkeypatch, physical, route, primary):
     import app.qwen_key_routes as routes
     from unittest.mock import MagicMock
-    monkeypatch.setattr(routes.socket, 'gethostbyname_ex', lambda _: ('test', [], ['172.29.160.1', '192.168.0.24']))
+    addresses = {'TUN': '198.18.0.1', 'LAN': '192.168.0.24', 'WSL': '172.29.160.1',
+                 'loopback': '127.0.0.1', 'link-local': '169.254.100.1', 'offline': '192.168.5.2'}
+    monkeypatch.setattr(routes.psutil, 'net_if_addrs', lambda: {
+        name: [Mock(family=routes.socket.AF_INET, address=ip)] for name, ip in addresses.items()})
+    monkeypatch.setattr(routes.psutil, 'net_if_stats', lambda: {
+        name: Mock(isup=name != 'offline') for name in addresses})
+    monkeypatch.setattr(routes, 'windows_primary_ipv4', lambda: physical)
     probe = MagicMock()
-    probe.__enter__.return_value.getsockname.return_value = ('192.168.0.24', 40000)
+    probe.__enter__.return_value.getsockname.return_value = (route, 40000)
     monkeypatch.setattr(routes.socket, 'socket', lambda *_: probe)
-    assert routes.client_addresses()[0] == '192.168.0.24'
+    assert routes.client_addresses() == [primary, '198.18.0.1', '172.29.160.1']
 
 
 def test_older_qwen_database_without_task_or_reference_tables_can_migrate(auth_studio, tmp_path):

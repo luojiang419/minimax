@@ -7,6 +7,49 @@ export function normalizeApiBase(value) {
   } catch { return null; }
 }
 
+export function bindServiceAddressSelect(select, loadAddresses) {
+  let base = '';
+  let local = false;
+  let picked = '';
+  let request;
+  let available;
+
+  function render(address, showLocalAddresses) {
+    if (base !== address || local !== showLocalAddresses) picked = '';
+    base = address;
+    local = showLocalAddresses;
+    const options = local && available?.base === base ? available.options : [base];
+    const existing = Array.from(select.options, option => option.value);
+    if (existing.length !== options.length || options.some((option, index) => option !== existing[index])) {
+      select.replaceChildren(...options.map(option => new Option(option, option)));
+    }
+    select.value = options.includes(picked) ? picked : options[0];
+    select.title = select.value;
+  }
+
+  select.addEventListener('change', () => { picked = select.value; select.title = picked; });
+
+  return {
+    render,
+    async discover(address, force) {
+      if (request?.base === address && !force) return;
+      const pending = {base: address};
+      request = pending;
+      const data = await loadAddresses(address).catch(() => null);
+      if (request !== pending || !Array.isArray(data?.lan_addresses)) return;
+      const api = new URL(address);
+      if (data.lan_port) api.port = String(data.lan_port);
+      const fallback = api.origin;
+      const addresses = data.lan_addresses.map(ip => {
+        api.hostname = ip;
+        return api.origin;
+      });
+      available = {base: address, options: [...new Set([...addresses, fallback])]};
+      if (base === address) render(base, local);
+    },
+  };
+}
+
 export function submissionBase(snapshot, service) {
   const previous = normalizeApiBase(snapshot.apiBase);
   const current = normalizeApiBase(service.apiBase);

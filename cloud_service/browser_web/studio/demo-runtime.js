@@ -33,7 +33,7 @@ import {NODE_MODE_KEY, NODE_STORAGE_KEY, normalizeNodeAddress, savedNodeAddress,
 import {ComputePool,bindComputePool} from './compute-pool.js';
 import {StatusRefresh, boundedStatus, fetchStatusJson} from './status-refresh.js';
 import {abnormalTask} from './task-cleanup.js';
-import {normalizeApiBase, submissionBase, rebaseServiceMedia} from './service-endpoint.js';
+import {normalizeApiBase, submissionBase, rebaseServiceMedia, bindServiceAddressSelect} from './service-endpoint.js';
 import {readImageVideoFiles} from './image-video-import.js?v=20261021-cors-cache-207';
 import {backendTransition} from './acceleration-status.js';
 import {IntervalEditor,isIntervalPlaybackKey} from './interval-editor.js';
@@ -43,6 +43,7 @@ import {bindVideoSourceEditor,prepareVideoSourceDraft} from './video-source-edit
 import {bindApiCard,createApiCardModel,bindGenerationPicker,bindGenerationSettings,acceptsGenerationReferences,generationDataUrl,generationPath,generationRequest} from './generation-api.js';
 const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
+const serviceAddress = bindServiceAddressSelect(qs('.service-api-address'), base => fetchStatusJson(base, '/api/qwen/access', undefined, 10000));
 const qsa = (selector) => [...root.querySelectorAll(selector)];
 const resolutionControls = bindResolutionSelectors(qs('.resolution-select'), qs('.aspect-select'), qs('.resolution-size-select'));
 const nativeInvoke = window.__TAURI__.core.invoke;
@@ -3306,8 +3307,8 @@ function syncLocalEndpoint(service, localOnly = false) {
 function renderServiceAddress() {
   const address = isNode() ? API : LOCAL_API;
   const label = isNode() ? '节点 API' : '本地 API';
-  qs('.settings-service-address').textContent = address;
-  qs('.settings-service-address').title = address;
+  serviceAddress.render(address, !isNode());
+  qs('.service-api-address').setAttribute('aria-label', `${label} 地址`);
   qs('.service-api-label').textContent = label;
   qs('.service-api-connection').setAttribute('aria-label', `${label} 地址`);
   qs('.service-copy-address').setAttribute('aria-label', `复制${label}地址`);
@@ -3465,6 +3466,9 @@ async function refreshOverview({force = false} = {}) {
     let resources = runtime.resources;
     if (service.running) {
       const target = node ? base : normalizeApiBase(service.web_url) || API;
+      if (!node && !window.MinimaxCloudPortal && (!window.MinimaxBrowser || window.MinimaxBrowser.canManage)) {
+        void serviceAddress.discover(target, force);
+      }
       [apiStatus, resources] = await Promise.all([
         fetchStatusJson(target, '/api/status', request.signal),
         runtime.page === 'overview' || force ? fetchStatusJson(target, '/api/resources', request.signal, 5000).catch(() => null) : Promise.resolve(resources),
@@ -3902,8 +3906,8 @@ function bindRemainingSettings() {
   let copyAddressTimer;
   qs(".service-copy-address").addEventListener("click", async () => {
     const status=qs('.service-copy-status');
-    try { await navigator.clipboard.writeText(isNode() ? API : LOCAL_API); status.textContent='已复制'; }
-    catch { status.textContent='复制失败，请选择地址后按 Ctrl+C'; }
+    try { await navigator.clipboard.writeText(qs('.service-api-address').value); status.textContent='已复制'; }
+    catch { status.textContent='复制失败'; }
     clearTimeout(copyAddressTimer);copyAddressTimer=setTimeout(()=>{status.textContent='';},3000);
   });
   qs(".settings-stop-service").addEventListener("click", () => runServiceCommand("stop_service"));

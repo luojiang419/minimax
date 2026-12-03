@@ -2,7 +2,12 @@
 from __future__ import annotations
 
 from pathlib import Path
+import ipaddress
+import os
 import socket
+import subprocess
+
+import psutil
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -21,20 +26,49 @@ class ImportKeys(BaseModel):
     path: str = ''
 
 
+def windows_primary_ipv4():
+    if os.name != 'nt':
+        return None
+    command = '''
+    Get-NetIPConfiguration -Detailed |
+        Where-Object { $_.NetAdapter.HardwareInterface -and $_.IPv4Address -and $_.IPv4DefaultGateway } |
+        Sort-Object { $_.NetIPv4Interface.InterfaceMetric + $_.IPv4DefaultGateway[0].RouteMetric } |
+        Select-Object -First 1 |
+        ForEach-Object { $_.IPv4Address[0].IPAddress }
+    '''
+    try:
+        return subprocess.check_output(
+            ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', command],
+            stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW, timeout=8, text=True,
+        ).strip() or None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
 def client_addresses():
-    try:
-        addresses = [ip for ip in socket.gethostbyname_ex(socket.gethostname())[2] if not ip.startswith(('127.', '169.254.'))]
-    except OSError:
-        addresses = []
-    try:
-        # UDP connect 仅查询默认路由，不发送数据，避免复制到 VMware/WSL 的虚拟网卡地址。
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-            probe.connect(('192.0.2.1', 9))
-            primary = probe.getsockname()[0]
-        addresses = list(dict.fromkeys([primary, *addresses]))
-    except OSError:
-        pass
-    return addresses
+    status = psutil.net_if_stats()
+    addresses = []
+    for name, rows in psutil.net_if_addrs().items():
+        if name not in status or not status[name].isup:
+            continue
+        for row in rows:
+            if row.family != socket.AF_INET:
+                continue
+            address = ipaddress.IPv4Address(row.address)
+            if not (address.is_loopback or address.is_link_local or address.is_unspecified):
+                addresses.append(row.address)
+
+    primary = windows_primary_ipv4()
+    if not primary:
+        try:
+            # UDP connect 只读取默认路由选出的本地地址。
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+                probe.connect(('192.0.2.1', 9))
+                primary = probe.getsockname()[0]
+        except OSError:
+            pass
+    ordered = [primary, *addresses] if primary in addresses else addresses
+    return list(dict.fromkeys(ordered))
 
 
 def install_key_routes(app, compat, studio):
@@ -85,6 +119,7 @@ def install_key_routes(app, compat, studio):
                 'listeners': studio.keys.listeners, 'migration': studio.keys.setting('migration'),
                 'migration_error': getattr(studio.keys, 'migration_error', None),
                 'client_url': client_url, 'h3_url': video_url, 'lan_addresses': addresses,
+                'lan_port': (request.scope.get('server') or (None, None))[1],
                 'legacy_control_url': f'http://127.0.0.1:{LEGACY_CONTROL_PORT}',
                 'legacy_public_port': LEGACY_PUBLIC_PORT}
 

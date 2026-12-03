@@ -187,7 +187,7 @@ function browserControls() {
     if (!button.hidden) button.textContent='当前服务';
   });
   const paths = {'.quick-open-output span':'作品管理','.storage-open-output':'查看作品',
-    '.storage-open-data':'查看作品','.open-web-workbench':'进入视频创作','.settings-service-address':origin};
+    '.storage-open-data':'查看作品','.open-web-workbench':'进入视频创作'};
   for (const [selector,text] of Object.entries(paths)) { const element=query(selector); if(element)element.textContent=text; }
   const canvasButton=[...root.querySelectorAll('.service-actions button')].find(button=>button.textContent.includes('画布'));
   if (canvasButton) canvasButton.textContent='API 文档';

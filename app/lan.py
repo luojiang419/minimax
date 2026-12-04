@@ -1205,7 +1205,18 @@ def install_lan(app, jobs, *, root, input_dir, output_dir, image_studio=None, cl
                     direct_map = {item['id']: item for item in direct}
                     data[key] = [runtime.direct.decorate(item, direct_map[item['id']]) if item['id'] in direct_map else item for item in data[key]]
                     if path == '/api/job-history':
+                        # 启动迁移会为缺少生成元数据的归档副本创建 file: 历史。
+                        # 只折叠有对应协作任务的副本，保留独立导入的视频。
                         history = data[key]
+                        task_ids = {item['id'] for item in history if item.get('lan')}
+                        aliases = set()
+                        for work in runtime.store.rows('works'):
+                            if work.get('job_id') not in task_ids or work.get('media_type') != 'video':
+                                continue
+                            aliases.add('file:' + work['filename'])
+                            if not work.get('source_node') and work.get('source_filename'):
+                                aliases.add('file:' + unquote(work['source_filename']))
+                        history = [item for item in history if item['id'] not in aliases]
                         if request.query_params.get('status'):
                             history = [item for item in history if item['status'] == request.query_params['status']]
                         history.sort(key=lambda item: item['created_at'], reverse=request.query_params.get('order') != 'asc')

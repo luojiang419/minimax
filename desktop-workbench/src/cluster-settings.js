@@ -49,46 +49,78 @@ export function bindClusterSettings(root, base, {pool=null}={}) {
       running:node.running,queued:node.queued,error:node.error,
     }))};
   }
+  function setText(element, value) {
+    const label = String(value ?? '');
+    if (element.textContent !== label) element.textContent = label;
+  }
+  const cards = new Map();
+  function createCard(initial) {
+    let row = initial;
+    const card = element('article',null,'cluster-server-row');
+    card.dataset.serverId = row.id;
+    const code = element('strong',null,'cluster-code');
+    const identity = element('div',null,'cluster-identity');
+    const name = element('strong'), address = element('span',null,'cluster-address');
+    identity.append(name,address);
+    const status = element('span',null,'cluster-online');
+    card.append(code,identity,status);
+    const counts = ['生成','运行','排队'].map(label => {
+      const count = element('div',null,'cluster-count'), value = element('strong');
+      count.append(element('span',label),value);
+      card.append(count);
+      return value;
+    });
+    const actions = element('div',null,'cluster-actions');
+    const edit = element('button','编辑','secondary'); edit.type='button';
+    edit.addEventListener('click',()=>{
+      editing = row.id;
+      editor.querySelector('[data-cluster-code]').textContent = row.code;
+      editor.querySelector('[name="name"]').value = row.name;
+      editor.querySelector('[name="public_url"]').value = row.public_url;
+      editor.querySelector('[name="enabled"]').checked = row.enabled;
+      editor.querySelector('[role="status"]').textContent='';
+      editor.showModal();
+    });
+    const remove = element('button','删除','secondary');remove.type='button';
+    remove.addEventListener('click',()=>{
+      deleting = row.id;
+      removal.querySelector('[data-cluster-delete-name]').textContent = `${row.code} · ${row.name}`;
+      removal.querySelector('[role="status"]').textContent='';
+      removal.showModal();
+    });
+    actions.append(edit,remove);
+    card.append(actions);
+    return {card, update(next) {
+      row = next;
+      setText(code,row.code);
+      setText(name,row.name);
+      setText(address,row.public_url);
+      setText(status,!row.enabled ? '已停用' : row.online ? '在线' : pool && !row.checkedAt ? '检查中' : '离线');
+      if (status.title !== (row.error || '')) status.title = row.error || '';
+      status.classList.toggle('is-online',Boolean(row.online && row.enabled));
+      [pool ? '—' : row.generated_count || 0,row.running || 0,row.queued || 0].forEach((value,i)=>setText(counts[i],value));
+      if (remove.disabled !== Boolean(row.coordinator)) remove.disabled = Boolean(row.coordinator);
+    }};
+  }
   function render(data) {
     rows = data.items || [];
-    list.replaceChildren();
-    if (!rows.length) list.append(element('div','暂无服务器','cluster-empty'));
-    for (const row of rows) {
-      const card = element('article',null,'cluster-server-row');
-      card.dataset.serverId = row.id;
-      card.append(element('strong',row.code,'cluster-code'));
-      const identity = element('div',null,'cluster-identity');
-      identity.append(element('strong',row.name),element('span',row.public_url,'cluster-address'));
-      card.append(identity);
-      const status = element('span',!row.enabled ? '已停用' : row.online ? '在线' : pool && !row.checkedAt ? '检查中' : '离线','cluster-online');
-      status.title = row.error || '';
-      status.classList.toggle('is-online',Boolean(row.online) && row.enabled);
-      card.append(status);
-      for (const [label,value] of [['生成',row.generated_count],['运行',row.running],['排队',row.queued]]) {
-        const count = element('div',null,'cluster-count');
-        count.append(element('span',label),element('strong',pool && label === '生成' ? '—' : String(value || 0)));
-        card.append(count);
-      }
-      const actions = element('div',null,'cluster-actions');
-      const edit = element('button','编辑','secondary'); edit.type='button';
-      edit.addEventListener('click',()=>{
-        editing = row.id;
-        editor.querySelector('[data-cluster-code]').textContent = row.code;
-        editor.querySelector('[name="name"]').value = row.name;
-        editor.querySelector('[name="public_url"]').value = row.public_url;
-        editor.querySelector('[name="enabled"]').checked = row.enabled;
-        editor.querySelector('[role="status"]').textContent='';
-        editor.showModal();
-      });
-      const remove = element('button','删除','secondary');remove.type='button';remove.disabled=row.coordinator;
-      remove.addEventListener('click',()=>{
-        deleting = row.id;
-        removal.querySelector('[data-cluster-delete-name]').textContent = `${row.code} · ${row.name}`;
-        removal.querySelector('[role="status"]').textContent='';
-        removal.showModal();
-      });
-      actions.append(edit,remove);card.append(actions);list.append(card);
+    const ids = new Set(rows.map(row => row.id));
+    for (const [id, entry] of cards) {
+      if (!ids.has(id)) { entry.card.remove(); cards.delete(id); }
     }
+    const empty = list.querySelector('.cluster-empty');
+    if (!rows.length) {
+      if (!empty) list.append(element('div','暂无服务器','cluster-empty'));
+      return;
+    }
+    empty?.remove();
+    rows.forEach((row, index) => {
+      const id = row.id;
+      if (!cards.has(id)) cards.set(id,createCard(row));
+      const entry = cards.get(id);
+      entry.update(row);
+      if (list.children[index] !== entry.card) list.insertBefore(entry.card,list.children[index] || null);
+    });
   }
   async function load() {
     if (busy) return;

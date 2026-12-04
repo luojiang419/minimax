@@ -134,22 +134,52 @@ export function bindComputePool(root,pool,{activate}={}) {
   const input=dialog.querySelector('.compute-node-dialog-address');
   const editor=root.querySelector('[data-compute-editor]');let editing='';
   const text=(tag,value,cls)=>{const e=document.createElement(tag);e.textContent=value;if(cls)e.className=cls;return e;};
-  function render(){
-    list.replaceChildren();
-    for(const node of pool.snapshot()){
-      const row=document.createElement('article');row.className='compute-pool-row';row.dataset.address=node.address;
-      const identity=document.createElement('div');identity.className='compute-pool-identity';
-      identity.append(text('strong',node.name),text('small',node.address));
-      const health=text('span',!node.enabled?'已停用':node.online?'在线':node.checkedAt?'离线':'检查中','compute-pool-health');health.title=node.error||'';health.classList.toggle('online',!!node.online&&node.enabled);
-      const count=text('span',`运行 ${node.running||0} · 排队 ${node.queued||0}`,'compute-pool-load');
-      const actions=document.createElement('div');actions.className='compute-pool-actions';
-      const edit=text('button','编辑','secondary');edit.type='button';edit.onclick=()=>{
-        editing=node.address;editor.querySelector('[name=name]').value=node.name;editor.querySelector('[name=address]').value=node.address;
-        editor.querySelector('[name=enabled]').checked=node.enabled;editor.querySelector('[role=status]').textContent='';editor.showModal();};
-      const remove=text('button','删除','secondary');remove.type='button';remove.onclick=async()=>{try{await pool.save(pool.nodes.filter(n=>n.address!==node.address));render();}catch(error){state.textContent=error.message;}};
-      actions.append(edit,remove);row.append(identity,health,count,actions);list.append(row);
+  function setText(element, value) {
+    const label = String(value ?? '');
+    if (element.textContent !== label) element.textContent = label;
+  }
+  const cards = new Map();
+  function createCard(initial) {
+    let node = initial;
+    const card=document.createElement('article');card.className='compute-pool-row';card.dataset.address=node.address;
+    const identity=document.createElement('div');identity.className='compute-pool-identity';
+    const name=text('strong','');identity.append(name,text('small',node.address));
+    const health=text('span','','compute-pool-health'), count=text('span','','compute-pool-load');
+    const actions=document.createElement('div');actions.className='compute-pool-actions';
+    const edit=text('button','编辑','secondary');edit.type='button';edit.onclick=()=>{
+      editing=node.address;editor.querySelector('[name=name]').value=node.name;editor.querySelector('[name=address]').value=node.address;
+      editor.querySelector('[name=enabled]').checked=node.enabled;editor.querySelector('[role=status]').textContent='';editor.showModal();};
+    const remove=text('button','删除','secondary');remove.type='button';remove.onclick=async()=>{try{await pool.save(pool.nodes.filter(n=>n.address!==node.address));render();}catch(error){state.textContent=error.message;}};
+    actions.append(edit,remove);
+    card.append(identity,health,count,actions);
+    return {card, update(next) {
+      node = next;
+      setText(name,node.name);
+      setText(health,!node.enabled ? '已停用' : node.online ? '在线' : node.checkedAt ? '离线' : '检查中');
+      if (health.title !== (node.error || '')) health.title = node.error || '';
+      health.classList.toggle('online',Boolean(node.online && node.enabled));
+      setText(count,`运行 ${node.running||0} · 排队 ${node.queued||0}`);
+    }};
+  }
+  function render() {
+    const rows = pool.snapshot();
+    const ids = new Set(rows.map(node => node.address));
+    for (const [id, entry] of cards) {
+      if (!ids.has(id)) { entry.card.remove(); cards.delete(id); }
     }
-    if(!pool.nodes.length)list.append(text('div','暂无算力节点','compute-pool-empty'));
+    const empty = list.querySelector('.compute-pool-empty');
+    if (!rows.length) {
+      if (!empty) list.append(text('div','暂无算力节点','compute-pool-empty'));
+      return;
+    }
+    empty?.remove();
+    rows.forEach((node, index) => {
+      const id = node.address;
+      if (!cards.has(id)) cards.set(id,createCard(node));
+      const entry = cards.get(id);
+      entry.update(node);
+      if (list.children[index] !== entry.card) list.insertBefore(entry.card,list.children[index] || null);
+    });
   }
   const previous=pool.changed;pool.changed=()=>{previous();if(dialog.open)render();};
   async function open(){render();state.textContent='';dialog.showModal();pool.refresh(true).catch(error=>{state.textContent=error.message;});}

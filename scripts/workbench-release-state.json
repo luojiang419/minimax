@@ -1,25 +1,28 @@
 {
   "schema": 1,
-  "version": "0.4.207",
-  "release_branch": "release/workbench-0.4.207-client-upscale-refresh",
-  "source_commit": "d752b7f1b596144f71e721434cfc53329dab8235",
-  "verified_at": "2026-12-03T00:34:28+08:00",
+  "version": "0.4.208",
+  "release_branch": "release/workbench-0.4.208-modelscope",
+  "source_commit": "d459b4de5ebdeee5c3ac51c7cf95df6b383fd158",
+  "verified_at": "2026-12-04T16:37:08+08:00",
   "platform": "windows",
   "modelscope_repo": "jiangjiang419/minimaxh3",
   "publication_status": "published",
   "asset": {
-    "name": "MiniMax-H3-Workbench-Setup-0.4.207.exe",
-    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.207/MiniMax-H3-Workbench-Setup-0.4.207.exe",
-    "size": 39865508,
-    "sha256": "04fd3954d891c0e5cf7b7076cde1fac57d3640d6ef1e97780d97b601735f4c2b"
+    "name": "MiniMax-H3-Workbench-Setup-0.4.208.exe",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.208/MiniMax-H3-Workbench-Setup-0.4.208.exe",
+    "size": 39878742,
+    "sha256": "5ab33d96c45e7c0418c9b291a7a97a836bec23ef09e2ed97d8693acad83d51da"
   },
   "feature_groups": [
+    "upscale-execution-delivery",
+    "archive-recovery-and-client-history-identity",
     "archived-video-local-gpu-fallback",
     "stable-work-refresh-and-lan-history-aliases",
     "local-upscale-engine-without-device-inspection",
     "private-archive-upscale-offload",
     "server-video-upscale-variant-sync",
     "restored-video-editor-navigation",
+    "video-task-views-and-elapsed-badges",
     "workflow-lora-file-import-and-strength",
     "stable-h3-resolution-presets",
     "low-vram-standard-video-choice",
@@ -108,17 +111,12 @@
     "assistant_cpu": "b12559-win-cpu-x64-1"
   },
   "validation": {
-    "source_browser_cases": 28,
-    "source_backend_cases": 55,
-    "source_node_cases": 36,
-    "release_and_upgrade_contracts_cases": 60,
-    "native_profile_cases": 1,
-    "packaged_lan_cases": 4,
-    "packaged_upgrade_state_reopens": 8,
-    "payload_sources_verified": 725,
-    "web_manifest_hashes_verified": 305,
-    "feature_groups_verified": 81,
-    "embedded_assets_compared": 5,
+    "source_browser_cases": 15,
+    "release_and_upgrade_contracts_cases": 69,
+    "payload_sources_verified": 727,
+    "web_manifest_hashes_verified": 307,
+    "feature_groups_verified": 84,
+    "embedded_assets_compared": 2,
     "public_download_entries_verified": 421,
     "anonymous_installer_full_download_verified": true,
     "public_payload_backend_verified": true,
@@ -126,17 +124,13 @@
     "installer_range_offsets_verified": [
       0,
       1024,
-      19932754,
-      39864484
+      19939371,
+      39877718
     ],
-    "native_exe_sha256": "7cfc73cb2c03d879edaf3bc0add83e63cb86c4eccb58e3dbc4bb625b1c6cbd23",
-    "webview_cache_version": "workbench-0.4.207-client-upscale-refresh-20261203",
-    "actual_local_dlss_upscale": true,
-    "legacy_server_manual_upscale_status_and_media_verified": true,
-    "client_settings_avoids_device_discovery_verified": true,
-    "isolated_lan_worker_and_receiver_verified": true,
-    "actual_remote_gpu_upscale": false,
-    "local_install_updated": false,
+    "native_exe_sha256": "462dc8fd8c20f3017c68b8734bcf32b603b37f48deefc27d4c77bc675f7166e4",
+    "webview_cache_version": "workbench-0.4.208-local-ui-logs-20261203",
+    "local_install_updated": true,
+    "public_original_and_upscaled_paths_verified": true,
     "optional_shared_model_assets_unavailable": [
       "assistant/qwen35-9b-heretic-iq4-xs/Qwen3.5-9B Heretic v2 · IQ4_XS",
       "assistant/qwen35-9b-heretic-q8-0/Qwen3.5-9B Heretic v2 · Q8_0",
@@ -148,9 +142,9 @@
       "assistant/qwen35-heretic-filvyb-mmproj/Qwen3.5-9B Heretic v2 · filvyb 视觉组件"
     ]
   },
-  "task_document": "开发任务/389-本机超分与服务器超分同步.md",
-  "receipt": "release/workbench-0.4.207-client-upscale-refresh/h3-build-receipt.json",
-  "evidence_directory": "release/workbench-0.4.207-client-upscale-refresh",
+  "task_document": "开发任务/402-生成任务打开路径与本机安装.md",
+  "receipt": "release/workbench-0.4.208-modelscope/h3-build-receipt.json",
+  "evidence_directory": "release/workbench-0.4.208-modelscope",
   "minimax_image_dependency": {
     "version": "20261114-minimax-image-1",
     "manifest_sha256": "1c7a63d310cdabc64907420634a19877c534e0a3d78586431cbcfde7c7c08c2b",
@@ -181,34 +175,45 @@
     ]
   },
   "verification": {
-    "packaged_native_file_version": "0.4.207",
+    "packaged_native_file_version": "0.4.208",
     "public_verification": {
-      "version": "0.4.207",
-      "size": 39865508,
-      "sha256": "04fd3954d891c0e5cf7b7076cde1fac57d3640d6ef1e97780d97b601735f4c2b",
-      "ordinary_and_uncached_index": true,
+      "version": "0.4.208",
+      "verified": true,
+      "verified_at": "2026-12-04T16:37:08+08:00",
+      "asset": {
+        "name": "MiniMax-H3-Workbench-Setup-0.4.208.exe",
+        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.208/MiniMax-H3-Workbench-Setup-0.4.208.exe",
+        "size": 39878742,
+        "sha256": "5ab33d96c45e7c0418c9b291a7a97a836bec23ef09e2ed97d8693acad83d51da"
+      },
+      "normal_and_uncached_latest_match": true,
+      "anonymous_full_download": true,
       "range_offsets": [
         0,
         1024,
-        19932754,
-        39864484
+        19939371,
+        39877718
       ],
-      "asset": {
-        "name": "MiniMax-H3-Workbench-Setup-0.4.207.exe",
-        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.207/MiniMax-H3-Workbench-Setup-0.4.207.exe",
-        "size": 39865508,
-        "sha256": "04fd3954d891c0e5cf7b7076cde1fac57d3640d6ef1e97780d97b601735f4c2b"
+      "native_file_version": "0.4.208",
+      "package": {
+        "version": "0.4.208",
+        "files": 727,
+        "web_hashes": 307,
+        "features": 84,
+        "embedded_assets": 2,
+        "exe_sha256": "462dc8fd8c20f3017c68b8734bcf32b603b37f48deefc27d4c77bc675f7166e4",
+        "size": 39878742,
+        "sha256": "5ab33d96c45e7c0418c9b291a7a97a836bec23ef09e2ed97d8693acad83d51da",
+        "delta": [
+          "MiniMax-H3-Workbench.exe",
+          "web/studio/demo-runtime.js",
+          "web/studio/manifest.json"
+        ]
       },
-      "verified": true,
-      "verified_at": "2026-12-03T00:34:28+08:00",
-      "native_file_version": "0.4.207",
-      "application_payload_files": 725,
-      "web_hashes": 305,
-      "backend_bootstrap": true,
-      "feature_groups": 81
+      "packaged_real_backend_and_web_path_verified": true
     }
   },
-  "previous_public_version": "0.4.206",
+  "previous_public_version": "0.4.207",
   "withdrawal_history": [
     {
       "version": "0.4.183",
@@ -261,7 +266,7 @@
     "modelscope_commit": "e715f79ea809c1009d953309623c97eb07e3329c",
     "task_document": "开发任务/344-工作台0.4.194图片创作累计发布.md"
   },
-  "previous_public_source_commit": "cce93abeec075adef00c84f2930a143b167d28e5",
+  "previous_public_source_commit": "d752b7f1b596144f71e721434cfc53329dab8235",
   "creative_tools": {
     "manifest_url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261126-creative-tools-2/manifest.json",
     "sam_version": "20261126-creative-tools-1",
@@ -600,6 +605,59 @@
         "webview_cache_version": "workbench-0.4.206-local-video-sync-20261202",
         "actual_local_dlss_upscale": true,
         "legacy_server_manual_upscale_status_and_media_verified": true,
+        "isolated_lan_worker_and_receiver_verified": true,
+        "actual_remote_gpu_upscale": false,
+        "local_install_updated": false,
+        "optional_shared_model_assets_unavailable": [
+          "assistant/qwen35-9b-heretic-iq4-xs/Qwen3.5-9B Heretic v2 · IQ4_XS",
+          "assistant/qwen35-9b-heretic-q8-0/Qwen3.5-9B Heretic v2 · Q8_0",
+          "assistant/qwen35-9b-heretic-q2-k/Qwen3.5-9B Heretic v2 · Q2_K",
+          "assistant/qwen35-9b-heretic-q3-k-m/Qwen3.5-9B Heretic v2 · Q3_K_M",
+          "assistant/qwen35-9b-heretic-q5-k-m/Qwen3.5-9B Heretic v2 · Q5_K_M",
+          "assistant/qwen35-9b-heretic-q6-k/Qwen3.5-9B Heretic v2 · Q6_K",
+          "assistant/qwen35-9b-heretic-bf16/Qwen3.5-9B Heretic v2 · BF16",
+          "assistant/qwen35-heretic-filvyb-mmproj/Qwen3.5-9B Heretic v2 · filvyb 视觉组件"
+        ]
+      }
+    },
+    {
+      "version": "0.4.207",
+      "release_branch": "release/workbench-0.4.207-client-upscale-refresh",
+      "source_commit": "d752b7f1b596144f71e721434cfc53329dab8235",
+      "verified_at": "2026-12-03T00:34:28+08:00",
+      "asset": {
+        "name": "MiniMax-H3-Workbench-Setup-0.4.207.exe",
+        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.207/MiniMax-H3-Workbench-Setup-0.4.207.exe",
+        "size": 39865508,
+        "sha256": "04fd3954d891c0e5cf7b7076cde1fac57d3640d6ef1e97780d97b601735f4c2b"
+      },
+      "validation": {
+        "source_browser_cases": 28,
+        "source_backend_cases": 55,
+        "source_node_cases": 36,
+        "release_and_upgrade_contracts_cases": 60,
+        "native_profile_cases": 1,
+        "packaged_lan_cases": 4,
+        "packaged_upgrade_state_reopens": 8,
+        "payload_sources_verified": 725,
+        "web_manifest_hashes_verified": 305,
+        "feature_groups_verified": 81,
+        "embedded_assets_compared": 5,
+        "public_download_entries_verified": 421,
+        "anonymous_installer_full_download_verified": true,
+        "public_payload_backend_verified": true,
+        "latest_normal_and_uncached_match": true,
+        "installer_range_offsets_verified": [
+          0,
+          1024,
+          19932754,
+          39864484
+        ],
+        "native_exe_sha256": "7cfc73cb2c03d879edaf3bc0add83e63cb86c4eccb58e3dbc4bb625b1c6cbd23",
+        "webview_cache_version": "workbench-0.4.207-client-upscale-refresh-20261203",
+        "actual_local_dlss_upscale": true,
+        "legacy_server_manual_upscale_status_and_media_verified": true,
+        "client_settings_avoids_device_discovery_verified": true,
         "isolated_lan_worker_and_receiver_verified": true,
         "actual_remote_gpu_upscale": false,
         "local_install_updated": false,

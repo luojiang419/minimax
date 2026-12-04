@@ -400,3 +400,63 @@ def test_archived_video_uses_local_bytes_and_shows_saved_result(route_case):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_completed_lan_task_opens_selected_work_path():
+    from urllib.parse import urlsplit
+
+    task_id = '9b1c2d3e4f5a1234567890abcdef5678'
+    work_id = '0a1b2c3d4e5f1234567890abcdef1234'
+    upscale_id = '0a1b2c3d4e5f1234567890abcdef5678'
+    job = {'id': task_id, 'lan': True, 'status': 'done', 'created_at': 200,
+           'output': f'/api/lan/works/{work_id}/file',
+           'upscale': {'status': 'done', 'output': f'/api/lan/works/{upscale_id}/file',
+                       'filename': 'lan-video-dlss5-4x.mp4'}}
+    work_paths = {f'/api/lan/works/{identifier}/path': f'C:/fixture/{identifier}.mp4'
+                  for identifier in (work_id, upscale_id)}
+
+    def api(route):
+        path = urlsplit(route.request.url).path
+        if path == '/api/job-history':
+            route.fulfill(json={'items': [job], 'total': 1})
+        elif path in work_paths:
+            route.fulfill(json={'path': work_paths[path]})
+        elif path.endswith('/path'):
+            route.fulfill(status=404, json={'detail': '作品不存在'})
+        else:
+            route.fulfill(json={'items': [], 'total': 0})
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    base = f'http://127.0.0.1:{server.server_port}/'
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel='msedge', headless=True)
+            page = browser.new_page(viewport={'width': 1440, 'height': 960})
+            page.route('**/api/**', api)
+            page.route(base, lambda route: route.fulfill(
+                response=(response := route.fetch()),
+                body=response.text().replace('</head>', '''<script>
+                  window.__serviceRunning = true;
+                  window.__openedPaths = [];
+                  const fixtureInvoke = window.__TAURI__.core.invoke;
+                  window.__TAURI__.core.invoke = async (command, args) => {
+                    if (command === 'open_collaboration_path') { window.__openedPaths.push(args.path); return; }
+                    return fixtureInvoke(command, args);
+                  };
+                </script></head>''', 1)))
+            page.goto(base)
+            page.locator('.dock [data-target="workbench"]').click()
+            card = page.locator(f'.task-card[data-job-id="{task_id}"]')
+            for identifier, label in ((work_id, '原片'), (upscale_id, 'DLSS 5 4× 超分')):
+                card.get_by_role('button', name=label, exact=True).click()
+                card.locator('.task-menu-trigger').click()
+                with page.expect_response(lambda result: '/api/lan/works/' in result.url and result.url.endswith('/path')) as response:
+                    page.get_by_role('menuitem', name='打开路径', exact=True).click()
+                path = f'/api/lan/works/{identifier}/path'
+                assert urlsplit(response.value.url).path == path and response.value.ok
+                page.wait_for_function('path => window.__openedPaths.at(-1) === path', arg=work_paths[path])
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()

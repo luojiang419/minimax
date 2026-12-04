@@ -3387,7 +3387,11 @@ function openPromptDialog(prompt, title = '作品提示词') {
 
 async function openWorkPath(work) {
   if(work.clientLocal&&work.clientLocalPath)return invoke('open_collaboration_path',{path:work.clientLocalPath});
-  if(work.lan){const {path}=await api(`/api/lan/works/${work.id}/path`);return invoke('open_collaboration_path',{path});}
+  const workId = lanVideoWorkId(work) || (work.lan ? work.id : null);
+  if (workId) {
+    const { path } = await api(`/api/lan/works/${workId}/path`);
+    return invoke('open_collaboration_path', { path });
+  }
   if (!work.localPath && (work.cloud || work.remoteNode || isNode())) return downloadWork(work);
   await invoke('open_work_video_path', { sourceFilename: work.filename || taskVideoName(work) });
 }

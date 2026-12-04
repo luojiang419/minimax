@@ -23,7 +23,7 @@ from threading import Lock, Thread
 from time import monotonic, time
 from typing import Any
 from urllib.parse import unquote
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import psutil
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -86,7 +86,7 @@ try:
 except (OSError, ValueError, RuntimeError):
     logging.exception('Automatic acceleration migration deferred')
 _upscale_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="node-upscale")
-_upscale_tasks: dict[str, tuple[str, Future[Path]]] = {}
+_upscale_tasks: dict[str, tuple[str, Future[Path], dict]] = {}
 _upscale_lock = Lock()
 
 
@@ -96,12 +96,19 @@ def _submit_upscale(filename: str, settings: dict, *, force: bool = False) -> tu
     engine_settings = {key: value for key, value in settings.items() if key != 'auto_upscale'}
     fingerprint = json.dumps([filename, engine_settings], sort_keys=True)
     with _upscale_lock:
-        for task_id, (source, future) in _upscale_tasks.items():
+        for task_id, (source, future, _) in _upscale_tasks.items():
             if source == fingerprint and not future.done():
                 return task_id, future
         task_id = str(uuid4())
-        future = _upscale_executor.submit(upscale_saved_video, filename, root=ROOT_DIR, settings=engine_settings, force=force)
-        _upscale_tasks[task_id] = (fingerprint, future)
+        details = {"created_at": time(), "filename": filename}
+
+        def on_start():
+            details["started_at"] = time()
+
+        future = _upscale_executor.submit(upscale_saved_video, filename, root=ROOT_DIR,
+                                        settings=engine_settings, force=force, on_start=on_start)
+        future.add_done_callback(lambda _: details.update(completed_at=time()))
+        _upscale_tasks[task_id] = (fingerprint, future, details)
         return task_id, future
 
 
@@ -123,24 +130,106 @@ def start_node_upscale(request: dict) -> dict:
     if not (WEB_OUTPUT_DIR / filename).is_file():
         raise HTTPException(status_code=404, detail="节点上不存在该原片")
     from .upscale_settings import load_upscale_settings
+    if request.get("request_local_copy") and request.get("request_id"):
+        try:
+            identifier = str(UUID(str(request["request_id"])))
+        except ValueError as exc:
+            raise HTTPException(400, '超分请求编号无效') from exc
+        with lan.execution_lock:
+            previous = lan.store.get("upscale-deliveries", identifier)
+            if previous:
+                if previous['filename'] != filename:
+                    raise HTTPException(409, '超分请求编号已用于其他文件')
+                return node_upscale_status(identifier)
+            raw_id, future = _submit_upscale(filename, load_upscale_settings(ROOT_DIR), force=request.get("force") is True)
+            delivery = {"id": identifier, "task_id": identifier, "raw_id": raw_id, "filename": filename,
+                        "kind": "upscale-execution", "status": "queued", "created_at": time()}
+            lan.store.save("upscale-deliveries", identifier, delivery)
+
+        def finished(result):
+            from .lan_storage import file_digest
+            try:
+                path = result.result()
+                output = f"/outputs/{path.name}"
+                work = {"id": identifier, "output": output, "sha256": file_digest(path), "size": path.stat().st_size}
+                delivery.update(status="done", completed_at=time(), name=path.name, output=output, works=[work],
+                                delivery_ack=f"/api/upscale/{identifier}/received")
+            except Exception as exc:
+                delivery.update(status="failed", error=str(exc))
+            lan.store.save("upscale-deliveries", identifier, delivery)
+
+        future.add_done_callback(finished)
+        return node_upscale_status(identifier)
     task_id, _ = _submit_upscale(filename, load_upscale_settings(ROOT_DIR), force=request.get("force") is True)
-    return {"task_id": task_id, "status": "running"}
+    return node_upscale_status(task_id)
 
 
 @app.get("/api/upscale/{task_id}")
 def node_upscale_status(task_id: str) -> dict:
+    delivery = lan.store.get("upscale-deliveries", task_id)
+    if delivery:
+        if delivery['status'] != 'queued':
+            return delivery
+        with _upscale_lock:
+            active = _upscale_tasks.get(delivery['raw_id'])
+        if not active:
+            return {**delivery, "status": "failed", "error": "超分执行已中断"}
+        return {**delivery, "status": "running" if active[2].get("started_at") else "queued"}
     with _upscale_lock:
         task = _upscale_tasks.get(task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="超分任务不存在")
-    future = task[1]
+    _, future, details = task
+    result = {"task_id": task_id, **details}
     if not future.done():
-        return {"task_id": task_id, "status": "running"}
+        return {**result, "status": "running" if details.get("started_at") else "queued"}
     try:
         path = future.result()
     except Exception as exc:
-        return {"task_id": task_id, "status": "failed", "error": str(exc)}
-    return {"task_id": task_id, "status": "done", "name": path.name, "output": f"/outputs/{path.name}"}
+        return {**result, "status": "failed", "error": str(exc)}
+    return {**result, "status": "done", "name": path.name, "output": f"/outputs/{path.name}"}
+
+
+@app.delete("/api/upscale/{task_id}/received")
+def complete_node_delivery(task_id: str) -> dict:
+    delivery = lan.store.get("upscale-deliveries", task_id)
+    if not delivery or delivery['status'] != 'done':
+        raise HTTPException(404, '没有待确认的超分成片')
+    delivery["received_local"] = True
+    lan.store.save("upscale-deliveries", task_id, delivery)
+    return {"received": True}
+
+
+@app.get("/api/video-upscale-tasks")
+def video_upscale_tasks(request: Request) -> dict:
+    owner = lan.session(request) or lan.owner()
+    items = {row["id"]: row for row in lan.broker.rows("upscale")
+             if not row.get('return_to_client') or row['owner_id'] == owner['device_id']}
+    workers = [row for row in lan.store.rows("workers") if row["kind"] == "upscale"]
+    with _upscale_lock:
+        local_ids = list(_upscale_tasks)
+    worker_ids = {row.get("raw_id") for row in workers}
+    for task_id in local_ids:
+        if task_id not in worker_ids:
+            items[task_id] = {**node_upscale_status(task_id), "id": task_id, "kind": "upscale"}
+    for row in workers:
+        if row["id"] in items:
+            continue
+        state = row["record"]
+        if not row.get("confirmed") and row.get("raw_id") in local_ids:
+            state = node_upscale_status(row["raw_id"])
+        items[row["id"]] = {
+            "id": row["id"], "kind": "upscale", "status": state["status"],
+            "filename": row.get("filename") or state.get("filename"),
+            "created_at": row.get("created_at") or state.get("created_at") or 0,
+            "started_at": state.get("started_at"), "error": state.get("error"), "output": state.get("output"),
+            "execution_device": lan.config.data["device_name"],
+            "received_local": bool(row.get("confirmed") and state["status"] == "done"),
+            "message": "成片已回传" if row.get("confirmed") and state["status"] == "done" else "",
+        }
+    for row in items.values():
+        lan.retention.decorate(row)
+    return {"items": sorted(items.values(), key=lambda row: row["created_at"], reverse=True)[:100]}
 
 from .browser_assets import asset_prefix, entry_html
 from fastapi.responses import HTMLResponse
@@ -249,11 +338,6 @@ def motion_script() -> FileResponse:
 @app.get("/motion.css", include_in_schema=False)
 def motion_style() -> FileResponse:
     return FileResponse(WEB_DIR / "motion.css", media_type="text/css")
-
-
-@app.get("/text-selection.css", include_in_schema=False)
-def text_selection_style() -> FileResponse:
-    return FileResponse(WEB_DIR / "text-selection.css", media_type="text/css")
 
 
 @app.get("/api/config")
@@ -501,9 +585,11 @@ def job_status(job_id: str) -> dict:
         raise HTTPException(status_code=404, detail="任务不存在")
     data = asdict(job)
     data.update(jobs.queue_details(job_id))
+    jobs.enrich_job_outputs([data])
+    lan.broker.attach_video_upscale(data, lan.broker.video_upscales())
     if data.get("error"):
         data["error"] = data["error"].splitlines()[0]
-    return data
+    return lan.retention.decorate(data)
 
 
 @app.get("/api/job-history")
@@ -518,6 +604,7 @@ def job_history(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     for item in data["items"]:
+        lan.retention.decorate(item)
         if item.get("error"):
             item["error"] = item["error"].splitlines()[0]
     return data
@@ -525,7 +612,8 @@ def job_history(
 
 @app.delete("/api/job-history/failed")
 def clear_failed_job_history() -> dict:
-    deleted = jobs.clear_failed_jobs()
+    retained = {row['id'] for row in lan.store.rows('retrieved-videos')} if lan.retention.enabled else set()
+    deleted = jobs.clear_failed_jobs(retained)
     return {"deleted_count": len(deleted), "deleted_ids": deleted}
 
 
@@ -1432,7 +1520,7 @@ def main() -> None:
 
     # 后台先补齐依赖，Web 立即可连接并显示进度；轻量客户端跳过。
     from .config import COMFY_DIR
-    if (COMFY_DIR / "main.py").is_file() and (cluster is None or cluster.nodes[cluster.node_id].get('gpu')):
+    if not lan.config.cluster_only and (COMFY_DIR / "main.py").is_file() and (cluster is None or cluster.nodes[cluster.node_id].get('gpu')):
         from .h3_auto_acceleration import startup_maintenance
         Thread(target=startup_maintenance, args=(ROOT_DIR, jobs._comfy), daemon=True,
                          name='h3-upgrade-maintenance').start()
@@ -1479,6 +1567,10 @@ if not public_release_enabled():
     from .qwen_keys import check_management_request
 
     async def ai_set_owner(request: Request) -> str:
+        lan = getattr(app.state, 'lan', None)
+        session = lan.session(request) if lan else None
+        if session:
+            return 'lan-' + session['device_id']
         check_management_request(request)
         return "workbench"
 
@@ -1493,9 +1585,11 @@ cluster = install_cluster(app, jobs, root=ROOT_DIR, archive=_archive_api_referen
 from .lan import install_lan
 def _lan_extra_busy():
     with _upscale_lock:
-        return any(not future.done() for _, future in _upscale_tasks.values())
+        return any(not future.done() for _, future, _ in _upscale_tasks.values())
 lan = install_lan(app, jobs, root=ROOT_DIR, input_dir=COMFY_INPUT_DIR, output_dir=WEB_OUTPUT_DIR,
                   image_studio=image_studio, clone_manager=clone_manager, busy_extra=_lan_extra_busy)
+if cluster is not None:
+    cluster.local_compute_enabled = lambda: not lan.config.cluster_only
 app.add_middleware(
     DesktopCors,
     allow_origins=["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"],

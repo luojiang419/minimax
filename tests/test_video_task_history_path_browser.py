@@ -79,3 +79,199 @@ def test_old_upscale_history_and_selected_version_path(online):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_completed_lan_task_opens_selected_work_path():
+    from urllib.parse import urlsplit
+
+    task_id = '9b1c2d3e4f5a1234567890abcdef5678'
+    work_id = '0a1b2c3d4e5f1234567890abcdef1234'
+    upscale_id = '0a1b2c3d4e5f1234567890abcdef5678'
+    job = {'id': task_id, 'lan': True, 'status': 'done', 'created_at': 200,
+           'output': f'/api/lan/works/{work_id}/file',
+           'upscale': {'status': 'done', 'output': f'/api/lan/works/{upscale_id}/file',
+                       'filename': 'lan-video-dlss5-4x.mp4'}}
+    work_paths = {f'/api/lan/works/{identifier}/path': f'C:/fixture/{identifier}.mp4'
+                  for identifier in (work_id, upscale_id)}
+
+    def api(route):
+        path = urlsplit(route.request.url).path
+        if path == '/api/job-history':
+            route.fulfill(json={'items': [job], 'total': 1})
+        elif path in work_paths:
+            route.fulfill(json={'path': work_paths[path]})
+        elif path.endswith('/path'):
+            route.fulfill(status=404, json={'detail': '作品不存在'})
+        else:
+            route.fulfill(json={'items': [], 'total': 0})
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    base = f'http://127.0.0.1:{server.server_port}/'
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel='msedge', headless=True)
+            page = browser.new_page(viewport={'width': 1440, 'height': 960})
+            page.route('**/api/**', api)
+            page.route(base, lambda route: route.fulfill(
+                response=(response := route.fetch()),
+                body=response.text().replace('</head>', '''<script>
+                  window.__serviceRunning = true;
+                  window.__openedPaths = [];
+                  const fixtureInvoke = window.__TAURI__.core.invoke;
+                  window.__TAURI__.core.invoke = async (command, args) => {
+                    if (command === 'open_collaboration_path') { window.__openedPaths.push(args.path); return; }
+                    return fixtureInvoke(command, args);
+                  };
+                </script></head>''', 1)))
+            page.goto(base)
+            page.locator('.dock [data-target="workbench"]').click()
+            card = page.locator(f'.task-card[data-job-id="{task_id}"]')
+            for identifier, label in ((work_id, '原片'), (upscale_id, 'DLSS 5 4× 超分')):
+                card.get_by_role('button', name=label, exact=True).click()
+                card.locator('.task-menu-trigger').click()
+                with page.expect_response(lambda result: '/api/lan/works/' in result.url and result.url.endswith('/path')) as response:
+                    page.get_by_role('menuitem', name='打开路径', exact=True).click()
+                path = f'/api/lan/works/{identifier}/path'
+                assert urlsplit(response.value.url).path == path and response.value.ok
+                page.wait_for_function('path => window.__openedPaths.at(-1) === path', arg=work_paths[path])
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_completed_lan_card_uses_work_id_for_thumbnail():
+    from io import BytesIO
+    from urllib.parse import quote, urlsplit
+    from PIL import Image
+
+    old_name = '本地H3-385-LWai-20261125-205225.mp4'
+    work_id = '0a1b2c3d4e5f1234567890abcdef1234'
+    task_id = '9b1c2d3e4f5a1234567890abcdef5678'
+    lan_thumbnail = f'/api/lan/works/{work_id}/thumbnail'
+    normal_thumbnail = '/api/work-thumbnail/' + quote(old_name)
+    rows = [
+        {'id': task_id, 'lan': True, 'status': 'done', 'created_at': 200, 'device_name': 'DESKTOP-SBO76PS',
+         'user_name': 'Administrator', 'output': f'/api/lan/works/{work_id}/file'},
+        {'id': 'old-video', 'status': 'done', 'created_at': 100, 'output': '/outputs/' + quote(old_name)},
+    ]
+    thumbnail = BytesIO()
+    Image.new('RGB', (96, 64), '#65988a').save(thumbnail, 'JPEG')
+    requests = []
+    def api(route):
+        path = urlsplit(route.request.url).path
+        if path == '/api/job-history':
+            route.fulfill(json={'items': rows, 'total': len(rows)})
+        elif path.endswith('/thumbnail') or '/api/work-thumbnail/' in path:
+            requests.append(path)
+            if path in {lan_thumbnail, normal_thumbnail}:
+                route.fulfill(body=thumbnail.getvalue(), content_type='image/jpeg')
+            else:
+                route.fulfill(status=404)
+        else:
+            route.fulfill(json={'items': [], 'total': 0})
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel='msedge', headless=True)
+            page = browser.new_page(viewport={'width': 1440, 'height': 960})
+            page.route('**/api/**', api)
+            page.route(f'http://127.0.0.1:{server.server_port}/', lambda route: route.fulfill(
+                response=(response := route.fetch()),
+                body=response.text().replace('</head>', '<script>window.__serviceRunning=true;</script></head>', 1)))
+            page.goto(f'http://127.0.0.1:{server.server_port}/')
+            page.locator('.dock [data-target="workbench"]').click()
+            for identifier in (task_id, 'old-video'):
+                card = page.locator(f'.task-card[data-job-id="{identifier}"]')
+                expect(card).to_be_visible()
+                expect(card.locator('.task-thumbnail img')).to_have_js_property('naturalWidth', 96)
+                expect(card.locator('.task-thumbnail')).not_to_contain_text('点击查看')
+            assert lan_thumbnail in requests and normal_thumbnail in requests
+            assert f'/api/lan/works/{task_id}/thumbnail' not in requests
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.mark.parametrize('server_role,delete_while_running', [(True, True), (False, False)])
+def test_lan_manual_upscale_resumes_after_reload(server_role, delete_while_running):
+    from urllib.parse import urlsplit
+
+    work_id = 'a123456789abcdef123456789abcdef'
+    upscale_id = 'upscale-fixture'
+    work_path = f'/api/lan/works/{work_id}'
+    filename = 'H3-20261201-000001-001.mp4'
+    job = {'id': 'source-task', 'status': 'done', 'lan': True, 'name': filename, 'device_name': '算力设备',
+           'output': work_path + '/file', 'created_at': 100}
+    starts, polls, deletes, alerts = [], [], [], []
+    stage = {'status': 'queued'}
+    def api(route):
+        url = urlsplit(route.request.url)
+        path, method = url.path, route.request.method
+        if path == '/api/lan/local/state':
+            return route.fulfill(json={'server_enabled': server_role, 'compute_enabled': True})
+        if path == '/api/status':
+            return route.fulfill(json={'ready':True,'backend':{'ready':True},'queue':{'running_count':0,'queued_count':0}})
+        if path == '/api/job-history':
+            return route.fulfill(json={'items': [] if deletes else [job]})
+        if path == '/api/upscale' and method == 'POST':
+            starts.append(json.loads(route.request.post_data))
+            return route.fulfill(json={'task_id': upscale_id, 'status': 'queued'})
+        if path == f'/api/upscale/{upscale_id}':
+            polls.append(stage['status'])
+            return route.fulfill(json={'status': stage['status'], 'name': 'video-2x.mp4', 'output': '/api/lan/works/678901/file'})
+        if path == work_path and method == 'DELETE':
+            deletes.append(url.query)
+            return route.fulfill(json={'deleted': True})
+        return route.fulfill(json={'items': [], 'total': 0})
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    base = f'http://127.0.0.1:{server.server_port}/'
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel='msedge', headless=True)
+            context = browser.new_context(viewport={'width': 1440, 'height': 960})
+            def open_page():
+                page = context.new_page()
+                def dialog_handler(dialog):
+                    if dialog.type == 'alert':
+                        alerts.append(dialog.message)
+                    dialog.accept()
+                page.on('dialog', dialog_handler)
+                page.route('**/api/**', api)
+                page.route(base, lambda route: route.fulfill(response=(response := route.fetch()),
+                    body=response.text().replace('</head>', '<script>window.__serviceRunning=true;</script></head>', 1)))
+                page.goto(base)
+                page.locator('.dock [data-target="workbench"]').click()
+                return page
+            page = open_page()
+            card = page.locator('.task-card[data-job-id="source-task"]')
+            card.get_by_role('button', name='生成超分', exact=True).click()
+            page.wait_for_function("JSON.parse(localStorage.getItem('minimax-upscale-records'))?.[0]?.taskId === 'upscale-fixture'")
+            expect(card).to_contain_text('超分中')
+            assert starts[0]['work_id'] == work_id and starts[0]['filename'] == filename and starts[0]['request_id']
+            previous_polls = len(polls)
+            page.close()
+
+            stage['status'] = 'running' if delete_while_running else 'done'
+            page = open_page()
+            resumed = page.locator('.task-card[data-job-id="source-task"]')
+            if delete_while_running:
+                expect(resumed).to_contain_text('超分中')
+            else:
+                expect(resumed.get_by_role('button', name='2× 超分', exact=True)).to_be_visible(timeout=12000)
+            assert len(starts) == 1 and len(polls) > previous_polls
+            resumed.locator('.task-menu-trigger').click()
+            page.get_by_role('menuitem', name='删除视频', exact=True).click()
+            expect(resumed).to_have_count(0)
+            assert deletes == ['include_upscale=true'] and not alerts
+            assert page.evaluate("JSON.parse(localStorage.getItem('minimax-upscale-records')).length") == 0
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()

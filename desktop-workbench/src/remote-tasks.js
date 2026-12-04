@@ -26,6 +26,36 @@ export class ResultSaveQueue {
   }
 }
 
+export function hideArchivedVideoFiles(rows) {
+  const files = new Map(), workIds = new Map();
+  function add(index, base, key) {
+    if (!index.has(base)) index.set(base, new Set());
+    index.get(base).add(key);
+  }
+  for (const row of rows) {
+    if (row.cloud || row.id.startsWith('file:')) continue;
+    if (row.remoteNode && row.kind === 'video' && row.localPath && row.filename && !row.archivedDeleted) {
+      add(files, '', row.filename);
+    }
+    if (!row.lan || row.kind && row.kind !== 'video') continue;
+    const base = row.sourceBase || '';
+    for (const work of row.works || []) {
+      if (work.filename) add(files, base, work.filename);
+      if (work.source_filename && !work.source_node) add(files, base, work.source_filename);
+    }
+    // 旧版客户端缓存只保留归档 URL。按完整作品 ID 识别服务器生成的文件名。
+    const archived = /^\/api\/lan\/works\/([a-f0-9]{32})\/file$/.exec(row.output);
+    if (archived) add(workIds, base, archived[1]);
+  }
+  return rows.filter(row => {
+    if (row.cloud || !row.id.startsWith('file:')) return true;
+    const name = row.id.slice(5), base = row.sourceBase || '';
+    if (files.get(base)?.has(name)) return false;
+    const archive = /^(?:H3-\d{8}-\d{6}|lan)-([a-f0-9]{32})\.mp4$/i.exec(name);
+    return !archive || !workIds.get(base)?.has(archive[1].toLowerCase());
+  });
+}
+
 export class RemoteTaskArchive {
   tasks=new Map();sources=new Map();busy=false;
   constructor(invoke, fetchJson, changed=()=>{}, queue=new ResultSaveQueue()) {
@@ -79,6 +109,7 @@ export class RemoteTaskArchive {
       lan:raw.lan??previous.lan,device_name:raw.device_name||previous.device_name,user_name:raw.user_name||previous.user_name,
       mode:raw.mode||previous.mode|| (kind==='clone'?'克隆创作':'references'),
       cluster:raw.cluster??previous.cluster,origin_node:raw.origin_node||previous.origin_node,
+      works:raw.works?.map(({filename,source_filename,source_node})=>({filename,source_filename,source_node})) ?? previous.works,
       source_name:raw.source_name||previous.source_name,source_code:raw.source_code||previous.source_code,
       source_node:raw.source_node||previous.source_node,source_filename:raw.source_filename||previous.source_filename,
       prompt:raw.prompt||raw.request?.prompt||previous.prompt||'',userBrief:raw.userBrief||raw.user_brief||previous.userBrief,

@@ -1,4 +1,5 @@
 import {attachWorkflowPicker} from './workflow-picker.js';
+import {offlineWorkflowChoices,rememberWorkflowChoices,workflowChoiceLabel} from './workflow-choices.js';
 import {externalDropPayload} from './external-model-settings.js';
 
 const families=['Qwen2.1','MiniMaxImage','Krea2','ZImage','H3','MOSS'];
@@ -498,9 +499,10 @@ export function bindWorkflowCenter(root,invoke){
   return {load,get state(){return state;}};
 }
 
-export function bindVideoWorkflowSelector(root,getBase,{prepare=async()=>{},onUseExample}={}){
+export function bindVideoWorkflowSelector(root,getBase,{prepare=async()=>{},readLocalChoices=async()=>{},useBundled=()=>true,onUseExample}={}){
   const s=root.querySelector('.video-workflow-select');if(!s)return;
   let defaults='',workflows=[],lastKey='',policy={};
+  let catalogBase,online=false,refreshRevision=0;
   const mode=()=>root.dataset.videoMode||root.querySelector('[data-work-mode].active')?.dataset.workMode||'references';
   const effective=()=>s.value||(policy.effective_mode==='vsa_4step'?'__legacy__':policy.automatic?(mode()==='references'?policy.reference_workflow:'__legacy__'):defaults);
   const selected=()=>workflows.find(w=>w.id===effective())||(policy.automatic&&effective()==='h3-ref-turbo4-flow'
@@ -525,20 +527,43 @@ export function bindVideoWorkflowSelector(root,getBase,{prepare=async()=>{},onUs
     const legacy=new Option('标准视频生成（H3）','__legacy__');
     legacy.hidden=policy.effective_mode==='vsa_4step'||!id||id==='__legacy__'||id==='h3-default';
     s.replaceChildren(new Option(`默认：${text}`,''),legacy);
-    for(const w of workflows){const o=new Option(`${w.name} · ${w.ready?'可用':w.supported===false?'待适配':'首次生成自动补齐'}`,w.id);o.title=w.description||w.name;o.disabled=w.supported===false||(mode()!=='references'&&w.route==='REF2VA');s.add(o);}
+    for(const w of workflows){const o=new Option(workflowChoiceLabel(w),w.id);o.title=w.description||w.name;o.disabled=w.supported===false||(mode()!=='references'&&w.route==='REF2VA');s.add(o);}
     // 默认方案不是标准 H3 时提供独立标准入口；隐藏目录中的重复项。
     const standard=s.querySelector('option[value="h3-default"]');if(standard)standard.hidden=true;
     s.value=value==='__legacy__'||workflows.some(w=>w.id===value)?value:'';
     if(mode()!=='references'&&selected()?.route==='REF2VA')s.value='';
     apply();root.dispatchEvent(new Event('video-workflow-selected'));
   }
-  async function refresh(){try{
-    await prepare();
-    const base=getBase();const response=await fetch(base+'/api/workflows');if(!response.ok||base!==getBase())return;
-    const data=await response.json();defaults=data.defaults['视频'];workflows=data.workflows.filter(w=>w.type==='视频');
+  function applyChoices(data){
+    defaults=data.defaults?.['视频']||'';workflows=data.workflows.filter(w=>w.type==='视频');
     if(data.hardware_acceleration)policy=data.hardware_acceleration;
     render();
-  }catch{}}
+  }
+  function showOffline(base){online=false;catalogBase=base;applyChoices(offlineWorkflowChoices(base,'视频',useBundled()));}
+  async function refresh(){
+    const revision=++refreshRevision;
+    await Promise.resolve();
+    if(revision!==refreshRevision)return;
+    if(catalogBase!==getBase())showOffline(getBase());
+    try{
+      await prepare();
+      const base=getBase();
+      if(revision!==refreshRevision)return;
+      if(catalogBase!==base)showOffline(base);
+      const response=await fetch(base+'/api/workflows',{signal:AbortSignal.timeout(5000)});
+      if(!response.ok)throw new Error(`工作流目录读取失败 (${response.status})`);
+      const data=await response.json();
+      if(revision!==refreshRevision||base!==getBase())return;
+      if(!Array.isArray(data.workflows))return;
+      rememberWorkflowChoices(base,'视频',data);online=true;applyChoices(data);
+    }catch{
+      if(revision!==refreshRevision)return;
+      const base=getBase();
+      if(online||catalogBase!==base)showOffline(base);
+      const data=await readLocalChoices().catch(()=>null);
+      if(data&&revision===refreshRevision&&base===getBase())applyChoices(data);
+    }
+  }
   s.addEventListener('change',()=>{apply(true);root.dispatchEvent(new Event('video-workflow-selected'));});
   root.addEventListener('video-generation-mode-changed',()=>{render();refresh();});
   window.addEventListener('workflow-center-changed',refresh);root.querySelector('[data-target="workbench"]')?.addEventListener('click',refresh);const initialReady=refresh();

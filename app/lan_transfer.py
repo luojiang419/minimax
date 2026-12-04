@@ -2,10 +2,62 @@
 import hashlib
 import re
 import secrets
+import time
 from pathlib import Path
 from urllib.parse import unquote, quote
 
 from fastapi import APIRouter, HTTPException, Request
+
+
+class VideoRetention:
+    def __init__(self, root, store, output_dir):
+        self.store, self.output_dir = store, Path(output_dir)
+        self.enabled = (Path(root) / 'config/retain-transferred-videos').is_file()
+        self.next_sweep = 0
+
+    def path(self, output):
+        filename = unquote(output.removeprefix('/outputs/'))
+        if output.startswith('/outputs/') and Path(filename).name == filename and filename.lower().endswith('.mp4') and '\\' not in filename:
+            return self.output_dir / filename
+        return None
+
+    def schedule(self, task_ids, files, completed_at=None):
+        if not self.enabled:
+            return False
+        paths = [(self.path(output), receipt) for output, receipt in files]
+        if not paths or any(path is None for path, _ in paths):
+            return False
+        now = time.time()
+        for path, receipt in paths:
+            key = hashlib.sha256(f"{path.name}:{receipt['sha256']}".encode()).hexdigest()
+            if not self.store.get('video-cleanup', key):
+                finished = completed_at or (path.stat().st_mtime if path.is_file() else now)
+                self.store.save('video-cleanup', key, {'key':key, 'name':path.name, 'sha256':receipt['sha256'],
+                    'size':receipt['size'], 'cleanup_at':max(now, finished + 7200)})
+        for task_id in task_ids:
+            if not self.store.get('retrieved-videos', task_id):
+                self.store.save('retrieved-videos', task_id, {'id': task_id, 'received_at': now})
+        return True
+
+    def decorate(self, row):
+        if self.enabled and self.store.get('retrieved-videos', row['id']):
+            row['received_local'] = True
+            row['output_available'] = bool(row.get('output') and (path := self.path(row['output'])) and path.is_file())
+        return row
+
+    def sweep(self, now=None):
+        now = time.time() if now is None else now
+        if not self.enabled or now < self.next_sweep:
+            return
+        self.next_sweep = now + 60
+        from .lan_storage import file_digest
+        for row in self.store.rows('video-cleanup'):
+            if row['cleanup_at'] > now:
+                continue
+            path = self.output_dir / row['name']
+            if path.is_file() and path.stat().st_size == row['size'] and file_digest(path) == row['sha256']:
+                path.unlink(missing_ok=True)
+            self.store.delete('video-cleanup', row['key'])
 
 
 def install_transfer(app, runtime):
@@ -47,11 +99,20 @@ def install_transfer(app, runtime):
             raise HTTPException(403, '下载确认必须由接收作品的客户端完成')
         if receipt.get('deleted'):
             return {'deleted': True}
+        if receipt.get('retained'):
+            return {'deleted': False, 'retained': True}
         if ack['sha256'] != receipt['sha256'] or ack['size'] != receipt['size']:
             raise HTTPException(409, '本地文件与远程作品不一致，未删除云端作品')
         actual = runtime.media_digest(receipt['output'], headers(request))
         if actual['size'] != receipt['size'] or actual['sha256'] != receipt['sha256']:
             raise HTTPException(409, '远程作品已变化，未删除')
+        if receipt['kind'] in {'video', 'video-variant'} and runtime.retention.schedule(
+                [receipt['id']], [(receipt['output'], actual)]):
+            runtime.store.save('transfers', ack['receipt'], {'retained': True, 'actor': receipt['actor']})
+            return {'deleted': False, 'retained': True}
+        if runtime.config.data['server_enabled'] and (receipt['kind'] in {'video','video-variant'} or receipt['output'].startswith('/api/lan/works/')):
+            runtime.store.save('transfers', ack['receipt'], {'retained': True, 'actor': receipt['actor']})
+            return {'deleted': False, 'retained': True}
         if receipt['output'].startswith('/api/lan/works/'):
             identifier = receipt['output'].split('/')[-2]
             work = runtime.store.get('works', identifier)

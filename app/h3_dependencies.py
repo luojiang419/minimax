@@ -94,10 +94,40 @@ def _copy_verified(source: Path, target: Path, entries) -> None:
         temporary.replace(dst)
 
 
+def prepare_h3_startup(root: Path, comfy_dir: Path, emit, before_install) -> None:
+    from .arm_compat import prepare_optional_dependencies
+    from .external_models import atomic_json
+
+    def prepare():
+        prepare_h3_dependencies(root, comfy_dir, emit, before_install)
+        prepare_optional_dependencies(comfy_dir, emit)
+
+    version_path = root / 'web/studio/version.json'
+    local_backend = comfy_dir.resolve() == (root / 'vendor/ComfyUI').resolve() and (comfy_dir / 'main.py').is_file()
+    if not version_path.is_file() or not local_backend or sys.platform == 'linux' and (root / 'scripts/h3-linux-dependencies.json').is_file():
+        prepare()
+        return
+
+    version = json.loads(version_path.read_text(encoding='utf-8'))['version']
+    runtime = root / 'outputs/runtime'
+    marker = runtime / 'h3-startup-check.json'
+    with InterProcessLock(runtime / 'h3-startup-check.lock', timeout_seconds=1200):
+        if marker.is_file() and json.loads(marker.read_text(encoding='utf-8')).get('version') == version:
+            return
+        prepare()
+        atomic_json(marker, {'version': version})
+
+
 def prepare_h3_dependencies(root: Path, comfy_dir: Path, emit=lambda *_: None, before_install=lambda: None,
                             manifest_name: str | None = None, *, include_vsa: bool = False) -> bool:
     """校验、下载、安装按顺序执行；调用方在修改运行中的后端前确认归属及空闲。"""
     root, comfy_dir = root.resolve(), comfy_dir.resolve()
+    from .arm64_runtime import prepare_dependencies as prepare_arm64
+    native_changed = prepare_arm64(root, comfy_dir, emit, before_install)
+    if native_changed is not None:
+        if include_vsa:
+            raise RuntimeError('创14 ARM64 当前使用原生 SDPA；VSA 专用环境尚未通过此机型验收')
+        return native_changed
     if sys.platform=='linux' and (root/'scripts/h3-linux-dependencies.json').is_file():
         from .linux_dependencies import prepare_linux_dependencies
         return prepare_linux_dependencies(root,comfy_dir,emit,before_install)

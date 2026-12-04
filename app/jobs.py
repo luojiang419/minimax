@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import json
 import logging
 import traceback
 import uuid
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, fields, replace
+from functools import lru_cache
 from pathlib import Path
-from threading import Lock
+from threading import Lock, RLock
 from time import time
 from typing import Callable
 from urllib.parse import quote, unquote
@@ -39,9 +41,19 @@ from .h3_workflow import (
 )
 from .job_store import JobStore
 from .gpu_scheduler import finish_video, mark_video_models, release_image_models, reserve_video, video_gpu_slot
-from .library import WorkItem, WorkLibrary
+from .library import WorkItem, WorkLibrary, latest_upscaled_outputs
 from .upscale_settings import load_upscale_settings
 from .video_names import promote_generated_video
+
+
+@lru_cache(maxsize=4)
+def _archived_video_elapsed_times(path: Path, stamp: tuple[int, int]) -> dict[str, float]:
+    records = json.loads(path.read_text(encoding='utf-8-sig'))
+    return {
+        row['filename']: row['elapsed_seconds'] for row in records
+        if row.get('kind') == 'video' and row.get('status') == 'done' and not row.get('archivedDeleted')
+        and row.get('filename') and row.get('localPath') and row.get('elapsed_seconds') is not None
+    }
 
 
 @dataclass
@@ -107,7 +119,7 @@ class JobManager:
         self._jobs: dict[str, Job] = {}
         self._job_order: dict[str, int] = {}
         self._next_order = 0
-        self._lock = Lock()
+        self._lock = RLock()
         self._request_lock = Lock()
         self._prompt_ids: dict[str, str] = {}
         self._executor = ThreadPoolExecutor(max_workers=1)
@@ -342,36 +354,35 @@ class JobManager:
         return _job_from_record(record) if record else None
 
     def cancel(self, job_id: str) -> Job | None:
-        prompt_id = None
         with self._lock:
             job = self._jobs.get(job_id)
             if job is None:
-                record = None
-            else:
-                record = asdict(job)
-            if job is None:
-                pass
-            elif job.status in {"done", "error", "canceled"}:
+                stored = self._store.get(job_id)
+                return _job_from_record(stored) if stored else None
+            if job.status in {"done", "error", "canceled"}:
                 return job
-            else:
-                job.status = "canceled"
-                job.message = "已取消"
-                job.completed_at = time()
-                job.updated_at = time()
-                prompt_id = self._prompt_ids.get(job_id)
-                record = asdict(job)
-        if job is None:
-            stored = self._store.get(job_id)
-            return _job_from_record(stored) if stored else None
-        self._store.save(record)
-        from .config import OUTPUT_DIR
-        finish_video(OUTPUT_DIR, job_id)
-        if prompt_id:
-            try:
-                self._client_for_job(job_id).cancel_prompt(prompt_id)
-            except Exception:
-                logging.exception("Failed to cancel ComfyUI prompt %s for job %s", prompt_id, job_id)
+            prompt_id = self._prompt_ids.get(job_id)
+            if not prompt_id:
+                self._mark_canceled(job)
+                return job
+        try:
+            if not self._client_for_job(job_id).cancel_prompt(prompt_id):
+                # ComfyUI 已无该排队或运行任务，由生成线程读取后端终态。
+                return job
+        except Exception:
+            logging.exception("Failed to cancel ComfyUI prompt %s for job %s", prompt_id, job_id)
+            return job
+        with self._lock:
+            if job.status in {"running", "error"} and self._jobs.get(job_id) is job:
+                self._mark_canceled(job)
         return job
+
+    def _mark_canceled(self, job: Job) -> None:
+        completed = time()
+        self._update(job.id, status="canceled", message="已取消", completed_at=completed,
+                     elapsed_seconds=max(0, completed - job.started_at) if job.started_at else None)
+        from .config import OUTPUT_DIR
+        finish_video(OUTPUT_DIR, job.id)
 
     def queue_details(self, job_id: str) -> dict:
         with self._lock:
@@ -503,6 +514,9 @@ class JobManager:
         state = self._comfy.request_restart()
         return {"ok": state["state"] != "failed", "message": state["message"], "backend_start": state}
 
+    def add_saved_work(self, work: WorkItem) -> None:
+        self._library.add(work)
+
     def list_works(self) -> list[dict]:
         return self._library.list()
 
@@ -572,13 +586,43 @@ class JobManager:
         order: str = "desc",
     ) -> dict:
         page = self._store.list(offset=offset, limit=limit, status=status, order=order)
-        for item in page["items"]:
+        self.enrich_job_outputs(page["items"])
+        return page
+
+    def enrich_job_outputs(self, items: list[dict]) -> None:
+        imported = []
+        sources = []
+        for item in items:
             if item.get("output"):
                 item["output_available"] = self._output_is_available(item["output"])
             upscale = item.get('upscale')
             if upscale and upscale.get('output') and not self._output_is_available(upscale['output']):
                 item['upscale'] = None
-        return page
+            output = unquote(item.get('output') or '')
+            if item.get('output_available') and not item.get('upscale') and Path(output).suffix.lower() == '.mp4':
+                sources.append((item, Path(output).stem))
+            if item.get('output_available') and item['id'].startswith('file:') and item.get('elapsed_seconds') is None and not item.get('started_at'):
+                imported.append((item, output))
+        variants = latest_upscaled_outputs(WEB_OUTPUT_DIR, {stem for _, stem in sources})
+        for item, stem in sources:
+            if stem in variants:
+                item['upscale'] = {'status': 'done', 'output': variants[stem]}
+        if imported:
+            self._restore_imported_elapsed_times(imported)
+
+    def _restore_imported_elapsed_times(self, imported: list[tuple[dict, str]]) -> None:
+        outputs = list(dict.fromkeys(value for item, decoded in imported for value in (item['output'], decoded)))
+        timings = self._store.output_elapsed_times(outputs)
+        archive = ROOT_DIR / 'config/remote-node-tasks.json'
+        try:
+            stat = archive.stat()
+            archived = _archived_video_elapsed_times(archive, (stat.st_mtime_ns, stat.st_size))
+        except (OSError, ValueError):
+            archived = {}
+        for item, output in imported:
+            seconds = timings.get(item['output'], timings.get(output, archived.get(Path(output).name)))
+            if seconds is not None:
+                item['elapsed_seconds'] = seconds
 
     @staticmethod
     def _output_is_available(output: str | None) -> bool:
@@ -756,39 +800,6 @@ class JobManager:
                         "未自动降档或重试。请释放其他程序的显存，或自行调整参数后重新生成。"
                     ) from exc
                 raise
-            if self._is_canceled(job_id):
-                return
-            output = promote_generated_video(Path(output), WEB_OUTPUT_DIR)
-            output_url = f"/outputs/{Path(output).name}"
-            completed_at = time()
-            with self._lock:
-                job = self._jobs[job_id]
-                created_at = job.created_at
-                started_at = job.started_at or completed_at
-            elapsed_seconds = max(0, completed_at - started_at)
-            self._library.add(
-                WorkItem(
-                    id=job_id,
-                    output=output_url,
-                    filename=Path(output).name,
-                    prompt=req.prompt,
-                    resolution=req.resolution,
-                    duration=req.duration,
-                    steps=req.steps,
-                    seed=req.seed,
-                    mode=req.mode,
-                    first_frame=req.first_frame,
-                    last_frame=req.last_frame,
-                    reference_images=list(req.reference_images),
-                    reference_videos=list(req.reference_videos),
-                    reference_audios=list(req.reference_audios),
-                    created_at=created_at,
-                    completed_at=completed_at,
-                    elapsed_seconds=elapsed_seconds,
-                    user_brief=job.user_brief,
-                    prompt_plan=job.prompt_plan,
-                )
-            )
             upscale_settings = None
             if self._queue_upscale is not None:
                 try:
@@ -797,15 +808,33 @@ class JobManager:
                         upscale_settings = settings
                 except (OSError, TypeError, ValueError):
                     logging.exception('读取自动超分设置失败，已保存生成原片')
-            self._update(
-                job_id,
-                status="done",
-                message="生成完成" + (f"；{job.resolution_adjustment}" if job.resolution_adjustment else ""),
-                output=output_url,
-                upscale={'status': 'running'} if upscale_settings is not None else None,
-                completed_at=completed_at,
-                elapsed_seconds=elapsed_seconds,
-            )
+            with self._lock:
+                job = self._jobs.get(job_id)
+                if job is None or job.status == "canceled":
+                    Path(output).unlink(missing_ok=True)
+                    return
+                output = promote_generated_video(Path(output), WEB_OUTPUT_DIR)
+                output_url = f"/outputs/{output.name}"
+                completed_at = time()
+                elapsed_seconds = max(0, completed_at - (job.started_at or completed_at))
+                self._library.add(WorkItem(
+                    id=job_id, output=output_url, filename=output.name, prompt=req.prompt,
+                    resolution=req.resolution, duration=req.duration, steps=req.steps, seed=req.seed,
+                    mode=req.mode, first_frame=req.first_frame, last_frame=req.last_frame,
+                    reference_images=list(req.reference_images), reference_videos=list(req.reference_videos),
+                    reference_audios=list(req.reference_audios), created_at=job.created_at,
+                    completed_at=completed_at, elapsed_seconds=elapsed_seconds,
+                    user_brief=job.user_brief, prompt_plan=job.prompt_plan,
+                ))
+                self._update(
+                    job_id,
+                    status="done",
+                    message="生成完成" + (f"；{job.resolution_adjustment}" if job.resolution_adjustment else ""),
+                    output=output_url,
+                    upscale={'status': 'running'} if upscale_settings is not None else None,
+                    completed_at=completed_at,
+                    elapsed_seconds=elapsed_seconds,
+                )
             return upscale_settings
         except Exception as exc:
             if self._is_canceled(job_id):
@@ -868,11 +897,11 @@ class JobManager:
             record = asdict(job)
         self._store.save(record)
 
-    def clear_failed_jobs(self) -> list[str]:
+    def clear_failed_jobs(self, retained_ids=()) -> list[str]:
         missing_output_ids = [
             job_id
             for job_id, output in self._store.completed_outputs()
-            if not self._output_is_available(output)
+            if job_id not in retained_ids and not self._output_is_available(output)
         ]
         with self._lock:
             deleted = self._store.clear_failed(missing_output_ids)

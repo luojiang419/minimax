@@ -12,7 +12,7 @@ from .config import WEB_OUTPUT_DIR, WORK_LIBRARY_FILE
 from .directory_watch import DirectoryWatch
 from .media_access import media_source_lock
 from .process_lock import InterProcessLock
-from .video_names import upscaled_source_stem
+from .video_names import is_upscale_transfer_file, upscaled_source_stem
 
 VIDEO_SUFFIXES = {".mp4", ".webm", ".mov", ".mkv"}
 
@@ -184,6 +184,25 @@ def count_video_files(output_dir: Path) -> int:
     return len(_indexed_video_files(output_dir))
 
 
+def latest_upscaled_outputs(output_dir: Path, source_stems: set[str]) -> dict[str, str]:
+    remaining = set(source_stems)
+    outputs = {}
+    for path, _ in _indexed_video_files(output_dir) if remaining else ():
+        source_stem = upscaled_source_stem(path.stem)
+        if source_stem not in remaining or path.suffix.lower() != '.mp4':
+            continue
+        try:
+            if not path.stat().st_size:
+                continue
+        except FileNotFoundError:
+            continue
+        outputs[source_stem] = f'/outputs/{quote(path.name)}'
+        remaining.remove(source_stem)
+        if not remaining:
+            break
+    return outputs
+
+
 def paginate_video_files(
     output_dir: Path,
     works: list[dict],
@@ -232,7 +251,7 @@ def paginate_video_files(
     for path, modified_at in indexed:
         if not matches_rating(path.name):
             continue
-        if path.stem.endswith(".partial") or (upscaled_only and not is_upscaled_video(path.name)):
+        if is_upscale_transfer_file(path.name) or path.stem.endswith(".partial") or (upscaled_only and not is_upscaled_video(path.name)):
             continue
         if (allowed_outputs is not None
                 and f"/outputs/{quote(path.name)}" not in allowed_outputs

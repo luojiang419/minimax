@@ -67,7 +67,8 @@ export class ComputePool {
         const activeIds=new Set(active.map(j=>j.id));
         for(const [id,pick] of Object.entries(this.assignments))if(pick.address===node.address&&activeIds.has(id))pick.observed=true;
         // 已观察任务退出活动队列后不再为它预留负载；未知提交仍固定来源。
-        const reservations=Object.values(this.assignments).filter(p=>p.address===node.address&&!p.observed&&Date.now()-p.at<30000).length;
+        // 等待空闲分配的任务在提交前持续占用节点（节点助手正在优化），提交后按原规则 30 秒过期。
+        const reservations=Object.values(this.assignments).filter(p=>p.address===node.address&&!p.observed&&(p.hold||Date.now()-p.at<30000)).length;
         this.states.set(node.address,{online:true,ready:status.ready===true,running,queued,reservations,checkedAt:Date.now(),status});
       }catch(error){this.states.set(node.address,{online:false,ready:false,checkedAt:Date.now(),error:error.message});}
     })).then(()=>{this.cache();this.changed();return this.snapshot();}).finally(()=>{this.refreshing=null;});
@@ -97,6 +98,32 @@ export class ComputePool {
     };
     const pending=this.serial.then(action,action);this.serial=pending.catch(()=>{});return pending;
   }
+  // 等到有空闲节点（无运行、排队及刚分配的任务）才分配；节点上的 AI 助手和 GPU 都不与其他任务争用。
+  async acquireIdle(requestId,{check=()=>{},waiting=()=>{},interval=3000}={}) {
+    let notified=false;
+    for(;;){
+      check();
+      const action=async()=>{
+        const previous=this.assignments[requestId];
+        if(previous)return previous.address;
+        await this.refresh();
+        const available=this.snapshot().filter(n=>n.enabled&&n.online&&n.ready);
+        if(!available.length)throw new Error('没有可用的算力节点');
+        const idle=available.filter(n=>!(n.running||0)&&!(n.queued||0)&&!(n.reservations||0)).sort((a,b)=>a.sequence-b.sequence);
+        if(!idle.length)return '';
+        const selected=idle[this.turn++%idle.length];
+        this.assignments[requestId]={address:selected.address,at:Date.now(),observed:false,hold:true};
+        const state=this.states.get(selected.address);state.reservations=(state.reservations||0)+1;
+        this.cache();this.changed();return selected.address;
+      };
+      const pending=this.serial.then(action,action);this.serial=pending.catch(()=>{});
+      const address=await pending;
+      if(address)return address;
+      if(!notified){notified=true;await waiting();}
+      await new Promise(resolve=>setTimeout(resolve,interval));
+    }
+  }
+  settle(requestId){const pick=this.assignments[requestId];if(pick?.hold){pick.hold=false;pick.at=Date.now();this.cache();}}
   release(requestId){const pick=this.assignments[requestId];if(!pick)return;const state=this.states.get(pick.address);if(state)state.reservations=Math.max(0,(state.reservations||0)-1);delete this.assignments[requestId];this.cache();}
   label(base){return this.nodes.find(n=>n.address===base)?.name||base;}
 }
@@ -107,22 +134,52 @@ export function bindComputePool(root,pool,{activate}={}) {
   const input=dialog.querySelector('.compute-node-dialog-address');
   const editor=root.querySelector('[data-compute-editor]');let editing='';
   const text=(tag,value,cls)=>{const e=document.createElement(tag);e.textContent=value;if(cls)e.className=cls;return e;};
-  function render(){
-    list.replaceChildren();
-    for(const node of pool.snapshot()){
-      const row=document.createElement('article');row.className='compute-pool-row';row.dataset.address=node.address;
-      const identity=document.createElement('div');identity.className='compute-pool-identity';
-      identity.append(text('strong',node.name),text('small',node.address));
-      const health=text('span',!node.enabled?'已停用':node.online?'在线':node.checkedAt?'离线':'检查中','compute-pool-health');health.title=node.error||'';health.classList.toggle('online',!!node.online&&node.enabled);
-      const count=text('span',`运行 ${node.running||0} · 排队 ${node.queued||0}`,'compute-pool-load');
-      const actions=document.createElement('div');actions.className='compute-pool-actions';
-      const edit=text('button','编辑','secondary');edit.type='button';edit.onclick=()=>{
-        editing=node.address;editor.querySelector('[name=name]').value=node.name;editor.querySelector('[name=address]').value=node.address;
-        editor.querySelector('[name=enabled]').checked=node.enabled;editor.querySelector('[role=status]').textContent='';editor.showModal();};
-      const remove=text('button','删除','secondary');remove.type='button';remove.onclick=async()=>{try{await pool.save(pool.nodes.filter(n=>n.address!==node.address));render();}catch(error){state.textContent=error.message;}};
-      actions.append(edit,remove);row.append(identity,health,count,actions);list.append(row);
+  function setText(element, value) {
+    const label = String(value ?? '');
+    if (element.textContent !== label) element.textContent = label;
+  }
+  const cards = new Map();
+  function createCard(initial) {
+    let node = initial;
+    const card=document.createElement('article');card.className='compute-pool-row';card.dataset.address=node.address;
+    const identity=document.createElement('div');identity.className='compute-pool-identity';
+    const name=text('strong','');identity.append(name,text('small',node.address));
+    const health=text('span','','compute-pool-health'), count=text('span','','compute-pool-load');
+    const actions=document.createElement('div');actions.className='compute-pool-actions';
+    const edit=text('button','编辑','secondary');edit.type='button';edit.onclick=()=>{
+      editing=node.address;editor.querySelector('[name=name]').value=node.name;editor.querySelector('[name=address]').value=node.address;
+      editor.querySelector('[name=enabled]').checked=node.enabled;editor.querySelector('[role=status]').textContent='';editor.showModal();};
+    const remove=text('button','删除','secondary');remove.type='button';remove.onclick=async()=>{try{await pool.save(pool.nodes.filter(n=>n.address!==node.address));render();}catch(error){state.textContent=error.message;}};
+    actions.append(edit,remove);
+    card.append(identity,health,count,actions);
+    return {card, update(next) {
+      node = next;
+      setText(name,node.name);
+      setText(health,!node.enabled ? '已停用' : node.online ? '在线' : node.checkedAt ? '离线' : '检查中');
+      if (health.title !== (node.error || '')) health.title = node.error || '';
+      health.classList.toggle('online',Boolean(node.online && node.enabled));
+      setText(count,`运行 ${node.running||0} · 排队 ${node.queued||0}`);
+    }};
+  }
+  function render() {
+    const rows = pool.snapshot();
+    const ids = new Set(rows.map(node => node.address));
+    for (const [id, entry] of cards) {
+      if (!ids.has(id)) { entry.card.remove(); cards.delete(id); }
     }
-    if(!pool.nodes.length)list.append(text('div','暂无算力节点','compute-pool-empty'));
+    const empty = list.querySelector('.compute-pool-empty');
+    if (!rows.length) {
+      if (!empty) list.append(text('div','暂无算力节点','compute-pool-empty'));
+      return;
+    }
+    empty?.remove();
+    rows.forEach((node, index) => {
+      const id = node.address;
+      if (!cards.has(id)) cards.set(id,createCard(node));
+      const entry = cards.get(id);
+      entry.update(node);
+      if (list.children[index] !== entry.card) list.insertBefore(entry.card,list.children[index] || null);
+    });
   }
   const previous=pool.changed;pool.changed=()=>{previous();if(dialog.open)render();};
   async function open(){render();state.textContent='';dialog.showModal();pool.refresh(true).catch(error=>{state.textContent=error.message;});}

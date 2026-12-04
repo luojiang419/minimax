@@ -919,15 +919,20 @@ async fn open_service_log() -> Result<(), String> {
 }
 
 fn open_service_log_blocking() -> Result<(), String> {
-    let root = project_root()?;
-    let log_path = service_log_path(&root);
-    if let Some(parent) = log_path.parent() {
-        fs::create_dir_all(parent).map_err(|err| format!("创建日志目录失败：{err}"))?;
+    let log_dir = project_root()?.join("logs");
+    fs::create_dir_all(&log_dir).map_err(|err| format!("创建日志目录失败：{err}"))?;
+    #[cfg(windows)]
+    {
+        let mut command = Command::new("explorer.exe");
+        command.arg(&log_dir);
+        set_no_window(&mut command);
+        command.spawn().map_err(|err| format!("打开日志文件夹失败：{err}"))?;
+        return Ok(());
     }
-    if !log_path.exists() {
-        fs::write(&log_path, "").map_err(|err| format!("创建日志文件失败：{err}"))?;
+    #[cfg(not(windows))]
+    {
+        open_target(&log_dir.to_string_lossy())
     }
-    open_target(&log_path.to_string_lossy())
 }
 
 #[tauri::command]

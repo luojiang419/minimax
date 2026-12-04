@@ -232,7 +232,7 @@ class ComfyClient:
         with self._dependency_lock:
             if self._dependencies_prepared:
                 return
-            from .h3_dependencies import prepare_h3_dependencies
+            from .h3_dependencies import prepare_h3_startup
 
             def emit(percent, message):
                 self._update_startup_state(state="checking_dependencies" if message.startswith("正在检查本地运行环境") or message == "本地 H3 依赖已齐全" else "preparing_dependencies", message=message,
@@ -246,9 +246,7 @@ class ComfyClient:
                     raise ComfyError("依赖已下载；生成后端仍有任务，请等待完成后重试补齐")
                 self._stop_exclusive_local_backend(source="h3_dependency_install")
 
-            prepare_h3_dependencies(ROOT_DIR, COMFY_DIR, emit, before_install)
-            from .arm_compat import prepare_optional_dependencies
-            prepare_optional_dependencies(COMFY_DIR, emit)
+            prepare_h3_startup(ROOT_DIR, COMFY_DIR, emit, before_install)
             self._dependencies_prepared = True
             self._update_startup_state(state="starting", message="H3 依赖已就绪，正在连接生成后端", error=None)
 
@@ -1080,6 +1078,9 @@ def _clean_network_env() -> dict[str, str]:
     env["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
     env["PYTHONUTF8"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
+    from .arm64_runtime import active, backend_environment
+    if active(ROOT_DIR):
+        return backend_environment(env)
     from .arm_compat import arm_compat_enabled
     if arm_compat_enabled():
         env['MINIMAX_ARM_COMPAT'] = '1'
@@ -1096,18 +1097,28 @@ def _clean_network_env() -> dict[str, str]:
 
 def _build_comfy_command() -> list[str]:
     from .arm_compat import arm_compat_enabled
+    from .arm64_runtime import active
+    native = active(ROOT_DIR)
     command = [
-        os.environ.get('MINIMAX_COMFY_PYTHON', sys.executable),
+        str(native['python']) if native else os.environ.get('MINIMAX_COMFY_PYTHON', sys.executable),
         "-u", "-X", "faulthandler",
         str(COMFY_DIR / "main.py"),
         "--listen",
         COMFY_HOST,
         "--port",
         str(COMFY_PORT),
+        *(["--normalvram"] if native else []),
         "--disable-auto-launch",
         "--output-directory",
         str(COMFY_OUTPUT_DIR),
     ]
+    if native:
+        from .arm64_runtime import launch_args
+        command.extend(launch_args())
+        reserve = comfy_vram_reserve_gb()
+        if reserve > 0:
+            command.extend(['--reserve-vram', _format_cli_float(reserve)])
+        return command
     command.append('--disable-dynamic-vram' if arm_compat_enabled() else '--lowvram')
     from .h3_dependencies import load_manifest, _version
     # 0.43的新分配编译器不能捕获VSA的流式QKV生产器；保持原来的即时执行路径。

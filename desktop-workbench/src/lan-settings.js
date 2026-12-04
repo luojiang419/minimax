@@ -45,8 +45,9 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
     return async () => {try {await run();} catch(error) {notify(error.message);}};
   }
   function renderDevices() {
-    shadow.querySelectorAll('.server-card').forEach(card => card.remove());
-    const nodes = $('.node-grid'); nodes.replaceChildren();
+    const nodes = $('.node-grid');
+    const old = new Map([...shadow.querySelectorAll('.server-card, .node-grid > .node-card')].map(card => [card.dataset.deviceKey, card]));
+    let serverIndex = 0, nodeIndex = 0;
     const own = {...state.self, self:true, base_url:'', shared_directory:state.shared_directory};
     const devices = [...(own.server_enabled ? [own] : []), ...state.devices];
     let visible = 0;
@@ -56,8 +57,11 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
       if (filter === 'server' && !server || filter === 'compute' && (!device.compute_enabled || server)) continue;
       if (query && !`${device.device_name} ${device.address || ''} ${device.base_url}`.toLowerCase().includes(query)) continue;
       visible++;
+      const key = JSON.stringify([server, device.device_id || device.base_url || device.address]);
+      const existing = old.get(key);
+      old.delete(key);
       if (server) {
-        const card = serverTemplate.cloneNode(true); card.removeAttribute('id'); card.hidden = false;
+        const card = existing || serverTemplate.cloneNode(true); card.dataset.deviceKey = key; card.removeAttribute('id'); card.hidden = false;
         card.querySelector('h3').textContent = device.device_name;
         card.querySelector('.server-title .badge').textContent = device.self ? '我的服务器' : '服务器';
         card.querySelector('.server-address').textContent = device.base_url || '本机 · 统一接收团队任务';
@@ -74,9 +78,10 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
           $('#remote-code').value = ''; $('#connect-dialog').showModal();
         };
         card.querySelector('.server-connect small').textContent = device.self ? '本机也是团队的计算节点' : connected ? '本机任务由此服务器处理' : '连接后由服务器统一处理任务';
-        serverParent.insertBefore(card, nodes);
+        const next = serverParent.querySelectorAll('.server-card')[serverIndex++] || nodes;
+        if (next !== card) serverParent.insertBefore(card, next);
       } else {
-        const card = nodeTemplate.cloneNode(true);
+        const card = existing || nodeTemplate.cloneNode(true); card.dataset.deviceKey = key;
         card.querySelector('h3').textContent = device.device_name;
         card.querySelector('.node-heading p').textContent = device.compute_enabled?device.base_url:device.address;
         const status = card.querySelector('.status');
@@ -90,9 +95,11 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
         badge.textContent = device.compute_enabled ? '算力节点' : '普通设备';
         badge.classList.toggle('green', Boolean(device.compute_enabled));
         card.querySelector('footer>span:last-child').textContent = device.busy ? '本机任务优先' : device.compute_enabled ? '空闲时可接收任务' : '未共享算力';
-        nodes.append(card);
+        const next = nodes.children[nodeIndex++];
+        if (next !== card) nodes.insertBefore(card, next || null);
       }
     }
+    for (const card of old.values()) card.remove();
     nodes.hidden = !nodes.children.length;
     $('#empty-devices').hidden = visible > 0;
     $('.discovery-heading .count').textContent = state.devices.length + 1;
@@ -129,9 +136,14 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
   }
   async function renderQueue() {
     const {items} = await request('/api/lan/queue');
-    const grid = $('.task-grid'); grid.replaceChildren();
+    const grid = $('.task-grid');
+    const old = new Map([...grid.children].map(card => [card.dataset.taskKey, card]));
+    let index = 0;
     for (const task of items.slice(0, 6)) {
-      const card = taskTemplate.cloneNode(true);
+      const key = String(task.id);
+      const card = old.get(key) || taskTemplate.cloneNode(true);
+      old.delete(key);
+      card.dataset.taskKey = key;
       const status = ({queued:'排队中',running:'生成中',done:'已完成',completed:'已完成',error:'失败',failed:'失败',canceled:'已取消'})[task.status] || task.status;
       card.querySelector('h3').textContent = `${status} · ${task.device_name}`;
       card.querySelector('p').textContent = task.kind.startsWith('image') ? '图片创作' : ['clone','generate'].includes(task.kind) ? '克隆创作' : task.kind==='upscale'?'视频超分':'视频创作';
@@ -139,9 +151,13 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
       card.querySelector('.progress i').style.width = `${Math.max(0, Math.min(100, Number(task.progress) || 0))}%`;
       card.querySelector('footer small').textContent = task.execution_device ? `执行：${task.execution_device}` : `前方 ${task.jobs_ahead || 0} 个任务`;
       card.querySelector('footer span').textContent = task.user_name;
-      grid.append(card);
+      const next = grid.children[index++];
+      if (next !== card) grid.insertBefore(card, next || null);
     }
-    if (!items.length) {const empty=document.createElement('p');empty.className='muted';empty.textContent='当前没有协作任务';grid.append(empty);}
+    if (items.length || grid.firstElementChild?.dataset.taskKey !== undefined) {
+      for (const card of old.values()) card.remove();
+    }
+    if (!items.length && !grid.children.length) {const empty=document.createElement('p');empty.className='muted';empty.textContent='当前没有协作任务';grid.append(empty);}
     $('.queue .section-heading>.muted').textContent = `${items.filter(task=>task.status==='running').length} 个生成中 · ${items.filter(task=>task.status==='queued').length} 个排队中`;
   }
   async function apply(next) {

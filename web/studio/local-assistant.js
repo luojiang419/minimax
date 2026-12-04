@@ -19,7 +19,12 @@ export async function localAssistantCommand(invoke, name, args = {}) {
 
 export function bindLocalAssistant(root, invoke, {providers, save, navigate, test}) {
   const pane = root.querySelector('[data-setting-pane="assistant"]');
-  if (!pane || window.MinimaxCloudPortal || window.MinimaxBrowser?.canManage === false) return;
+  if (!pane || window.MinimaxCloudPortal) return;
+  if (window.MinimaxBrowser?.settingsPreview) {
+    bindLocalAssistantDownloads(root, {navigate});
+    return;
+  }
+  if (window.MinimaxBrowser?.canManage === false) return;
   const link = document.createElement('link');
   link.rel='stylesheet'; link.href=new URL('./local-assistant.css', import.meta.url).href; document.head.append(link);
   const host = document.createElement('section');

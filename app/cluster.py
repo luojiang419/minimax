@@ -133,6 +133,7 @@ class ClusterRuntime:
         if config['coordinator_id'] not in self.nodes:
             raise ValueError('缺少协调器节点')
         self.archive, self.prepare = archive, prepare
+        self.local_compute_enabled = lambda: True
         self.store = ClusterStore(self.root / 'outputs/cluster/jobs.sqlite3')
         self.health = {}
         self._catalog_at = {}
@@ -392,7 +393,7 @@ class ClusterRuntime:
         node = self.nodes[self.node_id]
         # 无卡协调器永远不占执行槽；已有单机队列也计入负载。
         active = self.jobs.list_active_jobs()
-        ready = bool(node.get('gpu')) and node.get('enabled', True) and not node.get('deleted') and self.jobs._comfy._is_ready()
+        ready = self.local_compute_enabled() and bool(node.get('gpu')) and node.get('enabled', True) and not node.get('deleted') and self.jobs._comfy._is_ready()
         return {'node_id': self.node_id, 'protocol': 1, 'gpu': bool(node.get('gpu')),
                 'public_url': node['public_url'], 'mesh': True,
                 'ready': ready, 'active_ids': [j['id'] for j in active],
@@ -405,7 +406,7 @@ class ClusterRuntime:
             existing = self.jobs.get(identifier)
             if existing:
                 return asdict(existing)
-            if not self.nodes[self.node_id].get('gpu'):
+            if not self.local_compute_enabled() or not self.nodes[self.node_id].get('gpu'):
                 raise HTTPException(409, '当前节点禁止执行 GPU 任务')
             if len(self.jobs.list_active_jobs()) >= max(1, int(self.nodes[self.node_id].get('slots', 1))):
                 raise HTTPException(409, '执行槽已满')
@@ -448,6 +449,8 @@ class ClusterRuntime:
                     if row['cancel']:
                         # 必须先在执行端落一个取消墓碑，阻止在途的 execute 再启动。
                         record = self._worker_cancel(node_id, identifier)
+                    elif node_id == self.node_id and not self.local_compute_enabled():
+                        self.store.release(identifier, node_id)
                     elif health.get('ready'):
                         payload = {**json.loads(row['payload']), '_cluster_origin': self.node_id}
                         record = self.execute(identifier, payload) if node_id == self.node_id else self._request(node_id, 'POST', '/api/cluster/internal/execute/' + identifier, payload, timeout=180)

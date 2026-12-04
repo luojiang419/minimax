@@ -305,3 +305,24 @@ def test_unavailable_image_clears_old_preview_and_next_selection_recovers(studio
     expect(frame.locator('#preview')).to_have_attribute('src',f'{studio[1]}/test-image/c.png')
     frame.wait_for_function('document.querySelector("#preview").naturalWidth===800')
     assert not errors, errors
+
+
+@pytest.mark.parametrize('embedded', [False, True])
+def test_polled_history_and_gallery_keep_focused_nodes(studio, embedded):
+    job = dict(id='stable', status='running', phase='sampling', prompt='后台轮询',
+               total=2, completed=0, images=[], message='等待进度', created_at=120)
+    studio[2]['jobs'].append(job)
+    _, frame, data, _ = open_page(studio, embedded)
+    frame.evaluate("""() => {
+      window.historyControl = document.querySelector('#jobs [data-job-id="stable"] button');
+      window.galleryImage = document.querySelector('#gallery [data-image-id="a"] img');
+    }""")
+    frame.locator('#gallery [data-image-id="a"]').focus()
+    frame.wait_for_function("document.activeElement === galleryImage.parentElement")
+    job.update(completed=1, message='进度已更新')
+    data['images'].append(image('new', 130))
+    frame.wait_for_function("document.querySelector('#jobs').textContent.includes('进度已更新')")
+    assert frame.evaluate("""[document.querySelector('#jobs [data-job-id="stable"] button') === historyControl,
+      document.activeElement === galleryImage.parentElement,
+      document.querySelector('#gallery [data-image-id="a"] img') === galleryImage,
+      document.querySelector('#gallery [data-image-id="new"]') !== null]""") == [True, True, True, True]

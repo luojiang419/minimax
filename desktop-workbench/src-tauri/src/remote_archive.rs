@@ -98,7 +98,7 @@ fn verify_transfer_copy(path: &Path, receipt: &Value) -> Result<(),String> {
     Ok(())
 }
 
-fn finish_remote_transfer(base: &str, task: &mut Value, path: &Path, download: &Path, upscaled: bool) -> Result<(),String> {
+fn finish_remote_transfer(base: &str, task: &mut Value, path: &Path, download: &Path, upscaled: bool) -> Result<bool,String> {
     let agent=ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(10)).timeout_read(Duration::from_secs(180)).build();
     let receipt_field=if upscaled{"upscaleTransferReceipt"}else{"remoteTransferReceipt"};
     let output=if upscaled{task["upscale"]["output"].clone()}else{task["output"].clone()};
@@ -117,8 +117,9 @@ fn finish_remote_transfer(base: &str, task: &mut Value, path: &Path, download: &
     let confirmed:Value=agent.post(&format!("{base}/api/lan/transfer/confirm")).send_json(receipt)
         .map_err(|_|"作品已完整保存，等待云端确认清理".to_string())?
         .into_json().map_err(|error|error.to_string())?;
-    if confirmed["deleted"]!=true{return Err("云端尚未确认清理，作品已保存本机".into());}
-    Ok(())
+    if confirmed["deleted"]==true{return Ok(true);}
+    if confirmed["retained"]==true{return Ok(false);}
+    Err("云端尚未确认清理，作品已保存本机".into())
 }
 
 #[tauri::command]
@@ -158,7 +159,7 @@ pub async fn archive_node_work(mut task: Value, settings: tauri::State<'_,super:
             }
         }
         match finish_remote_transfer(&base,&mut task,Path::new(&path),Path::new(&download),false) {
-            Ok(())=>{task["remoteCleaned"]=json!(true);task["remoteCleanupPending"]=json!(false);task["remoteCleanupError"]=json!("");}
+            Ok(deleted)=>{task["remoteCleaned"]=json!(deleted);task["remoteCleanupPending"]=json!(false);task["remoteCleanupError"]=json!("");}
             Err(error)=>{task["remoteCleanupError"]=json!(error);}
         }
         super::state_store::upsert_workbench_task("remote-tasks".into(),task)

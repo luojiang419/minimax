@@ -1,4 +1,5 @@
 import {lanTemplate} from './lan-template.js';
+import {formatBytes} from './media-upload.js';
 
 export function bindLanSettings(root, {base, prepare, onChange, invoke, showGroup, showWorks, activateLocal}) {
   const pane = root.querySelector('[data-setting-pane="lan"]');
@@ -45,8 +46,9 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
     return async () => {try {await run();} catch(error) {notify(error.message);}};
   }
   function renderDevices() {
-    shadow.querySelectorAll('.server-card').forEach(card => card.remove());
-    const nodes = $('.node-grid'); nodes.replaceChildren();
+    const nodes = $('.node-grid');
+    const old = new Map([...shadow.querySelectorAll('.server-card, .node-grid > .node-card')].map(card => [card.dataset.deviceKey, card]));
+    let serverIndex = 0, nodeIndex = 0;
     const own = {...state.self, self:true, base_url:'', shared_directory:state.shared_directory};
     const devices = [...(own.server_enabled ? [own] : []), ...state.devices];
     let visible = 0;
@@ -56,8 +58,11 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
       if (filter === 'server' && !server || filter === 'compute' && (!device.compute_enabled || server)) continue;
       if (query && !`${device.device_name} ${device.address || ''} ${device.base_url}`.toLowerCase().includes(query)) continue;
       visible++;
+      const key = JSON.stringify([server, device.device_id || device.base_url || device.address]);
+      const existing = old.get(key);
+      old.delete(key);
       if (server) {
-        const card = serverTemplate.cloneNode(true); card.removeAttribute('id'); card.hidden = false;
+        const card = existing || serverTemplate.cloneNode(true); card.dataset.deviceKey = key; card.removeAttribute('id'); card.hidden = false;
         card.querySelector('h3').textContent = device.device_name;
         card.querySelector('.server-title .badge').textContent = device.self ? '我的服务器' : '服务器';
         card.querySelector('.server-address').textContent = device.base_url || '本机 · 统一接收团队任务';
@@ -73,10 +78,11 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
           $('#connect-dialog p').textContent = `${device.device_name} · ${device.base_url}`;
           $('#remote-code').value = ''; $('#connect-dialog').showModal();
         };
-        card.querySelector('.server-connect small').textContent = device.self ? '本机也是团队的计算节点' : connected ? '本机任务由此服务器处理' : '连接后由服务器统一处理任务';
-        serverParent.insertBefore(card, nodes);
+        card.querySelector('.server-connect small').textContent = device.self ? (state.cluster_only ? '任务全部交给集群节点' : '优先使用已添加的集群节点') : connected ? '本机任务由此服务器处理' : '连接后由服务器统一处理任务';
+        const next = serverParent.querySelectorAll('.server-card')[serverIndex++] || nodes;
+        if (next !== card) serverParent.insertBefore(card, next);
       } else {
-        const card = nodeTemplate.cloneNode(true);
+        const card = existing || nodeTemplate.cloneNode(true); card.dataset.deviceKey = key;
         card.querySelector('h3').textContent = device.device_name;
         card.querySelector('.node-heading p').textContent = device.compute_enabled?device.base_url:device.address;
         const status = card.querySelector('.status');
@@ -90,9 +96,11 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
         badge.textContent = device.compute_enabled ? '算力节点' : '普通设备';
         badge.classList.toggle('green', Boolean(device.compute_enabled));
         card.querySelector('footer>span:last-child').textContent = device.busy ? '本机任务优先' : device.compute_enabled ? '空闲时可接收任务' : '未共享算力';
-        nodes.append(card);
+        const next = nodes.children[nodeIndex++];
+        if (next !== card) nodes.insertBefore(card, next || null);
       }
     }
+    for (const card of old.values()) card.remove();
     nodes.hidden = !nodes.children.length;
     $('#empty-devices').hidden = visible > 0;
     $('.discovery-heading .count').textContent = state.devices.length + 1;
@@ -101,6 +109,7 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
   }
   function renderState() {
     const connected = Boolean(state.server);
+    const clusterOnly = state.server_enabled && Boolean(state.cluster_only);
     $('#server-toggle').disabled=connected;$('#save-device').disabled=false;$('#route-badge').hidden=false;
     pane.classList.toggle('local-server', state.server_enabled);
     if (!shadow.activeElement?.matches('input')) {
@@ -109,18 +118,20 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
     }
     $('.device-address strong').textContent = state.self.address||(state.native_client?'客户端模式 · 自动发现':'未连接局域网');
     $('#code-help').textContent=state.native_client?'启用本机服务器后，其他设备可凭访问码连接':'其他设备连接时需输入访问码';
-    $('#compute-toggle').setAttribute('aria-checked', String(state.compute_enabled && !connected));
+    $('#compute-toggle').setAttribute('aria-checked', String(state.compute_enabled && !connected && !clusterOnly));
     $('#compute-toggle').disabled = connected || state.server_enabled;
     $('#server-toggle').setAttribute('aria-checked', String(state.server_enabled));
-    $('#compute-badge').textContent = connected ? '本机不计算' : state.server_enabled ? '服务器算力' : state.compute_enabled ? '已加入算力池' : '未共享';
-    $('#compute-badge').classList.toggle('green',state.compute_enabled&&!connected);
+    $('#cluster-only-role').hidden = !state.server_enabled;
+    $('#cluster-only-toggle').setAttribute('aria-checked', String(clusterOnly));
+    $('#compute-badge').textContent = connected ? '本机不计算' : clusterOnly ? '本机算力停用' : state.server_enabled ? '备用算力' : state.compute_enabled ? '已加入算力池' : '未共享';
+    $('#compute-badge').classList.toggle('green',state.compute_enabled&&!connected&&!clusterOnly);
     $('#server-badge').textContent = state.server_enabled ? '已开启' : '未开启';
     $('#server-badge').classList.toggle('green', state.server_enabled);
-    $('#compute-description').textContent = connected ? '任务和提示词优化均使用服务器，本机助手不可选、本机不计算。' : state.server_enabled ? '服务器包含本机算力，提示词优化自动分担至节点助手。' : '仅在本机空闲时接收其他设备的任务，本机任务优先。';
+    $('#compute-description').textContent = connected ? '任务和提示词优化均使用服务器，本机助手不可选、本机不计算。' : clusterOnly ? '服务器只调度任务，本机算力已停用。' : state.server_enabled ? '优先使用集群节点，节点无空闲算力时使用本机。' : '仅在本机空闲时接收其他设备的任务，本机任务优先。';
     $('#local-status').textContent = connected ? '客户端 · 本机不参与计算' : state.self.busy ? '本机忙碌 · 暂不接单' : state.server_enabled ? '服务器在线' : state.compute_enabled ? '空闲 · 可接收任务' : '在线 · 未共享算力';
     $('#route-title').textContent = connected ? `已连接 · ${state.server.device_name}` : state.server_enabled ? `服务器模式 · ${state.device_name}` : '自主计算 · 空闲算力自动协作';
-    $('#route-description').textContent = connected ? '所有任务由服务器调度；客户机只使用服务器助手，提示词优化由服务器分配给节点助手。' : state.server_enabled ? '统一接收团队任务，生成与助手优化分别分配负载，超出算力容量自动排队。' : '本机任务优先，多个任务自动分配给局域网内的空闲设备。';
-    $('#route-badge').textContent = state.server_enabled ? '本机 + 集群节点' : '本机参与计算';
+    $('#route-description').textContent = connected ? '所有任务由服务器调度；客户机只使用服务器助手，提示词优化由服务器分配给节点助手。' : clusterOnly ? '本机与团队任务均由集群节点执行，无可用节点时自动排队。' : state.server_enabled ? '优先分配给空闲集群节点，本机可在空闲时补充算力。' : '本机任务优先，多个任务自动分配给局域网内的空闲设备。';
+    $('#route-badge').textContent = clusterOnly ? '仅集群节点' : state.server_enabled ? '集群优先' : '本机参与计算';
     $('#disconnect').hidden = !connected;
     $('#shared-works').hidden = !(connected || state.server_enabled);
     $('#works-path').textContent = (connected ? state.server.shared_directory : state.shared_directory) || '尚未配置共享访问路径';
@@ -129,9 +140,14 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
   }
   async function renderQueue() {
     const {items} = await request('/api/lan/queue');
-    const grid = $('.task-grid'); grid.replaceChildren();
+    const grid = $('.task-grid');
+    const old = new Map([...grid.children].map(card => [card.dataset.taskKey, card]));
+    let index = 0;
     for (const task of items.slice(0, 6)) {
-      const card = taskTemplate.cloneNode(true);
+      const key = String(task.id);
+      const card = old.get(key) || taskTemplate.cloneNode(true);
+      old.delete(key);
+      card.dataset.taskKey = key;
       const status = ({queued:'排队中',running:'生成中',done:'已完成',completed:'已完成',error:'失败',failed:'失败',canceled:'已取消'})[task.status] || task.status;
       card.querySelector('h3').textContent = `${status} · ${task.device_name}`;
       card.querySelector('p').textContent = task.kind.startsWith('image') ? '图片创作' : ['clone','generate'].includes(task.kind) ? '克隆创作' : task.kind==='upscale'?'视频超分':'视频创作';
@@ -139,15 +155,19 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
       card.querySelector('.progress i').style.width = `${Math.max(0, Math.min(100, Number(task.progress) || 0))}%`;
       card.querySelector('footer small').textContent = task.execution_device ? `执行：${task.execution_device}` : `前方 ${task.jobs_ahead || 0} 个任务`;
       card.querySelector('footer span').textContent = task.user_name;
-      grid.append(card);
+      const next = grid.children[index++];
+      if (next !== card) grid.insertBefore(card, next || null);
     }
-    if (!items.length) {const empty=document.createElement('p');empty.className='muted';empty.textContent='当前没有协作任务';grid.append(empty);}
+    if (items.length || grid.firstElementChild?.dataset.taskKey !== undefined) {
+      for (const card of old.values()) card.remove();
+    }
+    if (!items.length && !grid.children.length) {const empty=document.createElement('p');empty.className='muted';empty.textContent='当前没有协作任务';grid.append(empty);}
     $('.queue .section-heading>.muted').textContent = `${items.filter(task=>task.status==='running').length} 个生成中 · ${items.filter(task=>task.status==='queued').length} 个排队中`;
   }
   async function apply(next) {
     state = next;
     renderState();
-    const nextSignature = JSON.stringify([state.server, state.server_enabled, state.compute_enabled, state.assistant]);
+    const nextSignature = JSON.stringify([state.server, state.server_enabled, state.compute_enabled, state.cluster_only, state.assistant]);
     if (nextSignature !== signature) {signature=nextSignature; await onChange(state);}
     await renderQueue();
   }
@@ -164,6 +184,12 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
   });
   $('#compute-toggle').onclick = action(async()=>{if(state.native_client&&!state.compute_enabled&&activateLocal)await activateLocal();await apply(await post('/api/lan/local/settings',{compute_enabled:!state.compute_enabled}));});
   $('#server-toggle').onclick = action(async()=>{if(state.native_client&&!state.server_enabled&&activateLocal)await activateLocal();await apply(await post('/api/lan/local/settings',{server_enabled:!state.server_enabled}));});
+  $('#cluster-only-toggle').onclick = action(async()=>{
+    const toggle=$('#cluster-only-toggle');
+    toggle.disabled=true;
+    try {await apply(await post('/api/lan/local/settings',{cluster_only:!state.cluster_only}));}
+    finally {toggle.disabled=false;}
+  });
   $('#disconnect').onclick = action(async()=>apply(await post('/api/lan/local/disconnect')));
   $('#reveal-code').onclick = () => {const reveal=$('#access-code').type==='password';$('#access-code').type=reveal?'text':'password';$('#reveal-code').textContent=reveal?'隐藏':'显示';};
   $('#connect-form').onsubmit = async event => {
@@ -190,16 +216,181 @@ export function bindLanSettings(root, {base, prepare, onChange, invoke, showGrou
   window.addEventListener('pagehide',()=>clearInterval(timer),{once:true});
 
   const storage=root.querySelector('[data-setting-pane="works-storage"]');
-  storage.innerHTML='<h2>作品保存位置</h2><p class="subtitle">支持本地硬盘、网络驱动器和局域网共享目录。服务器作品统一保存在此。</p><label class="setting"><span>本机保存目录</span><input name="works_directory" placeholder="D:\\作品 或 \\\\192.168.1.10\\团队作品"></label><label class="setting"><span>其他设备访问路径</span><input name="shared_directory" placeholder="\\\\192.168.1.10\\团队作品"></label><p class="subtitle">服务器本机盘符与客户端共享路径可分别设置。客户端打开路径时使用共享访问路径。</p><button class="primary" data-save-storage>保存位置</button><p role="status"></p>';
-  storage.querySelector('[data-save-storage]').onclick=async()=>{
-    try {await post('/api/lan/local/storage',Object.fromEntries([...storage.querySelectorAll('input')].map(input=>[input.name,input.value])));storage.querySelector('[role=status]').textContent='保存成功，后续作品使用新目录';await load();}
-    catch(error){storage.querySelector('[role=status]').textContent=error.message;}
-  };
-  const cache=root.querySelector('[data-setting-pane="upload-cache"]');
-  cache.innerHTML='<h2>缓存管理</h2><p class="subtitle">管理本机为上传服务器准备的素材缓存。</p><p data-cache-info></p><button class="secondary" data-cache-refresh>刷新</button> <button class="secondary" data-cache-clear>清理上传缓存</button><p class="subtitle">清理范围仅为工作台的上传缓存目录，原始素材和已保存作品保留。</p><p role="status"></p>';
-  async function loadStorage(){const values=await request('/api/lan/local/storage');for(const input of storage.querySelectorAll('input'))input.value=values[input.name]||'';}
-  async function loadCache(){const data=await request('/api/lan/local/cache');cache.querySelector('[data-cache-info]').textContent=`${data.count} 个缓存文件 · ${(data.bytes/1024/1024).toFixed(1)} MB`;}
-  cache.querySelector('[data-cache-refresh]').onclick=action(loadCache);
-  cache.querySelector('[data-cache-clear]').onclick=action(async()=>{await request('/api/lan/local/cache',{method:'DELETE'});await loadCache();cache.querySelector('[role=status]').textContent='本地上传缓存已清理';});
+  const loadStorage=storage && bindWorksStorageSettings(storage,{request,post,invoke,load});
+  const loadCache=bindUploadCache(root.querySelector('[data-setting-pane="upload-cache"]'),request);
   return {load,loadStorage,loadCache,state:()=>state};
+}
+
+function bindUploadCache(cache,request) {
+  const style=document.createElement('link');
+  style.rel='stylesheet';
+  style.href=new URL('./upload-cache-settings.css',import.meta.url).href;
+  document.head.append(style);
+  cache.innerHTML=`
+    <header class="settings-pane-head upload-cache-heading">
+      <div>
+        <h2>缓存管理</h2>
+        <p>查看上传素材占用的本机空间。</p>
+      </div>
+    </header>
+    <section class="upload-cache-card" aria-labelledby="upload-cache-title">
+      <h3 id="upload-cache-title">上传素材缓存</h3>
+      <dl class="upload-cache-metrics">
+        <div>
+          <dt>占用空间</dt>
+          <dd data-cache-bytes>—</dd>
+        </div>
+        <div>
+          <dt>缓存文件</dt>
+          <dd data-cache-count>—</dd>
+        </div>
+      </dl>
+      <footer class="upload-cache-footer">
+        <div>
+          <p>清理只移除上传缓存，原始素材和已保存作品会保留。</p>
+          <p data-cache-status role="status"></p>
+        </div>
+        <div class="upload-cache-actions">
+          <button class="secondary" type="button" data-cache-refresh>刷新用量</button>
+          <button class="secondary" type="button" data-cache-clear disabled>清理上传缓存</button>
+        </div>
+      </footer>
+    </section>`;
+  const size=cache.querySelector('[data-cache-bytes]');
+  const files=cache.querySelector('[data-cache-count]');
+  const message=cache.querySelector('[data-cache-status]');
+  const refresh=cache.querySelector('[data-cache-refresh]');
+  const clear=cache.querySelector('[data-cache-clear]');
+  let count=0;
+  let pending=false;
+
+  async function update(method) {
+    if (pending) return;
+    const clearing=method==='DELETE';
+    pending=true;
+    refresh.disabled=clear.disabled=true;
+    message.dataset.result='';
+    message.textContent=clearing ? '正在清理…' : '正在读取用量…';
+    try {
+      const data=await request('/api/lan/local/cache',{method});
+      count=data.count;
+      size.textContent=formatBytes(data.bytes);
+      files.textContent=`${count.toLocaleString('zh-CN')} 个`;
+      message.dataset.result=clearing ? 'success' : '';
+      message.textContent=clearing ? '上传缓存已清理。' : count===0 ? '当前没有上传缓存。' : '';
+    } catch(error) {
+      message.dataset.result='error';
+      message.textContent=error.message;
+    } finally {
+      pending=false;
+      refresh.disabled=false;
+      clear.disabled=count===0;
+    }
+  }
+  const loadCache=()=>update('GET');
+  refresh.onclick=loadCache;
+  clear.onclick=()=>update('DELETE');
+  return loadCache;
+}
+
+function bindWorksStorageSettings(storage,{request,post,invoke,load}) {
+  const storageStyle=document.createElement('link');
+  storageStyle.rel='stylesheet';
+  storageStyle.href=new URL('./works-storage.css',import.meta.url).href;
+  document.head.append(storageStyle);
+  storage.innerHTML=String.raw`
+    <header class="settings-pane-head works-storage-heading">
+      <div>
+        <h2>作品保存位置</h2>
+        <p>设置新作品存放的位置，以及协作设备打开作品时使用的路径。</p>
+      </div>
+    </header>
+    <form class="works-storage-form">
+      <div class="works-storage-locations">
+        <section class="setting works-storage-location">
+          <label for="works-storage-directory"><strong>本机保存目录</strong></label>
+          <p id="works-storage-directory-help">支持本地磁盘、网络驱动器和局域网共享目录。</p>
+          <div class="works-storage-input-row">
+            <input id="works-storage-directory" name="works_directory" type="text" dir="ltr"
+              aria-describedby="works-storage-directory-help" autocomplete="off" spellcheck="false"
+              placeholder="D:\作品">
+            <div class="works-storage-path-actions">
+              <button class="secondary" type="button" data-pick-storage aria-label="更换本机保存目录">更换路径</button>
+              <button class="secondary" type="button" data-open-storage aria-label="打开本机保存目录">打开路径</button>
+            </div>
+          </div>
+        </section>
+        <section class="setting works-storage-location">
+          <label for="works-storage-shared-directory"><strong>其他设备访问路径</strong></label>
+          <p id="works-storage-shared-help">选择团队可访问的网络共享文件夹，可与本机保存目录不同。</p>
+          <div class="works-storage-input-row">
+            <input id="works-storage-shared-directory" name="shared_directory" type="text" dir="ltr"
+              aria-describedby="works-storage-shared-help" autocomplete="off" spellcheck="false"
+              placeholder="\\192.168.1.10\团队作品">
+            <div class="works-storage-path-actions">
+              <button class="secondary" type="button" data-pick-storage aria-label="更换其他设备访问路径">更换路径</button>
+              <button class="secondary" type="button" data-open-storage aria-label="打开其他设备访问路径" disabled>打开路径</button>
+            </div>
+          </div>
+        </section>
+      </div>
+      <footer class="works-storage-actions">
+        <p class="works-storage-status" role="status">保存位置仅影响之后生成的作品。</p>
+        <button class="primary" type="submit" data-save-storage>保存位置</button>
+      </footer>
+    </form>`;
+  const storageForm=storage.querySelector('form');
+  const storageStatus=storageForm.querySelector('[role=status]');
+  function status(message,result='') {
+    storageStatus.dataset.result=result;
+    storageStatus.textContent=message;
+  }
+  const fields=[...storageForm.querySelectorAll('input')];
+  for (const input of fields) {
+    const row=input.closest('.works-storage-input-row');
+    const open=row.querySelector('[data-open-storage]');
+    const shared=input.name==='shared_directory';
+    input.addEventListener('input',()=>{
+      open.disabled=shared && !input.value.trim();
+    });
+    row.querySelector('[data-pick-storage]').onclick=async()=>{
+      try {
+        const path=await invoke('pick_works_storage_directory',{currentPath:input.value.trim(),shared});
+        if (path) {
+          input.value=path;
+          input.dispatchEvent(new Event('input'));
+          status('已选择路径，点击「保存位置」应用。');
+        }
+      } catch(error) {
+        status(String(error.message || error),'error');
+      }
+    };
+    open.onclick=async()=>{
+      try {
+        const path=input.value.trim();
+        if (path) await invoke('open_collaboration_path',{path});
+        else await invoke('open_generated_directory');
+      } catch(error) {
+        status(String(error.message || error),'error');
+      }
+    };
+  }
+  storageForm.onsubmit=async event=>{
+    event.preventDefault();
+    status('正在保存…');
+    try {
+      await post('/api/lan/local/storage',Object.fromEntries(new FormData(storageForm)));
+      status('已保存，新作品将使用更新后的目录。','success');
+      await load();
+    } catch(error) {
+      status(String(error.message || error),'error');
+    }
+  };
+  return async()=>{
+    const values=await request('/api/lan/local/storage');
+    for (const input of fields) {
+      input.value=values[input.name] || '';
+      input.dispatchEvent(new Event('input'));
+    }
+  };
 }

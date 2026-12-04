@@ -12,6 +12,8 @@ test('账号任务、个人 Key 和归属未知的历史严格分离',()=>{
  assert(!cloudTaskVisible({provider:'personal',personalScope:'key-a',recovered:true},personal));
  assert(!cloudTaskVisible({provider:'personal',personalScope:'key-a',localReceipt:true,ownerId:'alice'},personal));
  assert(!workVisible({filename:'优云H3-old.mp4'},{engine:'local'}));
+ assert(!workVisible({filename:'H3-20261130-234501-026-cloud-dlss5-2x.mp4'},{engine:'local'}));
+ assert(workVisible({filename:'H3-20261130-234501-026.mp4'},{engine:'local'}));
 });
 test('切账号时丢弃旧列表和旧 401，不能刷新为另一个账号的凭据',async()=>{
  const values=new Map([['minimax-platform-user-id','alice'],['minimax-platform-access','alice-token']]);

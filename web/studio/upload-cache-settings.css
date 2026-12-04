@@ -1,0 +1,100 @@
+#minimax-plan .upload-cache-heading {
+  margin: 0 0 20px;
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--mm-green);
+}
+
+#minimax-plan .upload-cache-heading h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+#minimax-plan .upload-cache-heading p,
+#minimax-plan .upload-cache-footer p {
+  color: var(--mm-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+#minimax-plan .upload-cache-card {
+  padding: 16px;
+  border: 1px solid var(--mm-line);
+  border-radius: var(--mm-radius);
+  background: color-mix(in srgb, var(--mm-surface) 66%, var(--mm-field));
+}
+
+#minimax-plan .upload-cache-card h3 {
+  margin: 0 0 13px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+#minimax-plan .upload-cache-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+#minimax-plan .upload-cache-metrics > div {
+  padding: 12px 14px;
+  border: 1px solid var(--mm-line);
+  border-radius: 6px;
+  background: var(--mm-field);
+}
+
+#minimax-plan .upload-cache-metrics dt {
+  color: var(--mm-muted);
+  font-size: 12px;
+}
+
+#minimax-plan .upload-cache-metrics dd {
+  margin: 6px 0 0;
+  color: var(--mm-text);
+  font-size: clamp(19px, 3.5cqi, 27px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+#minimax-plan .upload-cache-footer,
+#minimax-plan .upload-cache-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+#minimax-plan .upload-cache-footer {
+  justify-content: space-between;
+  margin-top: 14px;
+  padding-top: 13px;
+  border-top: 1px solid var(--mm-line);
+}
+
+#minimax-plan .upload-cache-footer p {
+  margin: 0;
+}
+
+#minimax-plan .upload-cache-footer [data-cache-status]:not(:empty) {
+  margin-top: 4px;
+}
+
+#minimax-plan .upload-cache-footer [data-result="success"] { color: var(--mm-green); }
+#minimax-plan .upload-cache-footer [data-result="error"] { color: var(--mm-red); }
+
+#minimax-plan .upload-cache-actions button {
+  min-height: 36px;
+  padding-inline: 13px;
+  white-space: nowrap;
+}
+
+#minimax-plan .upload-cache-actions [data-cache-clear]:enabled {
+  color: var(--mm-red);
+  border-color: color-mix(in srgb, var(--mm-red) 36%, var(--mm-line));
+}
+
+#minimax-plan .upload-cache-actions [data-cache-clear]:enabled:hover {
+  background: color-mix(in srgb, var(--mm-red) 8%, var(--mm-field));
+}

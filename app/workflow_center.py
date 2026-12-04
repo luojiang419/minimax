@@ -20,6 +20,21 @@ from .process_lock import InterProcessLock
 FAMILIES = {'MiniMaxImage': 'minimax-image', 'Qwen2.1': 'qwen21', 'Krea2': 'krea2', 'H3': 'h3', 'ZImage': 'zimage', 'MOSS': 'moss'}
 FIELDS = {'main': 'model', 'base': 'base_model', 'encoder': 'clip', 'vae': 'vae', 'audio': 'audio_vae', 'style': 'style'}
 ACTIVE_DOWNLOADS = {'queued', 'downloading', 'verifying'}
+CHOICE_FIELDS = ('id', 'name', 'description', 'family', 'type', 'ready', 'steps', 'cfg', 'supported', 'route',
+                 'recipe', 'runtime_ready', 'min_references', 'max_references', 'prompt_skill', 'prompt_profile')
+
+
+def with_reference_limits(workflow):
+    if workflow.get('recipe'):
+        from .workflow_recipes import specification
+        spec = specification(workflow['recipe'])
+        # 旧版保存的工作流沿用配方的最新双分支能力，无需重新创建。
+        return {**workflow, 'min_references': spec['min_references'], 'max_references': spec['max_references']}
+    return workflow
+
+
+def workflow_choice(workflow):
+    return {key: workflow.get(key) for key in CHOICE_FIELDS}
 
 
 def read(path, default):
@@ -225,10 +240,7 @@ class Center:
             item['note'] = '使用已核实的同一文件，下载与公开资源共用进度。'
             item.pop('download_reason', None)
 
-    def workflows(self, data=None, resources=None, *, catalog=None):
-        data = self.load() if data is None else data
-        catalog = self.catalog() if catalog is None else catalog
-        resources = self.resources(data, catalog=catalog) if resources is None else resources
+    def workflow_entries(self, data, catalog):
         workflows = [{**w, **data.get('workflow_overrides', {}).get(w['id'], {})}
                      for w in catalog['presets']] + [copy.deepcopy(w) for w in data['workflows']]
         from .config import nsfw_enabled
@@ -240,13 +252,14 @@ class Center:
                            for item in preset.get('loras', [])}
             workflows = [w for w in workflows if not w.get('nsfw') and not (
                 w['type'] == '视频' and (w.get('director') == 'slop' or adult_loras.intersection(references(w))))]
+        return [with_reference_limits(w) for w in workflows]
+
+    def workflows(self, data=None, resources=None, *, catalog=None):
+        data = self.load() if data is None else data
+        catalog = self.catalog() if catalog is None else catalog
+        resources = self.resources(data, catalog=catalog) if resources is None else resources
+        workflows = self.workflow_entries(data, catalog)
         for w in workflows:
-            if w.get('recipe'):
-                from .workflow_recipes import specification
-                spec = specification(w['recipe'])
-                # 旧版保存的工作流沿用配方的最新双分支能力，无需重新创建。
-                w['min_references'] = spec['min_references']
-                w['max_references'] = spec['max_references']
             from .workflow_prompt_resources import profile, skill_id
             w['prompt_skill'] = skill_id(w, resources.get(w.get('main')))
             try:
@@ -255,9 +268,14 @@ class Center:
                 w['prompt_profile'] = {'id': w['prompt_skill'], 'error': str(error)}
             if w.get('recipe') and 'workflow-runtime' in resources:
                 w['dependencies'] = list(dict.fromkeys([*w.get('dependencies', []), 'workflow-runtime']))
+            linux_moody = sys.platform == 'linux' and w.get('postprocess') == 'moody_fps'
+            if linux_moody:
+                from .moody_video import linux_runtime_ready
+                w['dependencies'] = [id for id in w.get('dependencies', []) if id != 'workflow-runtime']
+                w['runtime_ready'] = linux_runtime_ready()
             ids = references(w)
             w['missing'] = [id for id in ids if not resources.get(id, {}).get('ready')]
-            w['ready'] = not w['missing'] and w.get('supported', False)
+            w['ready'] = not w['missing'] and w.get('supported', False) and w.get('runtime_ready', True)
             if (w.get('prompt_profile') or {}).get('error'):
                 w['ready'] = False
             if w.get('recipe'):
@@ -301,14 +319,18 @@ class Center:
                 **({'allowed_families': self.policy()['allowed_families']} if self.policy().get('allowed_families') else {}),
                 'migration_warnings': data.get('migration_warnings', []), 'extensions_directory': extensions}
 
-    def choices(self):
+    def choices(self, *, offline=False):
         data = self.load()
-        workflows = self.workflows(data)
-        from .h3_auto_acceleration import ensure_policy, public_policy
-        return {**({'allowed_families': self.policy()['allowed_families']} if self.policy().get('allowed_families') else {}),
-                'hardware_acceleration': public_policy(ensure_policy(self.root)),
-                'defaults': self.visible_defaults(data, workflows), 'workflows': [{k: w.get(k) for k in
-            ('id', 'name', 'description', 'family', 'type', 'ready', 'steps', 'cfg', 'supported', 'route', 'recipe', 'runtime_ready', 'min_references', 'max_references', 'prompt_skill', 'prompt_profile')} for w in workflows]}
+        workflows = self.workflow_entries(data, self.catalog()) if offline else self.workflows(data)
+        result = {'defaults': self.visible_defaults(data, workflows),
+                  'workflows': [workflow_choice(w) for w in workflows]}
+        families = self.policy().get('allowed_families')
+        if families:
+            result['allowed_families'] = families
+        if not offline:
+            from .h3_auto_acceleration import ensure_policy, public_policy
+            result['hardware_acceleration'] = public_policy(ensure_policy(self.root))
+        return result
 
     def register(self, value, family=None, role=None):
         catalog = self.resources(overview=True)
@@ -741,6 +763,8 @@ class Center:
             return public_policy(state)
         if action == 'state':
             return self.state(overview=overview)
+        if action == 'offline_choices':
+            return self.choices(offline=True)
         if action == 'download_status':
             return {'tasks': self.download_status()}
         if action == 'queue_downloads':

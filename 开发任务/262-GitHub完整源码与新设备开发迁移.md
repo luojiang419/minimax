@@ -2,12 +2,64 @@
 
 # GitHub 完整源码与新设备开发迁移
 
-状态：2026-11-29 全部源代码与文档及381个本地分支已成功推送GitHub，远程提交逐项核对一致。
-下一步：新设备按迁移文档克隆 `sync/source-20261129`，或选择最新累计发布分支恢复已发布源码。
-TODO：无本轮源码同步遗留；各开发分支原有功能 TODO 和人工验收边界仍以对应任务文档为准。
-最近验证：2026-11-29 主工作区159个文件已纳入快照；68份Python AST、10份JSON、19份JavaScript语法检查及3张图片提交字节核对通过。待推送历史1452个blob（1444份文本）扫描发现22处测试夹具，逐项核对无真实凭据；未发现超过50MiB的新增blob。6个独立工作树快照已保存，原工作树与index状态逐项核对保持不变。未运行完整功能回归。
-Branch/Commit：当前 `sync/source-20261129`，源码快照提交 `34d9dfcc`；原主工作区分支 `feat/youyun-workbench-web` / `756a185f` 保留。最新公开累计发布分支 `release/workbench-0.4.199-upgrade-lifecycle` / `7821c708`。
-阻塞：暂无。
+状态：2026-12-04 已在 `sync/source-20261204` 保存主工作区源码与任务文档。
+下一步：在新设备克隆接力分支，按任务文档及下表选择后续开发入口。
+TODO：各功能的验证与发布待办沿用对应的任务文档。
+最近验证：本轮核对 Git 快照内容及远程提交。功能回归、安装包构建和软件发布沿用既有记录。
+分支与提交：主工作区原分支 `fix/service-log-retention`，原提交 `99ba6cdc`。Windows 0.4.208 累计发布分支 `release/workbench-0.4.208-modelscope`，构建源码 `d459b4de`，发布记录 `808ed3e8`。
+阻塞：以远程提交核对结果为准。
+
+## 2026-12-04 源码与任务文档迁移
+
+- 主工作区保存 170 项现有源码及文档变更。接力分支汇总 `开发任务/` 中 410 份文件，补齐 `main`、上一接力分支和最新发布分支中缺少的任务文档。
+- 独立功能保留各自的分支和任务历史。本机账号配置、密钥、模型、运行时、缓存、安装包和诊断压缩包留在本机。
+- 当前工作树、已暂存内容和开发分支继续保留。源码仍按各任务原有状态验收。
+
+| 原分支或提交 | 接力分支 | 提交 | 变更文件 | 状态 |
+| --- | --- | --- | ---: | --- |
+| `fix/assistant-failure-feedback` | `sync/assistant-camera-contract-20261101` | `3db33cbc` | 6 | 复用 |
+| `feat/segment-editing-workbench-demo` | `sync/feat-segment-editing-workbench-demo-20261129` | `fb436dd5` | 19 | 复用 |
+| `f15d3e01` | `sync/tmp-dlss5-native-source-f15d3e01-20261129` | `0a79b703` | 8 | 复用 |
+| `build/local-assistant-queue-20261130` | `sync/build-local-assistant-queue-20261130-20261201` | `f0488647` | 7 | 复用 |
+| `eb5cc1f8` | `sync/local356-eb5cc1f8-20261201` | `23f9cdfb` | 7 | 复用 |
+| `fix/n004-public-settings-layout` | `sync/fix-n004-public-settings-layout-20261201` | `3cdb1965` | 9 | 复用 |
+| `release/workbench-0.4.198-offline` | `sync/release-workbench-0.4.198-offline-20261129` | `3548594b` | 2 | 复用 |
+| `release/workbench-0.4.185-dlss` | `sync/release-workbench-0.4.185-dlss-20261129` | `003924b9` | 61 | 复用 |
+| `fix/stable-refresh-lan-video-205` | `sync/fix-stable-refresh-lan-video-205-20261204` | `4ff7115a` | 15 | 新增 |
+| `deploy/youyun-workbench-20261201` | `sync/deploy-youyun-workbench-20261201-20261201` | `95d1af45` | 11 | 复用 |
+
+## 2026-12-02 源码与任务文档迁移
+
+```powershell
+git clone --branch sync/source-20261202 https://github.com/luojiang419/minimax.git
+cd minimax
+```
+
+- 快照沿用当前开发分支，包含工作台设置、离线工作流、深度视频工具和已暂存的 API 接口列表。API 目录源文件位于 `desktop-workbench/src/`，浏览器资源位于 `web/studio/`。
+- `开发任务/` 汇总 380 份文件，快照保留 `进度快照/`、`功能开发文档/`、`避坑指南/`。补入 `main` 的池袋 Web 同步记录，沿用上一迁移快照中的最新迁移历史和 Ctrl 多选任务记录。其他分支的独立任务与代码版本按分支继续保留。
+- GitHub 新建 6 个分支，9 个本地分支的提交 SHA 逐一与远程匹配。使用匿名请求下载并逐字节核对接力入口、迁移任务文档和 API 目录脚本。
+- 本次涉及两个原有工作树。主工作区保留原暂存内容，`build/local-0.4.199` 的工作树检查为干净。默认 `main` 继续用于原有部署基线。
+- `scripts/sync_browser_workbench.py --check` 在主工作区报告 HTML 与 manifest 不一致。HTML 的两处 Web 缓存版本参数来自基线。按 Git 对象校验时，已有 87 项 Web 资源哈希不匹配，快照新增 3 项均匹配。本轮保存现有源码，发布前按累计分支重新生成并验收 Web 资产。
+- Codex 内置浏览器启动报系统找不到路径，交互回归改用 Edge。未执行 GPU 生成、完整功能回归、工作台构建或软件发布。
+
+## 2026-12-01 全部源码与任务文档同步
+
+- `git push --atomic --all origin` 一次成功，新建 31 个远程分支，正常快进 2 个。GitHub 共 415 个分支，本地 413 个分支的提交 SHA 全部匹配，保留 2 个仅远程存在的分支。
+- 核对 94 个可读工作树，原工作树的 HEAD 和 Git 状态一致。5 个独立工作树的当前内容与既有快照相同，复用已推送的快照。两个旧工作树中相同的批量缺失文件仍保存在其历史提交中。
+- 本轮为源码同步。安装包构建、软件发布和完整功能回归均未执行。
+
+| 快照分支 | 源码提交 | 文件变化数 |
+| --- | --- | --- |
+| `sync/source-20261201` | `9576b0ee` | 85 |
+| `sync/release-workbench-0.4.184-arm64-python-bootstrap-20261201` | `4779e32b` | 17 |
+| `sync/fix-tray-start-stop-toggle-20261201` | `e3f6e0d7` | 1 |
+| `sync/local356-eb5cc1f8-20261201` | `23f9cdfb` | 7 |
+| `sync/release-workbench-0.4.173-workflow-picker-20261201` | `4b9661eb` | 58 |
+| `sync/feat-linux-portable-deployment-20261201` | `ff52376d` | 2 |
+| `sync/build-local-assistant-queue-20261130-20261201` | `f0488647` | 7 |
+| `sync/deploy-youyun-workbench-20261201-20261201` | `95d1af45` | 11 |
+| `sync/fix-n004-public-settings-layout-20261201` | `3cdb1965` | 9 |
+| `sync/video-comparison-cache-build-60d7c7dc-20261201` | `13175847` | 6 |
 
 ## 2026-11-29 全部源码与文档同步
 

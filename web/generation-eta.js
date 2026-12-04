@@ -22,7 +22,8 @@
       };
     }
     const timing = job?.sampling_timing;
-    if (job?.status !== 'running' || !timing || !['sample', 'decode', 'save'].includes(timing.stage)) return null;
+    // 原片已完成、等待自动超分与归档时，生成阶段计时已失效，不能继续显示合成保存超时。
+    if (job?.status !== 'running' || job.phase === 'upscale' || !timing || !['sample', 'decode', 'save'].includes(timing.stage)) return null;
     const deadline = Number(timing.estimated_completion_at);
     const valid = timing.estimated_completion_at != null && Number.isFinite(deadline) && deadline > 0;
     const remaining = valid ? deadline - now : null;
@@ -71,7 +72,7 @@
         stage = job.phase === 'upscale' ? 3 : ['h3','alignment'].includes(job.phase) || job.sampling_timing ? 2
           : ['appearance','supplement'].includes(job.phase) || job.kind === 'analyze' ? 1 : 0;
       } else {
-        stage = ['decode','save'].includes(job.sampling_timing?.stage) || [10,23,91,92].includes(node) ? 3
+        stage = job.phase === 'upscale' || ['decode','save'].includes(job.sampling_timing?.stage) || [10,23,91,92].includes(node) ? 3
           : job.sampling_timing?.stage === 'sample' || node === 14 ? 2
           : /参考画面编码|参考音频编码|文本与多模态编码|理解素材/.test(message) || node === 104 || node >= 101 && node <= 103 || node >= 201 && node <= 403 ? 1 : 0;
       }

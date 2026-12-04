@@ -541,7 +541,17 @@ function showJob(job) {
   if(job.status==='completed'&&job.images.length) selectImage(job.images.at(-1));
   else renderProgress(job);
 }
-let gallerySignature='';
+function syncListOrder(list, nodes) {
+  const remaining = new Set(nodes);
+  for (const child of [...list.children]) if (!remaining.has(child)) child.remove();
+  nodes.forEach((node, index) => {
+    const current = list.children[index];
+    if (node !== current) list.insertBefore(node, current || null);
+  });
+}
+function updateLabel(node, value) {
+  if (node.textContent !== value) node.textContent = value;
+}
 let galleryPress=null;
 $('gallery').addEventListener('pointerdown',event=>{
   const card=event.target.closest('[data-image-id]');
@@ -562,7 +572,7 @@ function renderGallery() {
       button.dataset.imageId=image.id;button.classList.toggle('selected',state.selection.has(image.id));button.setAttribute('aria-pressed',String(state.selection.has(image.id)));
       button.title=image.prompt;button.setAttribute('aria-label',`查看图片：${image.prompt}`);
       if(!button.firstChild){const img=document.createElement('img');img.loading='lazy';button.append(img);}
-      const thumbnail=button.querySelector('img');if(thumbnail.src!==image.url)thumbnail.src=image.url;thumbnail.alt=image.prompt;
+      const thumbnail=button.querySelector('img');if(thumbnail.getAttribute('src')!==image.url)thumbnail.src=image.url;thumbnail.alt=image.prompt;
       button.onclick=event=>{
         // 鼠标按下时的组合键保留到 click；提前松开 Ctrl 或期间轮询也不丢失加选。
         const pressed=event.detail>0&&galleryPress?.id===image.id?galleryPress:null;
@@ -588,21 +598,50 @@ function renderGallery() {
     }
     return button;
   });
-  const signature=entries.map(entry=>entry.key).join('|');
-  if(signature!==gallerySignature){$('gallery').replaceChildren(...nodes);gallerySignature=signature;}
+  syncListOrder($('gallery'), nodes);
   viewer.updateNavigation();
 }
 function renderJobs() {
   localEditor.updateJobs(state.jobs);
   $('jobCount').textContent=state.jobs.length;
-  $('jobs').replaceChildren(...state.jobs.map(job=>{const item=document.createElement('div');item.tabIndex=0;item.setAttribute('role','button');item.onkeydown=event=>{if(event.target===item&&['Enter',' '].includes(event.key)){event.preventDefault();showJob(job);$('taskHistory').open=false;}};item.className=`job ${job.status}`;const title=document.createElement('strong');title.textContent=`${labels[job.status]||job.status} · ${job.completed}/${job.total} 张`;const text=document.createElement('span');text.textContent=job.error||(job.status==='completed'?'图片已完成，可用于视频创作':job.message);item.append(title,text);item.onclick=()=>{showJob(job);$('taskHistory').open=false;};
-    {const action=document.createElement('span');
-      const control=document.createElement('button');control.type='button';control.textContent=isActive(job)?'取消生成':'删除记录';control.disabled=busyJobs.has(job.id)||Boolean(job.cancel_requested&&isActive(job)&&job.phase!=='cancel_failed');
-      control.onclick=event=>{event.stopPropagation();taskAction(job);};
-      action.append(control);
-      if(job.status==='error'&&job.phase!=='submitting'){const retry=document.createElement('button');retry.type='button';retry.textContent='重试';retry.onclick=event=>{event.stopPropagation();pendingQueue.retry(job.id).catch(error=>notice(error.message));};action.append(retry);}
-      item.append(action);}
-    return item;}));
+  const list = $('jobs');
+  const previous = new Map([...list.children].map(item => [item.dataset.jobId, item]));
+  const nodes = state.jobs.map(job => {
+    let item = previous.get(job.id);
+    if (!item) {
+      item = document.createElement('div');
+      item.dataset.jobId = job.id;
+      item.tabIndex = 0;
+      item.setAttribute('role', 'button');
+      const actions = document.createElement('span');
+      const control = document.createElement('button');
+      control.type = 'button';
+      actions.append(control);
+      item.append(document.createElement('strong'), document.createElement('span'), actions);
+      item.onclick = () => { showJob(state.jobs.find(row => row.id === job.id)); $('taskHistory').open = false; };
+      item.onkeydown = event => {
+        if (event.target === item && ['Enter', ' '].includes(event.key)) { event.preventDefault(); item.click(); }
+      };
+      control.onclick = event => { event.stopPropagation(); taskAction(state.jobs.find(row => row.id === job.id)); };
+    }
+    const [title, detail, actions] = item.children;
+    item.className = `job ${job.status}`;
+    updateLabel(title, `${labels[job.status] || job.status} · ${job.completed}/${job.total} 张`);
+    updateLabel(detail, job.error || (job.status === 'completed' ? '图片已完成，可用于视频创作' : job.message) || '');
+    const control = actions.firstElementChild;
+    updateLabel(control, isActive(job) ? '取消生成' : '删除记录');
+    control.disabled = busyJobs.has(job.id) || Boolean(job.cancel_requested && isActive(job) && job.phase !== 'cancel_failed');
+    const retryable = job.status === 'error' && job.phase !== 'submitting';
+    if (retryable && !control.nextElementSibling) {
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.textContent = '重试';
+      retry.onclick = event => { event.stopPropagation(); pendingQueue.retry(job.id).catch(error => notice(error.message)); };
+      actions.append(retry);
+    } else if (!retryable) control.nextElementSibling?.remove();
+    return item;
+  });
+  syncListOrder(list, nodes);
   const current=state.jobs.find(job=>job.id===state.currentJob);if(current)renderProgress(current);
   if($('promptDialog').open)renderPromptInfo();
 }
